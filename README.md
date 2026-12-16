@@ -1,0 +1,108 @@
+# Aero Trainer 0.3.1
+
+Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 20 starter workouts, local search and recording work without an account.
+
+![The local coach with a 60-minute endurance workout](docs/coach.png)
+
+## What's new
+
+- During setup, Aero keeps missing sensor assignments for up to 20 minutes. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
+- An interrupted ride reopens paused at its recorded FTP. You can also save the recorded portion without reconnecting the trainer.
+- **Devices & Plex** can swap the workout and media displays. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
+- Duration, intensity factor (IF) and training stress score (TSS) filters start at **Off**. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
+
+## Install
+
+- **Linux x64** — Extract the tarball. Run `./Aero` in the extracted Aero directory, or run `./install-linux.sh` to install the desktop launcher in your user account. The local package was built on Arch Linux. Build on the target distribution if its glibc is older.
+- **Windows x64** — Extract the entire ZIP into a writable folder. Start `Aero.exe`. Keep the resources folder next to the executable. This test package is unsigned.
+- **Linux ANT+ access** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
+
+```sh
+sudo install -m 0644 70-aero-ant.rules /etc/udev/rules.d/70-aero-ant.rules
+sudo udevadm control --reload-rules
+```
+
+Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other ANT applications are closed. Aero detects Dynastream USB2 and USB-m receivers.
+
+## First ride
+
+1. Open **Athlete Profile**, choose units and enter your own FTP and personal settings. Review the peak target before starting.
+2. In **Devices & Plex**, wake the equipment, then scan Bluetooth or ANT+. Assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
+3. Choose the sources for power, cadence, speed and heart rate. Explicit choices leave a gap if a sensor drops. Automatic cadence prefers a separate cadence or combined sensor, then the power meter, then the trainer. The wheel circumference is in millimetres.
+4. Select a workout. The screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, enter perceived exertion and save. Profile offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
+5. Press **Q** or use **Quick settings** to pause and inspect connections. Resume is explicit. A missing required power signal stops the workout. On a hardware disconnect Aero cannot guarantee that the trainer released resistance. Stop pedaling if resistance behaves unexpectedly.
+
+Aero saves a recovery checkpoint after the first recorded second, every ten recorded seconds and on pause. After an interruption, use **Resume paused** or **Save recorded ride**. A completed checkpoint only offers saving or discarding. A sudden shutdown may lose the seconds since the last checkpoint.
+
+![Workout HUD showing interval time, target, power, pulse and cadence with simulated inputs](docs/ride.png)
+
+The screenshots use a test profile and simulated sensor readings.
+
+| Mode | Behavior |
+| --- | --- |
+| ERG | The trainer controls interval power. Record either trainer or meter watts. |
+| PowerMatch | Requires both power streams. Records meter watts and gradually offsets the trainer target. |
+| Free ride | Records the selected power source without writing trainer commands. Works with a power meter alone. |
+| Grade or Resistance | Requests a fixed setting on a compatible trainer. The workout still displays interval targets. |
+
+Bluetooth uses standard FTMS, Cycling Power, Speed and Cadence, and Heart Rate services. ANT+ uses FE-C and sensor profiles. Compatibility depends on device capabilities and firmware. For older proprietary Bluetooth trainers, try FE-C. Avoid running two simultaneous resistance controllers.
+
+## Displays and controls
+
+For the TV interface, install Plex HTPC for Windows in its default location or run the optional `./install-plex-htpc.sh` on Linux x64. Linux needs X11 or XWayland. Aero manages its own Plex HTPC process. Link it on first use. Automatic prefers HTPC when available. To change players, close Plex and choose Plex Web or Plex HTPC in **Devices & Plex**. The web controls below differ from HTPC, where the D-pad navigates, A selects, B returns and X toggles playback.
+
+Extend the desktop, choose each display in **Devices & Plex** and open Plex. Sign in directly in the isolated Plex window. Start a title there. Plex playback depends on available codecs and server transcoding. Aero supports placement on Hyprland and Sway. Other Wayland compositors may require manual placement. For unnamed displays, Aero can restore a changed ID when the size and scale uniquely identify the screen. After reconnecting identical displays, check the assignments.
+
+| Input | Workout | Plex |
+| --- | --- | --- |
+| Shift + Tab or LB + RB | Switch to media | Switch to workout |
+| Space or A | Play or pause | Play or pause |
+| Up / down | Adjust target by 5% | Adjust volume |
+| Keyboard left / right | Extend / skip | Seek 15 seconds |
+| P or Menu | Pause workout | Pause workout |
+| Q or View | Quick settings | Quick settings |
+
+Pair Xbox in the OS or plug in via USB. Connect each Zwift Play half in Aero over Bluetooth. Both bumper inputs form the default switch. Configure buttons and keyboard shortcuts in **Settings → Controller & keyboard**. The ride continues while media has control.
+
+## Library and providers
+
+- Import Domestique on demand. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
+- **Settings → AI & Intervals.icu** or **API Keys & Sync** offers local matching, Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Gemini can discover a Flash model. For other providers enter a model ID. **Test connection** shows the response time or a provider error. Remote providers receive the check-in text. Local matching handles fallback and selects workouts.
+- Use a personal Intervals.icu API key to refresh wellness and recent activity summaries. Upload is manual. Credentials stay in memory unless you opt into encrypted OS storage. The old browser profile is separate.
+- Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. **Devices & Plex → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
+
+## Development
+
+Use Node 22.12+ and Python 3.12–3.14 with a virtual environment named `.venv` in the project root. Activate it before the following commands. Linux uses SDL3 for gamepads. Windows uses XInput.
+
+```sh
+python -m pip install -r requirements.txt pyinstaller==6.22.3
+npm ci
+npm run build
+npm test
+python -m unittest discover -s tests
+npm start
+```
+
+### Desktop checks
+
+Run `npm run test:desktop` on a disposable desktop. The test uses a temporary profile, a local media fixture, simulated sensors and provider responses. Set `AERO_CATALOG` to a cached library JSON file to exercise a larger catalog. The separate HTPC test needs a Linux installation of Plex HTPC and uses an unlinked profile. It tests key routing and window placement at the linking screen. Playback with a signed-in account and actual controllers needs separate testing.
+
+With Sway and XWayland installed, run the following from a Linux desktop. The wrapper creates two private virtual displays. Only these test displays are disconnected and reconnected.
+
+```sh
+tests/with-displays.sh npm run test:desktop
+tests/with-displays.sh env AERO_PLATFORM=wayland npm run test:htpc
+tests/with-displays.sh env AERO_PLATFORM=x11 npm run test:htpc
+PYTHONPATH=. python tests/soak.py
+```
+
+The optional last check takes just over 20 minutes. It uses simulated trainer links with a real clock and never scans hardware. Check a physical trainer, sensors, USB reconnection and release behavior separately before relying on a new hardware combination.
+
+### Build a release
+
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.3.1/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+
+From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. The GitHub Actions workflow builds and checks native Linux and Windows packages. Personal data, local setup notes and generated builds stay outside the source archive.
+
+See [design and protocol notes](RESEARCH.md) for how the workout calculations and integrations work.
