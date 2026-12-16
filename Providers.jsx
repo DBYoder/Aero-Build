@@ -1,0 +1,243 @@
+import React, { useState, useEffect, useRef } from "react";
+import { api } from "./services.mjs";
+
+const initial = { provider: "Local", providers: {}, intervals: "" };
+export function useProviders(notify) {
+  const [data, set] = useState(initial);
+  const [result, setResult] = useState("");
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    window.aero
+      ?.secrets()
+      .then((d) => {
+        if (d.providers) set(d);
+      })
+      .catch(() => notify("Could not unlock saved credentials"));
+  }, [notify]);
+  const provider = data.provider;
+  const settings = data.providers[provider] || {};
+  const probe = useRef(null);
+  useEffect(() => {
+    setTesting(false);
+    setResult("");
+    return () => {
+      probe.current?.abort();
+      probe.current = null;
+    };
+  }, [provider, settings.model, settings.key, settings.endpoint]);
+  function patch(value) {
+    set({
+      ...data,
+      providers: { ...data.providers, [provider]: { ...settings, ...value } },
+    });
+    setResult("");
+  }
+  async function ask(note, signal) {
+    if (provider === "Local") return {};
+    if (!["Ollama", "Compatible"].includes(provider) && !settings.key?.trim())
+      throw Error("Enter your " + provider + " API key in Settings");
+    return await api("coach", { provider, ...settings, note }, signal);
+  }
+  async function test() {
+    probe.current?.abort();
+    const req = new AbortController();
+    probe.current = req;
+    const start = performance.now();
+    setTesting(true);
+    setResult("");
+    try {
+      const info = await ask(
+        "I have 45 minutes for an endurance ride",
+        req.signal,
+      );
+      if (req !== probe.current) return;
+      setResult(
+        "Connected • " +
+          info.model +
+          " • " +
+          (info.minutes || "—") +
+          " min • " +
+          Math.round(performance.now() - start) +
+          " ms",
+      );
+    } catch (e) {
+      if (req === probe.current) setResult(e.message);
+    } finally {
+      if (req === probe.current) {
+        probe.current = null;
+        setTesting(false);
+      }
+    }
+  }
+  async function save(clear) {
+    if (clear) set(initial);
+    try {
+      if (await window.aero.save(clear ? null : data)) {
+        notify(
+          clear
+            ? "Stored keys removed"
+            : "Provider settings saved in the OS vault",
+        );
+      } else notify("No secure key store available. Using this session only.");
+    } catch {
+      notify(
+        clear
+          ? "Keys cleared from this session. Could not remove the saved copy."
+          : "Unable to save credentials. Using this session only.",
+      );
+    }
+  }
+  return {
+    data,
+    set,
+    provider,
+    settings,
+    patch,
+    result,
+    setResult,
+    test,
+    testing,
+    ask,
+    save,
+  };
+}
+export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
+  const { provider, data, set, patch, settings: s } = p;
+  return (
+    <div className="grid sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-black/35 border border-white/10 text-xs">
+      <div className="grid content-start gap-2">
+        <label className="grid gap-1">
+          Coach provider
+          <select
+            className="field"
+            value={provider}
+            onChange={(e) => {
+              set({ ...data, provider: e.target.value });
+              p.setResult("");
+            }}
+          >
+            {Object.entries({
+              Local: "Local matching",
+              Gemini: "Google Gemini",
+              OpenAI: "OpenAI",
+              Anthropic: "Anthropic",
+              Ollama: "Ollama • on this computer",
+              Compatible: "OpenAI-compatible API",
+            }).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {provider !== "Local" && (
+          <>
+            {provider === "Compatible" && (
+              <label className="grid gap-1">
+                API base URL
+                <input
+                  className="field"
+                  value={s.endpoint || ""}
+                  onChange={(e) => patch({ endpoint: e.target.value, key: "" })}
+                  placeholder="https://your-server/v1"
+                />
+              </label>
+            )}
+            {provider !== "Ollama" && (
+              <label className="grid gap-1">
+                {provider} API key
+                <input
+                  className="field"
+                  autoComplete="off"
+                  type="password"
+                  value={s.key || ""}
+                  onChange={(e) => patch({ key: e.target.value })}
+                />
+              </label>
+            )}
+            <label className="grid gap-1">
+              Model ID
+              <input
+                className="field"
+                value={s.model || ""}
+                onChange={(e) => patch({ model: e.target.value })}
+                placeholder={
+                  provider === "Gemini"
+                    ? "Auto-select available Flash model"
+                    : "Enter a model from your account"
+                }
+              />
+            </label>
+            <button
+              className="action text-emerald-300"
+              disabled={p.testing}
+              onClick={p.test}
+            >
+              {p.testing ? "Testing…" : "Test connection"}
+            </button>
+            {p.result && (
+              <p role="status" className="text-amber-200">
+                {p.result}
+              </p>
+            )}
+          </>
+        )}
+        <p className="text-slate-400 leading-5">
+          {provider === "Local"
+            ? "Your note stays on this computer."
+            : provider === "Ollama"
+              ? "Requires a running Ollama server and an installed model."
+              : "Ask Coach sends your note to the selected provider. Test sends a 45-minute sample request."}{" "}
+          Workout matching stays local.
+        </p>
+      </div>
+      <div className="grid content-start gap-2">
+        <label className="grid gap-1">
+          Intervals.icu API key
+          <input
+            className="field"
+            type="password"
+            autoComplete="off"
+            placeholder="Personal API key"
+            value={data.intervals}
+            onChange={(e) => set({ ...data, intervals: e.target.value })}
+          />
+        </label>
+        <button
+          className="action text-cyan-300"
+          onClick={sync}
+          disabled={syncing || !data.intervals}
+        >
+          {syncing ? "Refreshing…" : "Refresh Intervals.icu"}
+        </button>
+        {syncMessage && (
+          <p role="status" className="text-cyan-200">
+            {syncMessage}
+          </p>
+        )}
+        <p className="leading-5 text-slate-400">
+          Refresh imports today's wellness and the past 90 days of activity
+          summaries. Upload recorded rides from your profile.
+        </p>
+      </div>
+      <div className="sm:col-span-2 flex items-center gap-2 flex-wrap border-t border-white/10 pt-3">
+        {vault && (
+          <button
+            className="action text-emerald-300"
+            onClick={() => p.save(false)}
+          >
+            Save to OS vault
+          </button>
+        )}
+        <button className="action" onClick={() => p.save(true)}>
+          Forget keys
+        </button>
+        <span className="text-slate-400">
+          {vault
+            ? "New keys stay in memory until you save."
+            : "Secure storage unavailable • session only"}
+        </span>
+      </div>
+    </div>
+  );
+}

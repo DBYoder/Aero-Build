@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components {
+  .field {
+    @apply px-3 py-2 rounded-xl border border-white/15 text-white text-sm min-w-0 bg-black/35;
+  }
+  .action {
+    @apply rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold hover:bg-white/10 disabled:opacity-50;
+  }
+}
+:root {
+  color-scheme: dark;
+  background: #090b10;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 3px;
+}
+main {
+  background:
+    radial-gradient(ellipse at 5% 0%, #10313170, transparent 520px),
+    radial-gradient(ellipse at 95% 24%, #1b294e60, transparent 620px);
+  background-attachment: fixed;
+}
+select option {
+  background: #191f2b;
+}
+@media (min-width: 900px) and (max-height: 880px) {
+  .today {
+    padding-block: 14px;
+  }
+  .today > .glass-1 {
+    padding: 14px 18px;
+  }
+  .today > .glass-1 + .glass-1 {
+    margin-top: 14px;
+  }
+  .today > .glass-1 > * + * {
+    margin-top: 10px;
+  }
+  .today .wellness > div {
+    padding-block: 4px;
+  }
+  .today .hero h2 {
+    font-size: 1.55rem;
+    line-height: 1.15;
+  }
+  .today .hero-chart {
+    height: clamp(85px, calc(100vh - 640px), 152px) !important;
+  }
+  .today .hero button {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 950px) {
+  .today .hero button {
+    font-size: 12px;
+  }
+}
+.sensor-row {
+  border-top: 1px solid #ffffff16;
+  padding-top: 0.75rem;
+}
+input[type="checkbox"] {
+  accent-color: #34d399;
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+summary:focus-visible,
+select:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 3px;
+}
+.aero-quick::backdrop {
+  background: #020409b8;
+  backdrop-filter: blur(8px);
+}

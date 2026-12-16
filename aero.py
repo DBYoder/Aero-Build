@@ -1,0 +1,297 @@
+"""Local-only desktop companion. Run from the built project directory."""
+
+import asyncio
+import base64
+import json
+import os
+import secrets
+import sys
+import threading
+import time
+from contextlib import suppress
+from datetime import date
+from pathlib import Path
+
+from aiohttp import ClientSession, ClientTimeout, FormData, encode_basic_auth, web
+
+from ant import TransferError
+from catalog import SOURCES, local_files, read_archive
+from coaching import coach
+from diagnostics import elapsed, report
+from storage import BASE, fit_bytes, record
+from trainer import Trainer
+
+ROOT = Path(__file__).resolve().parent / "dist"
+CACHE = BASE / "library.json"
+SECRET = os.environ.pop("AERO_SECRET", "")
+PORT = int(os.environ.get("AERO_PORT", "18732"))
+HOST = f"127.0.0.1:{PORT}"
+URL = "http://" + HOST
+ICU = "https://intervals.icu/api/v1/athlete/0"
+trainer = Trainer()
+
+
+@web.middleware
+async def local_only(req, handler):
+    if SECRET and not secrets.compare_digest(
+        req.headers.get("X-Aero-Session", ""), SECRET
+    ):
+        raise web.HTTPForbidden()
+    if req.host != HOST or req.headers.get("Origin", URL) != URL:
+        raise web.HTTPForbidden()
+    if req.path.startswith("/api/") and req.headers.get("X-Aero") != "1":
+        raise web.HTTPForbidden()
+    response = await handler(req)
+    response.headers.update(
+        {
+            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        }
+    )
+    return response
+
+
+async def index(req):
+    return web.FileResponse(ROOT / "index.html")
+
+
+async def fetch(session, method, url, **kw):
+    async with session.request(method, url, allow_redirects=False, **kw) as response:
+        if not 200 <= response.status < 300:
+            raise ValueError(
+                f"Provider returned HTTP {response.status}. Check access and try again."
+            )
+        return await response.json(content_type=None)
+
+
+async def import_library(session, source):
+    async with session.get(SOURCES[source]) as response:
+        response.raise_for_status()
+        buf = bytearray()
+        async for chunk in response.content.iter_chunked(65536):
+            buf.extend(chunk)
+            if len(buf) > 100_000_000:
+                raise ValueError("Archive too large")
+    result = await asyncio.to_thread(read_archive, buf, source)
+    CACHE.parent.mkdir(exist_ok=True)
+    temp = CACHE.with_suffix(".tmp")
+    temp.write_text(json.dumps(result), encoding="utf8")
+    temp.replace(CACHE)
+
+
+async def api(req):
+    op = req.match_info["op"]
+    start = time.monotonic()
+    if op not in {
+        "scan",
+        "control",
+        "connect",
+        "route",
+        "coach",
+        "status",
+        "fit",
+        "record",
+        "wellness",
+        "upload",
+        "activities",
+        "library",
+        "import",
+        "import-files",
+    }:
+        raise web.HTTPNotFound()
+    try:
+        body = await req.json()
+        if op in ("library", "import"):
+            if op == "import":
+                async with ClientSession(timeout=ClientTimeout(total=120)) as session:
+                    await import_library(session, body["source"])
+            if CACHE.exists():
+                return web.FileResponse(CACHE)
+            return web.json_response({"rows": []})
+        if op == "import-files":
+            return web.json_response(await asyncio.to_thread(local_files, body))
+        if op == "record":
+            return web.json_response(await asyncio.to_thread(record, body))
+        if op == "fit":
+            data = await asyncio.to_thread(record, {"id": body["id"], "action": "get"})
+            if not data:
+                raise ValueError("Recording not found")
+            binary = await asyncio.to_thread(fit_bytes, data["samples"])
+            return web.json_response({"fit": base64.b64encode(binary).decode()})
+        if op == "coach":
+            data = await coach(body)
+            report(
+                "provider",
+                provider=body["provider"],
+                elapsedMs=elapsed(start),
+                status="success",
+            )
+            return web.json_response(data)
+        if op == "scan":
+            return web.json_response(await trainer.scan(body.get("protocol", "ble")))
+        if op == "connect":
+            await trainer.connect(body["kind"], body["address"])
+        elif op == "route":
+            trainer.configure(body)
+        elif op == "control":
+            await trainer.control(
+                body["owner"], body["watts"], start=body.get("start") is True
+            )
+        elif op in ("wellness", "upload", "activities"):
+            key = body["key"].strip()
+            if not key:
+                raise ValueError("Enter an API key on Today's Coach")
+            async with ClientSession(timeout=ClientTimeout(total=30)) as session:
+                headers = {"Authorization": encode_basic_auth("API_KEY", key)}
+                if op == "activities":
+                    recent = await fetch(
+                        session,
+                        "GET",
+                        ICU + "/activities",
+                        headers=headers,
+                        params={
+                            "oldest": str(date.fromisoformat(body["from"])),
+                            "newest": str(date.fromisoformat(body["day"])),
+                        },
+                    )
+                    return web.json_response(
+                        [
+                            {
+                                "id": str(row["id"]),
+                                "day": row["start_date_local"][:10],
+                                "start": row.get("start_date")
+                                or row["start_date_local"],
+                                "name": row.get("name") or row.get("type"),
+                                "tss": row.get("icu_training_load"),
+                                "seconds": row.get("moving_time"),
+                                "rpe": row.get("icu_rpe"),
+                                "intensity": row.get("icu_intensity"),
+                            }
+                            for row in recent
+                            if row.get("start_date_local")
+                        ]
+                    )
+                if op == "wellness":
+                    day = date.fromisoformat(body["day"])
+                    data = await fetch(
+                        session, "GET", f"{ICU}/wellness/{day}", headers=headers
+                    )
+                    if not data:
+                        raise ValueError("No wellness data for today")
+                    return web.json_response(
+                        {
+                            k: data.get(k)
+                            for k in (
+                                "ctl",
+                                "atl",
+                                "restingHR",
+                                "hrv",
+                                "sleepSecs",
+                                "rampRate",
+                            )
+                        }
+                    )
+                form = FormData()
+                form.add_field(
+                    "file",
+                    body["tcx"].encode(),
+                    filename="aero.tcx",
+                    content_type="application/xml",
+                )
+                async with session.post(
+                    ICU + "/activities",
+                    headers=headers,
+                    data=form,
+                    allow_redirects=False,
+                    params={
+                        "name": body["name"],
+                        "device_name": "Aero",
+                        "description": f"Indoor ride • RPE {body['rpe']}/10",
+                    },
+                ) as response:
+                    if response.status not in (200, 201):
+                        raise ValueError(
+                            f"Upload failed (HTTP {response.status}). Ride remains local."
+                        )
+                    return web.json_response({"duplicate": response.status == 200})
+        elif op != "status":
+            raise ValueError("Unknown operation")
+        return web.json_response(trainer.status())
+    except TimeoutError:
+        report("request", op=op, status="timeout", elapsedMs=elapsed(start))
+        return web.json_response(
+            {"error": "Connection timed out. Check device or network."}, status=504
+        )
+    except Exception as error:  # noqa: BLE001 - provider errors must not expose credential-bearing URLs
+        report(
+            "request",
+            op=op,
+            status="failed",
+            reason=type(error).__name__,
+            elapsedMs=elapsed(start),
+        )
+        msg = (
+            str(error)
+            if type(error) in (ValueError, TransferError)
+            else type(error).__name__
+        )
+        return web.json_response({"error": f"{op.title()} • {msg}"}, status=400)
+
+
+async def lifecycle(app):
+    workers = [trainer.watchdog, trainer.monitor]
+    if not os.environ.get("AERO_TEST"):
+        workers.extend((trainer.maintenance, trainer.pads.poll))
+    tasks = [asyncio.create_task(fn()) for fn in workers]
+    yield
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    with suppress(Exception):
+        await trainer.stop()
+    for client in list(trainer.clients.values()):
+        with suppress(Exception):
+            await client.disconnect()
+    await trainer.radio.shutdown()
+
+
+def application():
+    app = web.Application(middlewares=[local_only], client_max_size=32_000_000)
+    app.cleanup_ctx.append(lifecycle)
+    app.router.add_get("/", index)
+    app.router.add_post("/api/{op}", api)
+    app.router.add_static("/assets", ROOT / "assets")
+    return app
+
+
+async def serve():
+    if not SECRET:
+        raise SystemExit("Start Aero through Electron.")
+    runner = web.AppRunner(application(), access_log=None)
+    await runner.setup()
+    try:
+        site = web.TCPSite(runner, "127.0.0.1", PORT)
+        await site.start()
+        done = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def monitor():
+            sys.stdin.readline()
+            loop.call_soon_threadsafe(done.set)
+
+        threading.Thread(target=monitor, daemon=True).start()
+        print("AERO_READY", flush=True)
+        await done.wait()
+    finally:
+        await runner.cleanup()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--plex-window"]:
+        from htpc import supervise
+
+        supervise(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        asyncio.run(serve())

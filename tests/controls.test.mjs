@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  Pads,
+  bindKey,
+  loadControls,
+  controlDefaults,
+  validKey,
+} from "../shell/shared/controls.js";
+
+test("Legacy custom Xbox bindings survive adding a TV and keyboard layout", () => {
+  const c = loadControls({
+    workoutMap: { a: "more" },
+    mediaMap: { up: "mute" },
+    combo: "KeyF",
+    padCombo: "x+y",
+  });
+  assert.equal(c.workoutMap.a, "more");
+  assert.equal(c.workoutMap.menu, "pause");
+  assert.equal(c.mediaMap.up, "mute");
+  assert.equal(c.htpcMap.a, "select");
+  assert.equal(c.combo, "KeyF");
+  assert.equal(c.padCombo, "x+y");
+  assert.equal(c.workoutKeys.settings, "KeyQ");
+});
+test("Shortcuts move within a layout, leave other layouts alone and reset cleanly", () => {
+  const defaults = loadControls();
+  const c = bindKey(defaults, "workout", "pause", "Space");
+  assert.equal(c.workoutKeys.playPause, "");
+  assert.equal(c.workoutKeys.pause, "Space");
+  assert.equal(c.mediaKeys.playPause, "Space");
+  assert.equal(defaults.workoutKeys.playPause, "Space");
+  assert.throws(() => bindKey(c, "workout", "playPause", c.combo));
+  const switched = bindKey(c, "workout", "switch", "KeyQ");
+  assert.equal(switched.htpcKeys.settings, "");
+  assert.equal(switched.workoutKeys.settings, "");
+  assert.equal(switched.mediaKeys.settings, "");
+  assert.deepEqual(loadControls(), controlDefaults);
+  assert.ok(!validKey("Alt+F4"));
+  assert.ok(!validKey("Ctrl+KeyW"));
+  assert.ok(validKey("Ctrl+Shift+KeyR") === false);
+  assert.ok(validKey("Ctrl+Shift+KeyJ"));
+});
+test("Single presses, overlapping Xbox bumpers and two Zwift Play halves each emit once", () => {
+  const events = [];
+  const pad = new Pads((k) => events.push(k));
+  const set = (id, buttons, name = id) => pad.update({ id, buttons, name });
+  set("Xbox", ["lb"]);
+  set("Xbox", ["lb"]);
+  set("Xbox", []);
+  set("Xbox", ["lb", "rb"]);
+  set("Xbox", ["rb"]);
+  set("Xbox", []);
+  set("playLeft", ["lb"]);
+  set("playRight", ["rb"]);
+  set("playLeft", []);
+  set("playRight", []);
+  set("Xbox", ["a"]);
+  set("Xbox", ["a"]);
+  set("Xbox", []);
+  set("Xbox", ["rb"]);
+  set("Xbox", [], null);
+  assert.deepEqual(events, ["lb", "switch", "switch", "a"]);
+});
+test("Invalid controls are discarded instead of being routed to other destinations", () => {
+  const c = loadControls({
+    combo: "Alt+F4",
+    padCombo: "lb+lb",
+    htpcMap: { x: "close", lb: "place" },
+    workoutKeys: { pause: "Ctrl+KeyW" },
+  });
+  assert.deepEqual(c, controlDefaults);
+});

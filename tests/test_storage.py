@@ -1,0 +1,96 @@
+"""Exercise imports and ride recovery against a disposable database."""
+
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from fit_tool.fit_file import FitFile
+from fit_tool.profile.messages.event_message import EventMessage
+from fit_tool.profile.messages.record_message import RecordMessage
+from fit_tool.profile.messages.session_message import SessionMessage
+from fit_tool.profile.profile_type import EventType
+
+from catalog import local_files
+from storage import fit_bytes, record
+
+
+class Recordings(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("storage.DB", Path(directory) / "rides.sqlite3"))
+
+    def test_finish_replaces_checkpoint_and_keeps_ride_ftp(self):
+        ride = {"ftp": 225, "samples": [[1710000000000, 110, None, 88]]}
+        record({"action": "put", "id": "pending", "data": ride})
+        self.assertEqual(record({"action": "logs"}), [])
+        self.assertEqual(record({"action": "get", "id": "pending"}), ride)
+        saved = {**ride, "log": {"id": "a", "start": 1710000000000, "ftp": 225}}
+        record({"action": "finish", "id": "a", "data": saved})
+        self.assertIsNone(record({"action": "get", "id": "pending"}))
+        self.assertEqual(record({"action": "get", "id": "a"}), saved)
+        self.assertEqual(record({"action": "logs"}), [saved["log"]])
+        record({"action": "delete", "id": "a"})
+        self.assertEqual(record({"action": "logs"}), [])
+
+    def test_invalid_finish_rolls_back_without_losing_checkpoint(self):
+        record({"action": "put", "id": "pending", "data": {"ftp": 240}})
+        with self.assertRaises(TypeError):
+            record({"action": "finish", "id": "broken", "data": {"log": object()}})
+        self.assertEqual(record({"action": "get", "id": "pending"}), {"ftp": 240})
+        self.assertIsNone(record({"action": "get", "id": "broken"}))
+
+    def test_fit_crc_measurements_and_pause(self):
+        samples = [
+            [1710000000000, 99, None, 78, 15.32],
+            [1710000001000, 100, 120, 80, 18],
+            [1710000009000, 77, 119, 258, None],
+        ]
+        fit = FitFile.from_bytes(fit_bytes(samples), check_crc=True)
+        messages = [r.message for r in fit.records]
+        records = [m for m in messages if isinstance(m, RecordMessage)]
+        self.assertEqual([m.power for m in records], [99, 100, 77])
+        self.assertEqual([m.heart_rate for m in records], [None, 120, 119])
+        self.assertEqual([m.cadence for m in records], [78, 80, None])
+        self.assertEqual([m.speed for m in records], [4.256, 5, None])
+        self.assertEqual(
+            [m.event_type for m in messages if isinstance(m, EventMessage)],
+            [EventType.START.value, EventType.STOP_ALL.value] * 2,
+        )
+        (session,) = [m for m in messages if isinstance(m, SessionMessage)]
+        self.assertEqual(
+            (session.total_timer_time, session.total_elapsed_time), (3, 10)
+        )
+        with self.assertRaisesRegex(ValueError, "No samples"):
+            fit_bytes([])
+
+    def test_local_courses_skip_bad_files_and_deduplicate(self):
+        def course(units, low, high):
+            return (
+                f"MINUTES {units}\n[COURSE DATA]\n0 {low}\n1 {low}\n"
+                f"1 {high}\n2 {high}\n[END COURSE DATA]\n"
+            )
+
+        files = [
+            {"name": "short.erg", "text": course("WATTS", 100, 200)},
+            {"name": "test.MRC", "text": course("PERCENT", 50, 100)},
+            {
+                "name": "test.zwo",
+                "text": '<workout_file><name>My ride</name><workout><SteadyState Duration="60" Power=".7"/></workout></workout_file>',
+            },
+            {"name": "wrong.erg", "text": course("PERCENT", 50, 100)},
+            {"name": "bad.zwo", "text": "bad"},
+            {"name": "huge.mrc", "text": "x" * 500001},
+        ]
+        result = local_files({"ftp": 200, "files": files})
+        self.assertEqual(result["added"], 3)
+        self.assertEqual(result["skipped"], ["wrong.erg", "bad.zwo", "huge.mrc"])
+        erg, mrc, zwo = result["rows"]
+        self.assertEqual(erg["blocks"], mrc["blocks"])
+        self.assertEqual([b[2] for b in erg["blocks"]], [50, 100])
+        self.assertEqual(zwo["name"], "My ride")
+        self.assertEqual(local_files({"ftp": 200, "files": files})["added"], 0)
+        local_files({"remove": zwo["id"]})
+        self.assertEqual(local_files({})["rows"], [erg, mrc])
+        with self.assertRaisesRegex(ValueError, "50 files"):
+            local_files({"ftp": 200, "files": [files[0]] * 51})

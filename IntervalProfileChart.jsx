@@ -1,0 +1,430 @@
+import React, { useState, useMemo, useRef, useEffect } from "react";
+export const ZONES = {
+  1: {
+    id: 1,
+    short: "Z1",
+    name: "Active Recovery",
+    color: "#8E95A5",
+    pctMin: 0,
+    pctMax: 55,
+  },
+  2: {
+    id: 2,
+    short: "Z2",
+    name: "Endurance",
+    color: "#3B82F6",
+    pctMin: 56,
+    pctMax: 75,
+  },
+  3: {
+    id: 3,
+    short: "Z3",
+    name: "Tempo / Sweet Spot",
+    color: "#22C55E",
+    pctMin: 76,
+    pctMax: 90,
+  },
+  4: {
+    id: 4,
+    short: "Z4",
+    name: "Lactate Threshold",
+    color: "#F59E0B",
+    pctMin: 91,
+    pctMax: 105,
+  },
+  5: {
+    id: 5,
+    short: "Z5",
+    name: "VO2 Max",
+    color: "#F97316",
+    pctMin: 106,
+    pctMax: 120,
+  },
+  6: {
+    id: 6,
+    short: "Z6",
+    name: "Anaerobic Capacity",
+    color: "#EF4444",
+    pctMin: 121,
+    pctMax: 150,
+  },
+  7: {
+    id: 7,
+    short: "Z7",
+    name: "Neuromuscular Sprint",
+    color: "#DC2626",
+    pctMin: 151,
+    pctMax: 220,
+  },
+};
+
+// Timer formatting
+// ============================================================================
+export const formatTime = (sec) => {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (hrs > 0)
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+};
+
+// Interval profile with a wattage axis
+// ============================================================================
+export const IntervalProfileChart = ({
+  intervals = [],
+  ftp = 200,
+  intensityScale = 100,
+  height = 110,
+  mode = "full", // 'live' | 'full' | 'compact'
+  elapsedSec = 0,
+  currentIdx = 0,
+  tracePoints = [],
+  nextBlock = null,
+  blockRemaining = 0,
+  className = "",
+}) => {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const plotWrapRef = useRef(null);
+  const [dims, setDims] = useState({
+    w: 600,
+    h: mode === "live" ? 280 : height,
+  });
+
+  // Measure actual pixel dimensions so SVG viewBox renders at exact 1:1 pixel ratio (never stretched)
+  useEffect(() => {
+    const el = plotWrapRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 10 && rect.height > 10) {
+        setDims({ w: Math.round(rect.width), h: Math.round(rect.height) });
+      }
+    };
+    updateSize();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(updateSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, [mode, height]);
+
+  const totalSec = useMemo(
+    () => intervals.reduce((acc, b) => acc + b.durationSec, 0) || 1,
+    [intervals],
+  );
+  const plotW = Math.max(1, dims.w);
+  const plotH = Math.max(40, dims.h);
+
+  // Enrich blocks with startSec, endSec, actual target watts, and exact pixel geometry
+  const enrichedBlocks = useMemo(() => {
+    let accSec = 0;
+    return intervals.map((b, idx) => {
+      const startSec = accSec;
+      const endSec = accSec + b.durationSec;
+      accSec = endSec;
+      const watts = Math.round((ftp * b.pctFtp * intensityScale) / 10000);
+      const effectivePct = Math.round((b.pctFtp * intensityScale) / 100);
+      const xPct = (startSec / totalSec) * 100;
+      const wPct = (b.durationSec / totalSec) * 100;
+      return {
+        ...b,
+        idx,
+        startSec,
+        endSec,
+        watts,
+        effectivePct,
+        xPct,
+        wPct,
+        centerX: xPct + wPct / 2,
+      };
+    });
+  }, [intervals, ftp, intensityScale, totalSec]);
+
+  const maxWatts = useMemo(() => {
+    const highest = Math.max(
+      ftp * 1.28,
+      ...enrichedBlocks.map((b) => b.watts * 1.12),
+    );
+    return Math.ceil(highest / 10) * 10;
+  }, [enrichedBlocks, ftp]);
+
+  // Compute de-overlapped right-axis wattage labels (actual interval wattages + FTP)
+  const rightAxisLabels = useMemo(() => {
+    const uniqueWatts = Array.from(
+      new Set(enrichedBlocks.map((b) => b.watts)),
+    ).sort((a, b) => b - a);
+    const items = [
+      {
+        watts: ftp,
+        isFtp: true,
+        yPct: Math.max(4, Math.min(96, 100 - (ftp / maxWatts) * 100)),
+      },
+    ];
+
+    uniqueWatts.forEach((w) => {
+      if (Math.abs(w - ftp) <= 4) return;
+      items.push({
+        watts: w,
+        isFtp: false,
+        yPct: Math.max(4, Math.min(96, 100 - (w / maxWatts) * 100)),
+      });
+    });
+
+    const minGapPx = mode === "compact" ? 14 : mode === "live" ? 20 : 16;
+    const minGapPct = (minGapPx / Math.max(50, plotH)) * 100;
+    const kept = [items[0]];
+    const others = items.slice(1).sort((a, b) => b.watts - a.watts);
+    for (const candidate of others) {
+      if (mode === "compact" && kept.length >= 3) break;
+      const collides = kept.some(
+        (k) => Math.abs(k.yPct - candidate.yPct) < minGapPct,
+      );
+      if (!collides) kept.push(candidate);
+    }
+    return kept.sort((a, b) => a.yPct - b.yPct);
+  }, [enrichedBlocks, ftp, maxWatts, plotH, mode]);
+
+  const hovered = hoveredIdx !== null ? enrichedBlocks[hoveredIdx] : null;
+  const playheadX = (elapsedSec / totalSec) * plotW;
+  const hoveredYPct = hovered ? 100 - (hovered.watts / maxWatts) * 100 : null;
+  const hoveredYPx = hoveredYPct !== null ? (hoveredYPct / 100) * plotH : null;
+  const gutterWidth = mode === "compact" ? "w-12" : "w-16";
+
+  return (
+    <div
+      className={`relative flex items-stretch w-full select-none ${mode === "live" ? "h-full min-h-0" : ""} ${className}`}
+      style={mode === "live" ? undefined : { height }}
+      onMouseLeave={() => setHoveredIdx(null)}
+    >
+      {/* MAIN SVG PLOT AREA (1:1 PIXEL RATIO VIA RESIZEOBSERVER) */}
+      <div ref={plotWrapRef} className="relative flex-1 h-full min-h-0">
+        {/* Live Mode UP NEXT Pinned Pill */}
+        {mode === "live" && (
+          <div
+            className={`absolute top-2 right-2 z-20 px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+              blockRemaining <= 10 && nextBlock
+                ? "bg-orange-500 text-white border-orange-300 animate-pulse shadow-lg"
+                : "glass-2 text-white/95 border-white/15"
+            }`}
+          >
+            {nextBlock
+              ? `UP NEXT: ${formatTime(nextBlock.durationSec)} ${nextBlock.name} @ ${Math.round((ftp * nextBlock.pctFtp * intensityScale) / 10000)}W`
+              : "FINAL INTERVAL"}
+          </div>
+        )}
+
+        {/* Interactive Floating Hover Tooltip */}
+        {hovered && (
+          <div
+            className="pointer-events-none absolute z-30 glass-2 rounded-xl px-3 py-2 shadow-2xl border border-white/25 min-w-[155px]"
+            style={{
+              left: `${Math.max(12, Math.min(88, hovered.centerX))}%`,
+              top: mode === "compact" ? "-8px" : "6px",
+              transform: "translate(-50%, 0)",
+            }}
+          >
+            <div className="flex items-baseline justify-between gap-2 tabular">
+              <span className="text-base font-extrabold text-white">
+                {hovered.watts} W
+              </span>
+              <span className="text-[11px] font-bold text-cyan-300">
+                {hovered.effectivePct}% FTP
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: ZONES[hovered.zone]?.color }}
+              />
+              <span className="text-[11px] font-semibold text-white/90 truncate">
+                {hovered.name}
+              </span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-[#A1A7B8]">
+                {ZONES[hovered.zone]?.short}
+              </span>
+            </div>
+            <div className="text-[10px] text-[#A1A7B8] mt-0.5 tabular">
+              {formatTime(hovered.durationSec)} • {formatTime(hovered.startSec)}
+              –{formatTime(hovered.endSec)}
+            </div>
+          </div>
+        )}
+
+        <svg
+          viewBox={`0 0 ${plotW} ${plotH}`}
+          width={plotW}
+          height={plotH}
+          className="w-full h-full block overflow-visible"
+        >
+          {/* Horizontal Gridlines for Plotted Wattages */}
+          {rightAxisLabels.map((lbl, idx) => {
+            const yPx = (lbl.yPct / 100) * plotH;
+            return (
+              <line
+                key={idx}
+                x1={0}
+                y1={yPx}
+                x2={plotW}
+                y2={yPx}
+                stroke={
+                  lbl.isFtp
+                    ? "rgba(255,255,255,0.42)"
+                    : "rgba(255,255,255,0.08)"
+                }
+                strokeWidth={lbl.isFtp ? 1.25 : 1}
+                strokeDasharray={lbl.isFtp ? "6 5" : "3 5"}
+              />
+            );
+          })}
+
+          {/* Interval Bars */}
+          {enrichedBlocks.map((b) => {
+            const hPx = Math.max(4, (b.watts / maxWatts) * plotH);
+            const yPx = plotH - hPx;
+            const xPx = (b.xPct / 100) * plotW;
+            const wPx = Math.max(
+              0.1,
+              (b.wPct / 100) * plotW -
+                Math.min(1.5, (b.wPct / 100) * plotW * 0.12),
+            );
+            const isHovered = hoveredIdx === b.idx;
+            const zColor = ZONES[b.zone]?.color || "#3B82F6";
+            let fillOpacity = 0.82;
+            if (mode === "live") {
+              fillOpacity =
+                b.idx < currentIdx ? 0.26 : b.idx === currentIdx ? 0.95 : 0.68;
+            }
+            if (isHovered) fillOpacity = 1;
+
+            return (
+              <rect
+                key={b.idx}
+                x={xPx}
+                y={yPx}
+                width={wPx}
+                height={hPx}
+                rx={Math.min(3, wPx * 0.1)}
+                fill={zColor}
+                fillOpacity={fillOpacity}
+                stroke={isHovered ? "#FFFFFF" : "none"}
+                strokeWidth={isHovered ? 1.5 : 0}
+                className="cursor-crosshair transition-opacity duration-150"
+                onMouseEnter={() => setHoveredIdx(b.idx)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHoveredIdx(b.idx);
+                }}
+              />
+            );
+          })}
+
+          {/* Horizontal Dashed Reference Line to Right Axis on Hover */}
+          {hovered && hoveredYPx !== null && (
+            <line
+              x1={(hovered.xPct / 100) * plotW}
+              y1={hoveredYPx}
+              x2={plotW}
+              y2={hoveredYPx}
+              stroke="#FFFFFF"
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+              className="pointer-events-none"
+            />
+          )}
+
+          {/* Live Mode Traces & Playhead */}
+          {mode === "live" && tracePoints.length > 1 && (
+            <>
+              <polyline
+                fill="none"
+                stroke="#FACC15"
+                strokeWidth={2.2}
+                strokeLinejoin="round"
+                points={tracePoints
+                  .map(
+                    (pt) =>
+                      `${(pt.t / totalSec) * plotW},${plotH - Math.min(plotH - 2, (pt.watts / maxWatts) * plotH)}`,
+                  )
+                  .join(" ")}
+                className="pointer-events-none"
+              />
+              <path
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth={1.8}
+                strokeOpacity={0.85}
+                strokeLinejoin="round"
+                d={tracePoints
+                  .map((pt, i) =>
+                    pt.hrNorm == null
+                      ? ""
+                      : (tracePoints[i - 1]?.hrNorm == null ||
+                        pt.t !== tracePoints[i - 1].t + 1
+                          ? "M"
+                          : "L") +
+                        (pt.t / totalSec) * plotW +
+                        "," +
+                        (plotH -
+                          Math.min(plotH - 4, (pt.hrNorm / 100) * plotH)),
+                  )
+                  .join(" ")}
+                className="pointer-events-none"
+              />
+            </>
+          )}
+          {mode === "live" && (
+            <line
+              x1={playheadX}
+              y1={0}
+              x2={playheadX}
+              y2={plotH}
+              stroke="#34D399"
+              strokeWidth={2.2}
+              className="pointer-events-none"
+            />
+          )}
+        </svg>
+      </div>
+
+      {/* DEDICATED RIGHT-SIDE ACTUAL WATTAGE AXIS GUTTER */}
+      <div
+        className={`relative ${gutterWidth} shrink-0 border-l border-white/10 ml-1.5 tabular`}
+      >
+        {rightAxisLabels.map((lbl, idx) => (
+          <div
+            key={idx}
+            className={`absolute left-1.5 -translate-y-1/2 leading-none whitespace-nowrap ${
+              lbl.isFtp
+                ? "text-[10px] font-extrabold text-white/95"
+                : "text-[10px] font-semibold text-[#A1A7B8]"
+            }`}
+            style={{ top: `${lbl.yPct}%` }}
+          >
+            {lbl.isFtp
+              ? mode === "compact"
+                ? `${lbl.watts}W`
+                : `FTP ${lbl.watts}W`
+              : `${lbl.watts}W`}
+          </div>
+        ))}
+
+        {/* Highlighted Right-Axis Wattage Pill on Hover */}
+        {hovered && hoveredYPct !== null && (
+          <div
+            className="absolute left-0.5 right-0 -translate-y-1/2 z-20 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold text-[#090B10] shadow-lg text-center"
+            style={{
+              top: `${Math.max(6, Math.min(94, hoveredYPct))}%`,
+              backgroundColor: ZONES[hovered.zone]?.color || "#34D399",
+            }}
+          >
+            {hovered.watts}W
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

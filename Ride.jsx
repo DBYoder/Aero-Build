@@ -1,0 +1,412 @@
+import React, { useEffect, useRef, useState } from "react";
+import { X, Settings2 } from "lucide-react";
+import { api, recordings } from "./services.mjs";
+import {
+  readiness,
+  MediaPanel,
+  SensorPanel,
+  InputPanel,
+  Diagnostics,
+} from "./Devices";
+import { rideSummary, stepAt, targetPower } from "./training.mjs";
+
+// The app never advances ride time by wall-clock catch-up. Each second needs fresh
+// readings and an acknowledged heartbeat. Commands and checkpoints are ordered.
+export function useRide({
+  hw,
+  workout,
+  resume,
+  profile,
+  onFinish,
+  showToast,
+  elapsedSec,
+  setElapsedSec,
+  totalSec,
+  intervals,
+  intensityPct,
+}) {
+  const [isPlaying, playing] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const [fault, setFault] = useState("");
+  const [releasing, setReleasing] = useState(false);
+  const [tracePoints, setTrace] = useState(resume?.trace || []);
+  const [owner] = useState(() => crypto.randomUUID());
+  const runtime = useRef({
+    running: false,
+    generation: 0,
+    ending: false,
+    command: Promise.resolve(),
+    file: Promise.resolve(),
+    points: resume?.samples || [],
+  });
+  const s = runtime.current;
+  s.latest = {
+    elapsedSec,
+    totalSec,
+    intervals,
+    intensityPct,
+    profile,
+    hw,
+    tracePoints,
+  };
+  const samples = s.points;
+  const windowSize = profile.smoothing || 1;
+  const recent = samples.slice(-windowSize);
+  const displayed =
+    hw.state.watts == null
+      ? null
+      : isPlaying && windowSize > 1 && recent.length
+        ? Math.round(
+            recent.reduce((sum, row) => sum + row[1], 0) / recent.length,
+          )
+        : hw.state.watts;
+  function checkpoint() {
+    if (!samples.length) return s.file;
+    const latest = s.latest;
+    const record = {
+      workout,
+      samples: samples.slice(),
+      intervals: latest.intervals,
+      intensityPct: latest.intensityPct,
+      elapsedSec: latest.elapsedSec,
+      trace: latest.tracePoints,
+      ftp: latest.profile.ftp,
+    };
+    s.file = s.file
+      .then(() => recordings("put", "pending", record))
+      .catch((e) => showToast("Recovery save failed • " + e.message));
+    return s.file;
+  }
+  function release() {
+    if (s.stopping) return s.stopping;
+    const active = s.running;
+    s.running = false;
+    s.generation++;
+    clearTimeout(s.timer);
+    playing(false);
+    if (!active) return checkpoint();
+    setReleasing(true);
+    if (s.latest.hw.desktop.config.syncPause && s.latest.hw.desktop.open)
+      window.aero.media("pauseMedia").catch(() => {});
+    s.command = s.command
+      .catch(() => {})
+      .then(() => api("control", { owner, watts: null }))
+      .then((state) => {
+        s.latest.hw.update(state);
+        if (state.releaseUnconfirmed) throw Error("Release not confirmed");
+      })
+      .catch(() => {
+        setFault("Release not confirmed. Check trainer resistance.");
+        showToast("Stop not confirmed • check trainer resistance");
+      });
+    s.stopping = Promise.all([s.command, checkpoint()]).finally(() => {
+      s.stopping = null;
+      setReleasing(false);
+    });
+    return s.stopping;
+  }
+  async function finish() {
+    if (s.ending) return;
+    s.ending = true;
+    await release();
+    if (!samples.length) {
+      onFinish(null);
+      return;
+    }
+    onFinish(
+      rideSummary({
+        workout,
+        intervals: s.latest.intervals,
+        samples,
+        ftp: profile.ftp,
+      }),
+    );
+  }
+  function begin() {
+    if (s.running || s.stopping || s.ending || s.latest.hw.busy) return;
+    const issue = readiness(s.latest.hw.state);
+    if (issue) {
+      setFault(issue + " • Open Quick settings");
+      return;
+    }
+    setQuick(false);
+    setFault("");
+    s.running = true;
+    const gen = ++s.generation;
+    playing(true);
+    let due = performance.now(),
+      first = true,
+      lastClock = Date.now();
+    async function pulse() {
+      if (!s.running || gen !== s.generation) return;
+      try {
+        const gap = Date.now() - lastClock;
+        if (gap > 2900 || gap < 0) throw Error("Workout clock interrupted");
+        lastClock = Date.now();
+        // The first command starts this second. Each subsequent heartbeat
+        // records the previous second and sets the target for the next one.
+        const { intervals, elapsedSec, profile, intensityPct } = s.latest;
+        const step = stepAt(intervals, elapsedSec + (first ? 0 : 1));
+        const desired = targetPower(
+          step.currentBlock,
+          profile.ftp,
+          intensityPct,
+        );
+        s.command = api("control", { owner, watts: desired, start: first });
+        const data = await s.command;
+        if (!s.running || gen !== s.generation) return;
+        s.latest.hw.update(data);
+        if (data.watts == null || !data.owner)
+          throw Error("Power source unavailable");
+        if (Date.now() - lastClock > 2700)
+          throw Error("Trainer response delayed");
+        if (first) {
+          first = false;
+          due = performance.now();
+        } else {
+          const now = Date.now();
+          if (samples.length && now <= samples.at(-1)[0])
+            throw Error("System clock changed");
+          samples.push([
+            now,
+            data.watts,
+            data.hr ?? null,
+            data.rpm ?? null,
+            data.kph ?? null,
+          ]);
+          const t = s.latest.elapsedSec + 1;
+          const trace = [
+            ...s.latest.tracePoints.slice(-1199),
+            {
+              t,
+              watts: data.watts,
+              hrNorm: data.hr
+                ? Math.min(100, (data.hr / profile.maxHr) * 100)
+                : null,
+            },
+          ];
+          s.latest.elapsedSec = t;
+          s.latest.tracePoints = trace;
+          setElapsedSec(t);
+          setTrace(trace);
+          if (t >= s.latest.totalSec) {
+            await finish();
+            return;
+          }
+          if (samples.length === 1 || samples.length % 10 === 0) checkpoint();
+        }
+        // Don't manufacture samples in a burst after a slow response.
+        due = Math.max(due + 1000, performance.now() + 750);
+        s.timer = setTimeout(pulse, due - performance.now());
+      } catch (e) {
+        if (s.running && gen === s.generation) {
+          setFault(e.message + " • Paused");
+          await release();
+        }
+      }
+    }
+    pulse();
+  }
+  useEffect(() => {
+    if (fault.endsWith(" • Open Quick settings") && !readiness(hw.state))
+      setFault("");
+  }, [hw.state, fault]);
+  function settings() {
+    release();
+    setQuick(true);
+  }
+  useEffect(() => {
+    window.aero?.ride(true, quick);
+  }, [quick]);
+  useEffect(() => {
+    return () => {
+      window.aero?.ride(false, false);
+      if (s.running) release();
+      clearTimeout(s.timer);
+    };
+  }, []);
+  return {
+    isPlaying,
+    quick,
+    close: () => setQuick(false),
+    settings,
+    release,
+    begin,
+    finish,
+    fault,
+    tracePoints,
+    releasing,
+    displayed,
+    hasPoints: !!samples.length,
+    toggle: () => (s.running ? release() : begin()),
+  };
+}
+
+export function QuickSettings({ ride, hw, profile, setProfile }) {
+  const dialog = useRef(null);
+  const [page, setPage] = useState("Sensors");
+  const [end, setEnd] = useState(false);
+  const close = () => ride.close();
+  const invoke = useRef(null);
+  invoke.current = (action) => {
+    if (action === "back" || action === "settings") {
+      close();
+      return;
+    }
+    const list = [
+      ...dialog.current.querySelectorAll(
+        "button:not(:disabled),select:not(:disabled),input:not(:disabled),summary",
+      ),
+    ].filter((n) => n.getClientRects().length);
+    const current = document.activeElement;
+    const i = list.indexOf(current);
+    if (!list.length) return;
+    if (action === "playPause") {
+      if (i >= 0) current.click();
+      return;
+    }
+    if (
+      current.tagName === "SELECT" &&
+      ["right", "left", "previous"].includes(action)
+    ) {
+      current.selectedIndex =
+        (current.selectedIndex +
+          (action === "right" ? 1 : -1) +
+          current.length) %
+        current.length;
+      current.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    if (["up", "previous", "left", "down", "right"].includes(action))
+      list[
+        (i +
+          (["up", "previous", "left"].includes(action) ? -1 : 1) +
+          list.length) %
+          list.length
+      ]?.focus();
+  };
+  useEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    const off = window.aero?.listen((m) => {
+      if (m.type === "quick") invoke.current(m.action);
+    });
+    return () => {
+      off?.();
+      el.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Quick settings"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      className="aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl overflow-y-auto"
+    >
+      <div className="sticky top-0 z-20 bg-[#111923]/95 backdrop-blur-xl px-5 py-4 space-y-3 border-b border-white/10">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex gap-2 items-center">
+            <Settings2 size={20} className="text-emerald-300" />
+            <b>Quick settings</b>
+            <span className="text-xs text-amber-300">
+              {ride.releasing ? "Releasing trainer…" : "Workout paused"}
+            </span>
+          </div>
+          <button
+            className="action"
+            aria-label="Close settings and stay paused"
+            onClick={close}
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          {["Sensors", "Workout", "Plex", "Controls", "Diagnostics"].map(
+            (name) => (
+              <button
+                key={name}
+                className={
+                  "action " +
+                  (page === name ? "!bg-emerald-400 !text-[#090B10]" : "")
+                }
+                onClick={() => setPage(name)}
+              >
+                {name}
+              </button>
+            ),
+          )}
+        </div>
+        {ride.fault && (
+          <div role="status" className="text-amber-300 text-xs">
+            {ride.fault.replace(" • Open Quick settings", "")}
+          </div>
+        )}
+      </div>
+      <div className="p-4">
+        {page === "Sensors" && (
+          <fieldset disabled={ride.releasing}>
+            <SensorPanel hw={hw} imperial={profile.imperial} />
+          </fieldset>
+        )}
+        {page === "Workout" && (
+          <div className="glass-1 p-5 space-y-4 text-sm rounded-2xl">
+            <label className="flex gap-2 items-center">
+              <input
+                type="checkbox"
+                checked={profile.audioCues}
+                onChange={(e) =>
+                  setProfile({ ...profile, audioCues: e.target.checked })
+                }
+              />{" "}
+              Interval countdown sounds
+            </label>
+            <label className="flex gap-2 items-center">
+              Power display
+              <select
+                className="field"
+                value={profile.smoothing || 1}
+                onChange={(e) =>
+                  setProfile({ ...profile, smoothing: +e.target.value })
+                }
+              >
+                <option value={1}>Instant</option>
+                <option value={3}>3-second average</option>
+                <option value={10}>10-second average</option>
+              </select>
+            </label>
+            <p className="text-xs text-slate-400">
+              Recorded power and trainer control always use the live readings.
+            </p>
+          </div>
+        )}
+        {page === "Plex" && <MediaPanel hw={{ ...hw, quick: true }} />}
+        {page === "Controls" && <InputPanel hw={hw} compact />}
+        {page === "Diagnostics" && <Diagnostics hw={hw} />}
+      </div>
+      <div className="sticky bottom-0 bg-[#111923]/95 backdrop-blur-xl p-4 border-t border-white/10 flex gap-3 justify-between items-center">
+        <button
+          className="action text-rose-300"
+          disabled={ride.releasing}
+          onClick={() => (end ? ride.finish() : setEnd(true))}
+        >
+          {end ? "Confirm end" : ride.hasPoints ? "End ride" : "Exit workout"}
+        </button>
+        <div className="flex gap-2">
+          <button className="action" onClick={close}>
+            Stay paused
+          </button>
+          <button
+            className="action !bg-emerald-400 !text-slate-950"
+            disabled={!!hw.busy || !!readiness(hw.state) || ride.releasing}
+            onClick={ride.begin}
+          >
+            {ride.hasPoints ? "Resume" : "Start ride"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
