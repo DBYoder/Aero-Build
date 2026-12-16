@@ -49,7 +49,7 @@ async function swayWindow(pid: number, name?: string) {
   return find(tree);
 }
 
-// When Qt claims fullscreen as a monitor reconnects, Electron on XWayland
+// When Qt claims fullscreen on startup or reconnect, Electron on XWayland
 // can still report fullscreen even when Sway has removed it.
 export async function restoreFullscreen(
   win: BrowserWindow,
@@ -58,10 +58,14 @@ export async function restoreFullscreen(
 ) {
   if (!sway || !current()) return;
   const name = win.getTitle();
-  const output = await swayOutput(dest);
-  const client = await swayWindow(process.pid, name);
-  if (current() && output && client?.output === output && !client.fullscreen)
-    await run("swaymsg", ["-r", `[con_id=${client.id}] fullscreen enable`]);
+  for (const delay of [100, 500]) {
+    await tick(delay);
+    if (!current()) return;
+    const output = await swayOutput(dest);
+    const client = await swayWindow(process.pid, name);
+    if (current() && output && client?.output === output && !client.fullscreen)
+      await run("swaymsg", ["-r", `[con_id=${client.id}] fullscreen enable`]);
+  }
 }
 async function assign(win: BrowserWindow, dest: Electron.Display) {
   if (hypr) {

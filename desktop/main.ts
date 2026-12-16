@@ -282,42 +282,43 @@ function rearrange(topologyChange = false) {
       setTimeout(async () => {
         if (!current()) return;
         await placeNative(instance.fullscreen);
-        if (
-          current() &&
-          config.fullscreen &&
-          screen.getAllDisplays().length > 1
-        )
-          await restoreFullscreen(main, target(false), current).catch(() =>
-            diagnostic.log("placement", {
-              role: "workout",
-              result: "unconfirmed",
-            }),
-          );
         if (current() && !mediaFocus) main.focus();
       }, 2100).unref();
     });
   }
 }
+let placementId = 0;
 async function placeNative(
   fullscreen = config.fullscreen && screen.getAllDisplays().length > 1,
 ) {
   const instance = native;
   if (!instance) return;
+  const id = ++placementId;
+  const move = moveId;
+  const current = () =>
+    placementId === id &&
+    moveId === move &&
+    native === instance &&
+    !quitting &&
+    !main.isDestroyed();
   const ok = await instance.place(target(true), fullscreen).catch(() => false);
-  if (native !== instance || quitting || main.isDestroyed()) return;
+  if (!current()) return;
   diagnostic.log("placement", {
     role: "htpc",
     result: ok ? "placed" : "unconfirmed",
   });
   if (!ok)
     send({ type: "notice", text: "Check the Plex display in Devices & Plex." });
-  if (
-    config.fullscreen &&
-    screen.getAllDisplays().length > 1 &&
-    !main.isFullScreen()
-  )
-    main.setFullScreen(true);
-  if (screen.getAllDisplays().length > 1) main.focus();
+  if (screen.getAllDisplays().length < 2) return;
+  main.focus();
+  if (!config.fullscreen) return;
+  if (!main.isFullScreen()) main.setFullScreen(true);
+  // Plex may take the workout's fullscreen slot while its window is first
+  // mapped or moved. Verify after it reaches the TV, even on initial launch.
+  if (ok)
+    void restoreFullscreen(main, target(false), current).catch(() =>
+      diagnostic.log("placement", { role: "workout", result: "unconfirmed" }),
+    );
 }
 function closeMedia() {
   player?.destroy();
@@ -545,6 +546,7 @@ function handlers() {
   ipc("screen", (role) => {
     if (role === "media" && native) return placeNative(!native.fullscreen);
     const w = role === "media" ? player : main;
+    if (w === main) placementId++;
     if (w) w.setFullScreen(!w.isFullScreen());
   });
   ipc("secrets", () => {
