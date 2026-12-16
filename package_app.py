@@ -118,6 +118,8 @@ def build(options):
             with ZipFile(options.windows_electron) as archive:
                 archive.extractall(folder)
         else:
+            # Electron installs its runtime on first use. A clean build never launches it.
+            subprocess.run(["node", "node_modules/electron/install.js"], check=True)
             shutil.copytree("node_modules/electron/dist", folder, symlinks=True)
         suffix = ".exe" if windows else ""
         (folder / ("electron" + suffix)).rename(folder / ("Aero" + suffix))
