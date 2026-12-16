@@ -1,0 +1,210 @@
+import asyncio
+import io
+import struct
+import time
+import unittest
+import zipfile
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aero import HOST, URL, api, local_only
+from catalog import parse_zwo, read_archive
+from trainer import CONTROL, Trainer, bike_data
+
+
+def zwo(content):
+    return f"<workout_file><name>Fixture</name><workout>{content}</workout></workout_file>".encode()
+
+
+class CatalogTests(unittest.TestCase):
+    def test_zwo(self):
+        ride = parse_zwo(
+            zwo(
+                '<Warmup Duration="121" PowerLow=".5" PowerHigh=".8"/>'
+                '<IntervalsT Repeat="3" OnDuration="45" OffDuration="20" OnPower="1.1" OffPower=".5"/>'
+                '<Cooldown Duration="45" PowerLow=".7" PowerHigh=".4"/>'
+            ),
+            "sample",
+        )
+        blocks = ride["blocks"]
+        self.assertEqual(sum(b[1] for b in blocks), 121 + 3 * 65 + 45)
+        self.assertEqual(len([b for b in blocks if b[2] == 110]), 3)
+        self.assertLess(blocks[0][2], blocks[1][2])
+        self.assertLess(blocks[-1][2], blocks[-2][2])
+
+    def test_archive(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            for i, block in enumerate(
+                [
+                    '<SteadyState Duration="20" Power=".55"/>',
+                    '<FreeRide Duration="100"/>',
+                    "<bad",
+                    '<SteadyState Duration="20" Power="50"/>',
+                ]
+            ):
+                z.writestr(f"repo/src/workouts/{i}.zwo", zwo(block))
+            z.writestr("other/ignored.zwo", b"bad")
+        parsed = read_archive(data.getvalue())
+        self.assertEqual(parsed["skipped"], 3)
+        self.assertEqual(len(parsed["rows"]), 1)
+
+
+class FakeBike:
+    address = "Test"
+    is_connected = True
+
+    def __init__(self, trainer):
+        self.trainer = trainer
+        self.sent = []
+        self.fail = False
+
+    async def write_gatt_char(self, char, data, response):
+        assert char == CONTROL and response
+        self.sent.append(data)
+        self.trainer.response(
+            None, bytes([128, data[0], 4 if self.fail and data[0] == 5 else 1])
+        )
+
+
+class TrainerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.trainer = Trainer()
+        self.bike = FakeBike(self.trainer)
+        self.trainer.clients["trainer"] = self.bike
+        self.trainer.clients["belt"] = self.bike
+        self.trainer.update(None, struct.pack("<HHHhB", 0x244, 2100, 184, 240, 130))
+
+    def test_packet(self):
+        status = self.trainer.status()
+        self.assertEqual((status["watts"], status["rpm"], status["hr"]), (240, 92, 130))
+        self.trainer.pulse(None, b"\x01\x97\x00")
+        self.assertEqual(self.trainer.status()["hr"], 151)
+        self.assertEqual(bike_data(struct.pack("<Hh", 65, -1)), {"watts": 0})
+        with self.assertRaises(ValueError):
+            bike_data(b"\x40\x00")
+
+    async def test_control(self):
+        await self.trainer.control("one", 240, start=True)
+        await self.trainer.control("one", 240)
+        with self.assertRaises(ValueError):
+            await self.trainer.control("two", 250)
+        await self.trainer.control("one", 300)
+        await self.trainer.control("one", None)
+        self.assertEqual(
+            self.bike.sent,
+            [b"\x00", b"\x07", b"\x05\xf0\x00", b"\x05\x2c\x01", b"\x08\x01"],
+        )
+
+    async def test_rejected_target(self):
+        self.bike.fail = True
+        with self.assertRaises(ValueError):
+            await self.trainer.control("one", 240, start=True)
+        self.assertIsNone(self.trainer.owner)
+        self.assertEqual(self.bike.sent[-1], b"\x08\x01")
+
+    async def test_stale(self):
+        await self.trainer.control("one", 220, start=True)
+        self.trainer.samples["watts"] = (230, time.monotonic() - 6)
+        with self.assertRaises(ValueError):
+            await self.trainer.control("one", 220)
+        self.assertIsNone(self.trainer.target)
+
+    async def test_watchdog(self):
+        await self.trainer.control("one", 220, start=True)
+        self.trainer.last -= 5
+        task = asyncio.create_task(self.trainer.watchdog())
+        try:
+            await asyncio.sleep(0.65)
+            self.assertIsNone(self.trainer.target)
+        finally:
+            task.cancel()
+        frames = list(self.bike.sent)
+        with self.assertRaisesRegex(ValueError, "Press Play"):
+            await self.trainer.control("one", 210)
+        self.assertEqual(self.bike.sent, frames)
+        await self.trainer.control("one", 210, start=True)
+        self.assertEqual(self.trainer.target, 210)
+        await self.trainer.control("one", None)
+
+    async def test_expired_heartbeat_before_watchdog_runs(self):
+        await self.trainer.control("rider", 170, start=True)
+        self.trainer.last -= 5
+        with self.assertRaisesRegex(ValueError, "heartbeat expired"):
+            await self.trainer.control("rider", 210)
+        self.assertIsNone(self.trainer.owner)
+        self.assertEqual(self.bike.sent[-1], b"\x08\x01")
+        self.assertEqual(len(self.bike.sent), 4)
+
+    async def test_failed_release_remains_visible_after_duplicate_stop(self):
+        await self.trainer.control("rider", 170, start=True)
+        with (
+            patch.object(
+                self.bike, "write_gatt_char", AsyncMock(side_effect=TimeoutError)
+            ),
+            self.assertRaises(TimeoutError),
+        ):
+            await self.trainer.control("rider", None)
+        self.assertIsNone(self.trainer.owner)
+        await self.trainer.control("rider", None)
+        self.assertTrue(self.trainer.status()["releaseUnconfirmed"])
+        await self.trainer.control("rider", 170, start=True)
+        await self.trainer.control("rider", None)
+        self.assertFalse(self.trainer.status()["releaseUnconfirmed"])
+
+
+class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_boundaries(self):
+        from aiohttp.web import HTTPForbidden
+
+        for host, origin, header in [
+            (HOST, "https://other.example", "1"),
+            ("other.example", URL, "1"),
+            (HOST, URL, ""),
+        ]:
+            req = MagicMock(
+                host=host,
+                path="/api/status",
+                headers={"Origin": origin, "X-Aero": header},
+            )
+            with self.assertRaises(HTTPForbidden):
+                await local_only(req, AsyncMock())
+
+    async def test_wellness(self):
+        req = MagicMock(
+            match_info={"op": "wellness"},
+            json=AsyncMock(return_value={"key": "sample", "day": "2026-12-15"}),
+        )
+        with patch(
+            "aero.fetch",
+            AsyncMock(
+                return_value={"ctl": 45, "sleepSecs": 26000, "comments": "private"}
+            ),
+        ) as call:
+            res = await api(req)
+            self.assertEqual(res.status, 200)
+            self.assertIn('"ctl": 45', res.text)
+            self.assertNotIn("private", res.text)
+            self.assertTrue(
+                call.call_args.args[2].endswith("/athlete/0/wellness/2026-12-15")
+            )
+
+    async def test_upload(self):
+        req = MagicMock(
+            match_info={"op": "upload"},
+            json=AsyncMock(
+                return_value={
+                    "key": "sample",
+                    "name": "Test",
+                    "rpe": 5,
+                    "tcx": "<TrainingCenterDatabase/>",
+                }
+            ),
+        )
+        with patch("aero.ClientSession") as client:
+            post = client.return_value.__aenter__.return_value.post = MagicMock()
+            post.return_value.__aenter__.return_value.status = 201
+            res = await api(req)
+            self.assertEqual(res.status, 200)
+            self.assertIn("false", res.text)
+            self.assertTrue(post.call_args.args[0].endswith("/activities"))
+            self.assertTrue(post.call_args.kwargs["data"].is_multipart)

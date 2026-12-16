@@ -1,0 +1,731 @@
+import { position, restoreFullscreen } from "./display";
+import { Diagnostics } from "./diagnostics";
+import {
+  app,
+  powerMonitor,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  safeStorage,
+  screen,
+  session,
+} from "electron";
+import { spawn, ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createInterface } from "node:readline";
+import fs from "node:fs";
+import path from "node:path";
+import { Pads, loadControls, accelerator, Layout } from "../shared/controls";
+import { resolveDisplays, uniqueSize } from "../shared/displays";
+import { HTPC, playerPath, serviceCommand } from "./htpc";
+import { createPlayer, badge, control } from "./plex";
+
+const testing = !!process.env.AERO_TEST;
+app.setName("Aero Trainer");
+if (testing) app.setPath("userData", process.env.AERO_TEST!);
+if (!app.requestSingleInstanceLock()) app.exit(0);
+const store = app.getPath("userData");
+const port = testing ? 18742 : 18732;
+const base = "http://127.0.0.1:" + port;
+const secret = randomBytes(32).toString("hex");
+const file = path.join(store, "desktop.json");
+const vault = path.join(store, "credentials.bin");
+const root = path.join(__dirname, "../..");
+let config = {
+  workout: "",
+  media: "",
+  workoutLabel: "",
+  mediaLabel: "",
+  workoutSize: "",
+  mediaSize: "",
+  player: "auto",
+  ...loadControls(),
+  syncPause: false,
+  fullscreen: true,
+  autoOpen: false,
+  diagnostics: true,
+};
+try {
+  Object.assign(config, JSON.parse(fs.readFileSync(file, "utf8")));
+} catch {}
+Object.assign(config, loadControls(config));
+const diagnostic = new Diagnostics(store, () => config.diagnostics !== false);
+let main: BrowserWindow;
+let player: BrowserWindow | null = null;
+let native: HTPC | null = null;
+const hasPlayer = () => !!(player || native);
+const layout = (): Layout =>
+  mediaFocus ? (native ? "htpc" : "media") : "workout";
+let recording = false,
+  editing = false;
+let child: ChildProcess | undefined;
+let riding = false,
+  settings = false,
+  mediaFocus = false,
+  quitting = false;
+let mediaStatus = "Closed";
+const send = (data: object) => {
+  if (main && !main.isDestroyed()) main.webContents.send("aero:event", data);
+};
+const pads = new Pads((key) => {
+  diagnostic.log("controller", { action: key });
+  send({ type: "button", key });
+  if (key === "switch") {
+    toggle();
+    return;
+  }
+  if (!riding && !mediaFocus) return;
+  if (settings) {
+    // Keep dialog navigation independent of custom workout actions.
+    route(
+      (
+        {
+          a: "playPause",
+          b: "back",
+          back: "back",
+          menu: "pause",
+          up: "up",
+          down: "down",
+          left: "left",
+          right: "right",
+        } as Record<string, string>
+      )[key],
+    );
+    return;
+  }
+  route(config[`${layout()}Map`][key]);
+}, config.padCombo.split("+"));
+function toggle() {
+  if (settings) return;
+  if (!hasPlayer()) {
+    send({ type: "notice", text: "Open Plex before switching controls" });
+    return;
+  }
+  setFocus(!mediaFocus);
+}
+function setFocus(next: boolean) {
+  mediaFocus = next;
+  diagnostic.log("control-focus", { role: next ? "media" : "workout" });
+  const text = mediaFocus ? "Media controls" : "Workout controls";
+  if (player) badge(player, text);
+  if ((riding || native) && !quitting && main && !main.isDestroyed())
+    main.focus();
+  send({ type: "focus", mediaFocus, text });
+}
+async function media(action: string) {
+  if (native) {
+    if (!native.action(action))
+      send({ type: "notice", text: "Plex HTPC is starting" });
+    return;
+  }
+  if (!player) return send({ type: "notice", text: "Plex is closed" });
+  try {
+    const result = await control(player, action);
+    send({ type: "transport", ...result, action });
+  } catch {
+    send({ type: "notice", text: "Plex player is not ready" });
+  }
+}
+function route(action: string) {
+  if (!action) return;
+  diagnostic.log("control-action", {
+    action,
+    quick: settings,
+    role: mediaFocus ? "media" : "workout",
+  });
+  if (action === "switch") {
+    toggle();
+    return;
+  }
+  if (action === "pause" || action === "settings")
+    send({ type: "ride", action });
+  else if (settings) send({ type: "quick", action });
+  else if (mediaFocus) void media(action);
+  else if (riding) send({ type: "ride", action });
+}
+function keyboard(win: BrowserWindow) {
+  win.webContents.on("before-input-event", (e, i) => {
+    if (
+      i.type !== "keyDown" ||
+      i.meta ||
+      recording ||
+      (editing && win === main)
+    )
+      return;
+    const key = accelerator(i.code, i.control, i.alt, i.shift);
+    if (key === config.combo && (riding || hasPlayer()) && !settings) {
+      e.preventDefault();
+      if (!i.isAutoRepeat) toggle();
+      return;
+    }
+    if (!riding && !(mediaFocus && native)) return;
+    if (settings) {
+      if (key === config.workoutKeys.settings && !i.isAutoRepeat) {
+        e.preventDefault();
+        route("settings");
+      }
+      return;
+    }
+    const keys = config[`${layout()}Keys`];
+    const action = Object.keys(keys).find((a) => keys[a] === key);
+    if (
+      !action ||
+      (win === player &&
+        !mediaFocus &&
+        action !== "settings" &&
+        action !== "pause")
+    )
+      return;
+    e.preventDefault();
+    if (!i.isAutoRepeat) route(action);
+  });
+}
+
+function displays() {
+  return screen.getAllDisplays().map((d, i) => ({
+    key: String(d.id),
+    label: d.label || "Display " + (i + 1),
+    width: d.size.width,
+    height: d.size.height,
+    scale: d.scaleFactor,
+  }));
+}
+function assigned() {
+  return resolveDisplays(
+    screen.getAllDisplays(),
+    screen.getPrimaryDisplay(),
+    config,
+  );
+}
+function target(media: boolean) {
+  return assigned()[media ? "media" : "workout"];
+}
+function place(win: BrowserWindow, media: boolean) {
+  if (win.isDestroyed()) return;
+  const dest = target(media);
+  const { x, y, width, height } = dest.workArea;
+  const single = screen.getAllDisplays().length === 1;
+  diagnostic.log("placement", {
+    role: media ? "media" : "workout",
+    x,
+    y,
+    width,
+    height,
+    screens: screen.getAllDisplays().length,
+  });
+  const widthFit = media && single ? Math.floor(width * 0.7) : width;
+  const heightFit = media && single ? Math.floor(height * 0.7) : height;
+  const bounds = {
+    x: x + Math.floor((width - widthFit) / 2),
+    y: y + Math.floor((height - heightFit) / 2),
+    width: widthFit,
+    height: heightFit,
+  };
+  return position(win, dest, bounds, !single && config.fullscreen, (result) => {
+    diagnostic.log("placement", { role: media ? "media" : "workout", result });
+    if (
+      media &&
+      result === "placed" &&
+      config.fullscreen &&
+      player === win &&
+      screen.getAllDisplays().length > 1 &&
+      !main.isDestroyed() &&
+      !main.isFullScreen()
+    ) {
+      main.setFullScreen(true);
+      diagnostic.log("placement", { role: "workout", action: "restore" });
+    }
+    if (result === "unconfirmed")
+      send({
+        type: "notice",
+        text: "Display placement unconfirmed. Check Devices & Plex.",
+      });
+  }).catch(() => diagnostic.log("placement", { status: "failed" }));
+}
+function snapshot() {
+  const { workout, media, chosen, video } = assigned();
+  return {
+    displays: displays(),
+    assignment: { workout: String(workout.id), media: String(media.id) },
+    config: {
+      ...config,
+      workout: chosen ? String(chosen.id) : config.workout,
+      media: video ? String(video.id) : config.media,
+    },
+    mediaFocus,
+    mediaStatus,
+    vault: canSave(),
+    open: hasPlayer(),
+    playerKind: native ? "htpc" : player ? "web" : "",
+    htpcAvailable: !!playerPath(testing),
+  };
+}
+function changed() {
+  send({ type: "desktop", ...snapshot() });
+}
+let moveId = 0;
+function rearrange(topologyChange = false) {
+  const id = ++moveId;
+  const instance = native;
+  const current = () =>
+    id === moveId && !quitting && !main.isDestroyed() && native === instance;
+  // Stage the moves so the TV does not displace the newly fullscreen workout.
+  const moving = place(main, false);
+  if (player) place(player, true);
+  if (instance) {
+    void moving?.then(async () => {
+      if (!current()) return;
+      await placeNative();
+      if (!current() || !topologyChange) return;
+      // Plex HTPC can restore its previous fullscreen state more than a second
+      // after a resolution change. Check again once that transition settles.
+      setTimeout(async () => {
+        if (!current()) return;
+        await placeNative(instance.fullscreen);
+        if (current() && !mediaFocus) main.focus();
+      }, 2100).unref();
+    });
+  }
+}
+let placementId = 0;
+async function placeNative(
+  fullscreen = config.fullscreen && screen.getAllDisplays().length > 1,
+) {
+  const instance = native;
+  if (!instance) return;
+  const id = ++placementId;
+  const move = moveId;
+  const current = () =>
+    placementId === id &&
+    moveId === move &&
+    native === instance &&
+    !quitting &&
+    !main.isDestroyed();
+  const ok = await instance.place(target(true), fullscreen).catch(() => false);
+  if (!current()) return;
+  diagnostic.log("placement", {
+    role: "htpc",
+    result: ok ? "placed" : "unconfirmed",
+  });
+  if (!ok)
+    send({ type: "notice", text: "Check the Plex display in Devices & Plex." });
+  if (screen.getAllDisplays().length < 2) return;
+  main.focus();
+  if (!config.fullscreen) return;
+  if (!main.isFullScreen()) main.setFullScreen(true);
+  // Plex may take the workout's fullscreen slot while its window is first
+  // mapped or moved. Verify after it reaches the TV, even on initial launch.
+  if (ok)
+    void restoreFullscreen(main, target(false), current).catch(() =>
+      diagnostic.log("placement", { role: "workout", result: "unconfirmed" }),
+    );
+}
+function closeMedia() {
+  player?.destroy();
+  if (native) {
+    mediaStatus = "Closing Plex HTPC";
+    native.close();
+    changed();
+  }
+}
+function openPlayer() {
+  if (native) {
+    void placeNative();
+    return;
+  }
+  const exe = playerPath(testing);
+  if (player || config.player === "web" || (!exe && config.player === "auto"))
+    return openWeb();
+  if (!exe) {
+    mediaStatus = "Plex HTPC was not found. Choose Plex Web or install HTPC.";
+    send({ type: "notice", text: mediaStatus });
+    changed();
+    return;
+  }
+  mediaStatus = "Starting Plex HTPC";
+  diagnostic.log("media-window", { status: "loading", kind: "htpc" });
+  const instance = new HTPC(
+    root,
+    exe,
+    store,
+    () => {
+      if (instance !== native || quitting) return;
+      mediaStatus = "Plex HTPC open";
+      diagnostic.log("media-window", { status: "open", kind: "htpc" });
+      if (!riding) setFocus(true);
+      void placeNative();
+      changed();
+    },
+    (failed) => {
+      if (instance !== native) return;
+      native = null;
+      if (quitting) return;
+      diagnostic.log("media-window", {
+        status: failed ? "failed" : "closed",
+        kind: "htpc",
+      });
+      setFocus(false);
+      mediaStatus = failed
+        ? "HTPC couldn’t start. Close other Plex windows or select Plex Web."
+        : "Closed";
+      if (failed) send({ type: "notice", text: mediaStatus });
+      changed();
+      if (failed && config.player === "auto") openWeb();
+    },
+  );
+  native = instance;
+  changed();
+}
+function openWeb() {
+  if (player) {
+    player.show();
+    return;
+  }
+  const win = (player = createPlayer());
+  mediaStatus = "Loading Plex";
+  diagnostic.log("media-window", { status: "loading" });
+  win.on("page-title-updated", (e) => e.preventDefault());
+  keyboard(win);
+  win.on("closed", () => {
+    player = null;
+    mediaStatus = "Closed";
+    setFocus(false);
+    changed();
+  });
+  win.webContents.on("did-finish-load", () => {
+    diagnostic.log("media-window", { status: "open" });
+    mediaStatus = "Plex open";
+    changed();
+  });
+  win.webContents.on("did-fail-load", (_e, n, msg, _url, top) => {
+    if (top && n !== -3) {
+      diagnostic.log("media-window", { status: "failed", code: n });
+      mediaStatus = "Plex unavailable • " + msg;
+      changed();
+    }
+  });
+  win.webContents.on("render-process-gone", () => win.destroy());
+  place(win, true);
+  changed();
+  void win
+    .loadURL(
+      testing && process.env.AERO_MEDIA_FIXTURE
+        ? "data:text/html,<video></video>"
+        : "https://app.plex.tv/desktop/",
+    )
+    .catch(() => {});
+}
+function canSave() {
+  return (
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== "linux" ||
+      !["basic_text", "unknown"].includes(
+        safeStorage.getSelectedStorageBackend(),
+      ))
+  );
+}
+function handlers() {
+  function ipc(key: string, handle: (...args: any[]) => unknown) {
+    ipcMain.handle("aero:" + key, (event, ...args) => {
+      if (
+        event.sender !== main.webContents ||
+        event.senderFrame !== main.webContents.mainFrame ||
+        new URL(event.senderFrame.url).origin !== base
+      )
+        throw Error("Invalid sender");
+      return handle(...args);
+    });
+  }
+  ipc("diagnostics", async (action) => {
+    if (action === "clear") {
+      diagnostic.clear();
+      return true;
+    }
+    if (action !== "export") return false;
+    const decision = await dialog.showSaveDialog(main, {
+      title: "Save Aero diagnostics",
+      defaultPath:
+        "Aero-diagnostics-" + new Date().toISOString().slice(0, 10) + ".json",
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (decision.canceled || !decision.filePath) return false;
+    await fs.promises.writeFile(
+      decision.filePath,
+      diagnostic.bundle(app.getVersion()),
+      { mode: 0o600 },
+    );
+    return true;
+  });
+  ipc("ui-error", (line, column) =>
+    diagnostic.log("ui-error", { line: Number(line), column: Number(column) }),
+  );
+  ipc("open", openPlayer);
+  ipc("closeMedia", closeMedia);
+  ipc("editing", (active) => {
+    editing = active === true;
+  });
+  ipc("recordShortcut", (active) => {
+    recording = active === true;
+  });
+  ipc("switch", toggle);
+  ipc("media", media);
+  ipc("ride", (active, quick) => {
+    const starting = active && !riding;
+    riding = active;
+    settings = quick;
+    diagnostic.log("window", { active, quick });
+    if ((!active || quick || starting) && mediaFocus) setFocus(false);
+    if (starting && config.autoOpen && !hasPlayer()) openPlayer();
+  });
+  ipc("displays", snapshot);
+  ipc("configure", (next) => {
+    if (!["auto", "web", "htpc"].includes(next.player))
+      throw Error("Unknown player");
+    if (hasPlayer() && config.player !== next.player)
+      throw Error("Close Plex to change players");
+    const saved = snapshot().config;
+    const move =
+      saved.workout !== next.workout ||
+      saved.media !== next.media ||
+      config.fullscreen !== next.fullscreen;
+    const outputs = screen.getAllDisplays();
+    for (const role of ["workout", "media"] as const) {
+      const label = `${role}Label` as const;
+      const size = `${role}Size` as const;
+      if (saved[role] === next[role] && (saved[label] || saved[size])) {
+        next[label] = saved[label];
+        next[size] = saved[size];
+      } else {
+        const output = outputs.find((d) => String(d.id) === next[role]);
+        next[label] = output?.label || "";
+        next[size] = uniqueSize(outputs, output);
+      }
+    }
+    config = { ...next, ...loadControls(next) };
+    if (config.padCombo !== pads.combo.join("+")) pads.clear();
+    pads.combo = config.padCombo.split("+");
+    fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
+    if (move) rearrange();
+    changed();
+  });
+  ipc("identify", () => {
+    for (const [i, d] of screen.getAllDisplays().entries()) {
+      const win = new BrowserWindow({
+        title: "Aero Display " + (i + 1),
+        show: false,
+        width: 330,
+        height: 170,
+        frame: false,
+        focusable: false,
+        alwaysOnTop: true,
+        x: d.bounds.x + 60,
+        y: d.bounds.y + 60,
+        webPreferences: { sandbox: true },
+      });
+      win.on("page-title-updated", (e) => e.preventDefault());
+      void position(
+        win,
+        d,
+        { x: d.bounds.x + 60, y: d.bounds.y + 60, width: 330, height: 170 },
+        false,
+        () => {},
+      );
+      win.loadURL(
+        "data:text/html," +
+          encodeURIComponent(
+            '<body style="background:#111827;color:#34d399;font:700 54px system-ui;text-align:center">Display ' +
+              (i + 1) +
+              "</body>",
+          ),
+      );
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.destroy();
+      }, 2400);
+    }
+  });
+  ipc("screen", (role) => {
+    if (role === "media" && native) return placeNative(!native.fullscreen);
+    const w = role === "media" ? player : main;
+    if (w === main) placementId++;
+    if (w) w.setFullScreen(!w.isFullScreen());
+  });
+  ipc("secrets", () => {
+    try {
+      if (canSave() && fs.existsSync(vault))
+        return JSON.parse(safeStorage.decryptString(fs.readFileSync(vault)));
+    } catch {}
+    return {};
+  });
+  ipc("save", (data) => {
+    if (data === null) {
+      fs.rmSync(vault, { force: true });
+      return true;
+    }
+    if (!canSave()) return false;
+    fs.writeFileSync(vault, safeStorage.encryptString(JSON.stringify(data)), {
+      mode: 0o600,
+    });
+    return true;
+  });
+}
+async function backend() {
+  const command = serviceCommand(root);
+  const proc = (child = spawn(command.binary, command.args, {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ...(testing ? { AERO_DATA: store } : {}),
+      AERO_PORT: String(port),
+      AERO_SECRET: secret,
+    },
+  }));
+  return new Promise<void>((resolve, reject) => {
+    let ready = false,
+      errors = "";
+    const timer = setTimeout(
+      () => reject(Error("Local service did not start")),
+      30000,
+    );
+    proc.stderr!.on("data", (b) => {
+      errors = (errors + b).slice(-1300);
+    });
+    proc.on("error", reject);
+    proc.on("exit", (code, signal) => {
+      diagnostic.log("service-exit", { code, signal });
+      clearTimeout(timer);
+      if (!ready) reject(Error(errors || "Local service stopped"));
+      else if (!quitting) {
+        dialog.showErrorBox(
+          "Aero",
+          "Hardware service stopped. Check trainer resistance. Restart Aero to reconnect.",
+        );
+        app.quit();
+      }
+    });
+    createInterface({ input: proc.stdout! }).on("line", (line) => {
+      if (line.startsWith("AERO_DIAG ")) {
+        try {
+          const d = JSON.parse(line.slice(10));
+          diagnostic.log(d.event, d.fields);
+        } catch {}
+      }
+      if (line === "AERO_READY") {
+        diagnostic.log("service-ready");
+        clearTimeout(timer);
+        ready = true;
+        resolve();
+      }
+      if (line.startsWith("AERO_EVENT ")) {
+        try {
+          const packet = JSON.parse(line.slice(11));
+          if (packet.type === "pad") pads.update(packet);
+        } catch {}
+      }
+    });
+  });
+}
+app.on("second-instance", () => {
+  if (main && !main.isDestroyed()) {
+    main.show();
+    main.focus();
+  }
+});
+app
+  .whenReady()
+  .then(async () => {
+    diagnostic.log("startup", { screens: screen.getAllDisplays().length });
+    powerMonitor.on("resume", () => diagnostic.log("resume"));
+    powerMonitor.on("suspend", () => {
+      diagnostic.log("suspend");
+      if (riding) route("pause");
+    });
+    await backend();
+    const local = session.defaultSession;
+    local.webRequest.onBeforeSendHeaders(
+      { urls: [base + "/*"] },
+      (details, cb) => {
+        details.requestHeaders["X-Aero-Session"] = secret;
+        cb({ requestHeaders: details.requestHeaders });
+      },
+    );
+    handlers();
+    main = new BrowserWindow({
+      width: 1320,
+      height: 820,
+      minWidth: 850,
+      minHeight: 540,
+      show: false,
+      autoHideMenuBar: true,
+      title: "Aero Trainer",
+      backgroundColor: "#090b10",
+      icon: path.join(root, "icon.png"),
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+        preload: path.join(__dirname, "preload.cjs"),
+      },
+    });
+    main.webContents.on("render-process-gone", (_, details) => {
+      diagnostic.log("renderer-exit", {
+        reason: details.reason,
+        code: details.exitCode,
+      });
+      app.quit();
+    });
+    main.on("unresponsive", () => diagnostic.log("unresponsive"));
+    main.on("page-title-updated", (e) => e.preventDefault());
+    main.webContents.on("will-navigate", (e, u) => {
+      if (new URL(u).origin !== base) e.preventDefault();
+    });
+    main.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    keyboard(main);
+    await main.loadURL(base + "/");
+    place(main, false);
+    main.focus();
+    main.on("close", (event) => {
+      if (riding && !quitting) {
+        event.preventDefault();
+        route("settings");
+        send({
+          type: "notice",
+          text: "Finish the ride or exit from Quick settings first.",
+        });
+      }
+    });
+    main.on("closed", () => {
+      if (!quitting) app.quit();
+    });
+    screen.on("display-added", () => {
+      diagnostic.log("display-change", { action: "added" });
+      rearrange(true);
+      changed();
+    });
+    screen.on("display-removed", () => {
+      diagnostic.log("display-change", { action: "removed" });
+      if (hasPlayer()) setFocus(false);
+      rearrange(true);
+      changed();
+    });
+  })
+  .catch((err) => {
+    console.error(err);
+    if (!testing) dialog.showErrorBox("Aero startup", String(err));
+    app.quit();
+  });
+app.on("before-quit", (e) => {
+  if (quitting) return;
+  quitting = true;
+  diagnostic.log("quit");
+  closeMedia();
+  if (child && child.exitCode === null && child.pid) {
+    e.preventDefault();
+    child.once("exit", () => app.quit());
+    child.stdin?.end("\n");
+    setTimeout(() => {
+      child?.kill();
+      app.quit();
+    }, 7500).unref();
+  }
+});

@@ -1,0 +1,536 @@
+import { _electron as electron } from "playwright-core";
+import { mkdtempSync, copyFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const dir = mkdtempSync(join(tmpdir(), "aero-test-"));
+if (process.env.AERO_CATALOG)
+  copyFileSync(process.env.AERO_CATALOG, join(dir, "library.json"));
+const env = { ...process.env, AERO_TEST: dir, AERO_MEDIA_FIXTURE: "1" };
+const exe = process.env.AERO_EXECUTABLE;
+const args = [
+  ...(exe ? [] : ["."]),
+  ...(process.platform === "linux"
+    ? ["--ozone-platform=x11", "--disable-gpu", "--force-device-scale-factor=1"]
+    : []),
+];
+const app = await electron.launch({
+  executablePath:
+    exe ||
+    join(
+      process.cwd(),
+      "node_modules/electron/dist",
+      process.platform === "win32" ? "electron.exe" : "electron",
+    ),
+  args,
+  env,
+  chromiumSandbox: true,
+  timeout: 20000,
+});
+const errors = [];
+const httpFailures = [];
+try {
+  const w = await app.firstWindow({ timeout: 15000 });
+  w.on("pageerror", (err) => {
+    console.error(err);
+    errors.push(err.message);
+  });
+  w.on("console", (msg) => {
+    if (
+      msg.type() !== "error" ||
+      msg.text().startsWith("Failed to load resource:")
+    )
+      return;
+    errors.push(msg.text().slice(0, 300));
+  });
+  w.on("response", (res) => {
+    if (res.status() >= 400)
+      httpFailures.push([new URL(res.url()).pathname, res.status()]);
+  });
+  await w.waitForLoadState("domcontentloaded");
+  w.setDefaultTimeout(5500);
+  const shot = async (name) => {
+    if (process.env.AERO_SHOTS)
+      await w.screenshot({ path: join(process.env.AERO_SHOTS, name + ".png") });
+  };
+  await w.waitForTimeout(1300);
+  console.log("profile", dir);
+  const clickWait = (w, label) =>
+    w.getByRole("button", { name: label, exact: true }).first().waitFor();
+  const click = async (label) =>
+    w.getByRole("button", { name: label, exact: true }).first().click();
+  const desk = await w.evaluate(() => window.aero.displays());
+  const b = (name) => w.getByRole("button", { name }).first();
+  const waitText = (t) => w.getByText(t, { exact: false }).first().waitFor();
+  const key = async (name, modifiers = []) => {
+    await app.evaluate(
+      ({ BrowserWindow }, args) => {
+        const main = BrowserWindow.getAllWindows().find(
+          (m) => m.getTitle() === "Aero Trainer",
+        );
+        main.focus();
+        for (const type of ["keyDown", "keyUp"])
+          main.webContents.sendInputEvent({
+            type,
+            keyCode: args[0],
+            modifiers: args[1],
+          });
+      },
+      [name, modifiers],
+    );
+    await w.waitForTimeout(180);
+  };
+  const body = () => w.evaluate(() => document.body.innerText);
+  const windows = () =>
+    app.evaluate(({ BrowserWindow, screen }) =>
+      Object.fromEntries(
+        BrowserWindow.getAllWindows().map((x) => [
+          x.getTitle(),
+          String(screen.getDisplayMatching(x.getBounds()).id),
+        ]),
+      ),
+    );
+  await shot("today");
+  await click("Workout Library");
+  const slider = (name) => w.getByRole("slider", { name, exact: true });
+  const duration = slider("Duration"),
+    stress = slider("Training stress"),
+    intensity = slider("Intensity factor");
+  const changeRange = async (el, n) =>
+    el.evaluate((control, v) => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set.call(control, String(v));
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+    }, n);
+  for (const el of [duration, stress, intensity])
+    assert.equal(await el.getAttribute("aria-valuetext"), "Off");
+  await changeRange(duration, 30);
+  await waitText("≤ 30 min");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 30 min");
+  await changeRange(duration, 180);
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
+  await changeRange(stress, 60);
+  await changeRange(intensity, 0.85);
+  await w.getByText("Minimums & exact ranges").click();
+  await w.getByLabel("Minimum TSS").fill("41");
+  await changeRange(stress, 15);
+  assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
+  assert.equal(await intensity.getAttribute("aria-valuetext"), "≤ 0.85");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
+  await w.getByText("Minimums & exact ranges").click();
+  await click("Show all");
+  await w
+    .getByLabel("Search workouts")
+    .fill("45 min threshold or longer Sweet Spot");
+  await waitText("Longer first");
+  await shot("library");
+  await click("Show all");
+  await click("Today's Coach");
+  await w
+    .getByLabel("Coach check-in")
+    .fill("slept 5 hours, only 45 min to ride");
+  await click("Ask Coach");
+  await waitText("You reported fatigue");
+  await shot("fatigue");
+  await w.getByLabel("Coach check-in").fill("");
+  await click("Ask Coach");
+  await click("Settings");
+  await waitText("Controller & keyboard");
+  await shot("settings");
+  await click("Workout Play / pause shortcut");
+  await w.keyboard.press("Control+KeyJ");
+  await w.waitForTimeout(200);
+  const config = async () =>
+    w.evaluate(async () => (await window.aero.displays()).config);
+  assert.equal((await config()).workoutKeys.playPause, "Ctrl+KeyJ");
+  await click("Plex HTPC");
+  await click("Controller");
+  await w
+    .getByLabel("Plex HTPC A action", { exact: true })
+    .selectOption("home");
+  await w.waitForTimeout(150);
+  assert.equal((await config()).htpcMap.a, "home");
+  assert.equal((await config()).mediaMap.a, "playPause");
+  await shot("pad");
+  await click("Reset all controls");
+  await w.waitForTimeout(150);
+  assert.equal((await config()).workoutKeys.playPause, "Space");
+  assert.equal((await config()).htpcMap.a, "select");
+  await click("Today's Coach");
+  await click("Connect devices");
+  await shot("devices");
+  assert.equal(
+    await w.getByLabel("Power source", { exact: true }).inputValue(),
+    "trainer",
+  );
+  await click("Open Plex");
+  await w.waitForTimeout(1550);
+  const initial = await windows();
+  console.log("placement", initial);
+  if (desk.displays.length === 2) {
+    assert.notEqual(initial["Aero Trainer"], initial["Aero Media"]);
+    // With Workout set to Auto, explicitly selecting the primary output for
+    // media must move the workout out of the way.
+    await w
+      .getByLabel("Media display", { exact: true })
+      .selectOption(initial["Aero Trainer"]);
+    await w.waitForTimeout(1750);
+    const swapped = await windows();
+    assert.equal(swapped["Aero Trainer"], initial["Aero Media"]);
+    assert.equal(swapped["Aero Media"], initial["Aero Trainer"]);
+    await click("Swap displays");
+    await w.waitForTimeout(1500);
+    assert.deepEqual(await windows(), initial);
+  }
+  const media = app.windows().find((x) => x !== w);
+  assert.equal(
+    await media.evaluate(() => !!window.aero || !!window.require),
+    false,
+  );
+  await media.evaluate(async () => {
+    const v = document.querySelector("video"),
+      c = document.createElement("canvas");
+    c.width = 120;
+    c.height = 90;
+    v.srcObject = c.captureStream(5);
+    v.muted = true;
+    v.volume = 0.5;
+    setInterval(() => {
+      const ctx = c.getContext("2d");
+      ctx.fillRect(0, 0, 120, 90);
+    }, 100);
+    await v.play();
+  });
+  await click("Athlete Profile");
+  await click("Imperial");
+  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "166.4");
+  await w.locator('[name="weightKg"]').fill("175");
+  await w.locator("form button").last().click();
+  await click("Metric");
+  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "79.4");
+  await click("Imperial");
+  await shot("profile");
+  await click("Today's Coach");
+  await click("API Keys & Sync");
+  await w.getByLabel("Coach provider").selectOption("Gemini");
+  await click("Test connection");
+  await waitText("Enter your Gemini API key");
+  // Exercise delayed, successful and failed provider results entirely locally.
+  let releaseResponse;
+  const held = new Promise((resolve) => {
+    releaseResponse = resolve;
+  });
+  const oldProbe = Promise.withResolvers();
+  await w.route("**/api/coach", async (r) => {
+    const req = r.request().postDataJSON();
+    assert.equal(req.provider, "Gemini");
+    if (req.model === "old-model") {
+      await oldProbe.promise;
+      return r.fulfill({ json: { model: "old-model", minutes: 90 } });
+    }
+    if (req.note === "Only 45 minutes") await held;
+    if (req.note === "30 minutes recovery")
+      return r.fulfill({
+        status: 400,
+        json: { error: "Quota or rate limit reached (HTTP 429)" },
+      });
+    await r.fulfill({
+      json: { model: "test-model", focus: "sweet", minutes: 45 },
+    });
+  });
+  await w.getByLabel("Gemini API key").fill("fixture-key");
+  await w.getByLabel("Model ID").fill("old-model");
+  const probeStarted = w.waitForRequest("**/api/coach");
+  await click("Test connection");
+  await probeStarted;
+  await w.getByLabel("Model ID").fill("test-model");
+  await click("Test connection");
+  await waitText(/Connected • test-model • 45 min • \d+ ms/);
+  oldProbe.resolve();
+  await w.waitForTimeout(150);
+  assert.doesNotMatch(await body(), /Connected • old-model/);
+  await waitText("Connected • test-model");
+  await w.getByLabel("Coach check-in").fill("Only 45 minutes");
+  await click("Ask Coach");
+  await waitText("Local results ready");
+  await waitText("≤ 45 min · Endurance");
+  releaseResponse();
+  await waitText("Use Gemini filters");
+  await b(/Use Gemini filters/).click();
+  await waitText("≤ 45 min · Sweet Spot");
+  await w.getByLabel("Coach check-in").fill("30 minutes recovery");
+  await click("Ask Coach");
+  await waitText("Showing local results");
+  await waitText("≤ 30 min · Recovery");
+  await w.unroute("**/api/coach");
+  await w.route("**/api/wellness", (r) =>
+    r.fulfill({ json: { ctl: 40, atl: 61, hrv: 60, sleepSecs: 25200 } }),
+  );
+  await w.route("**/api/activities", (r) => r.fulfill({ json: [] }));
+  await w.getByLabel("Intervals.icu API key").fill("fixture-icu");
+  await click("Refresh Intervals.icu");
+  await waitText("Wellness refreshed");
+  await waitText("Recent load is above baseline");
+  await w.getByLabel("Intervals.icu API key").fill("");
+  await w
+    .getByText("Wellness refreshed", { exact: false })
+    .waitFor({ state: "hidden" });
+  assert.doesNotMatch(
+    await w.evaluate(() => JSON.stringify(localStorage)),
+    /fixture-key|fixture-icu/,
+  );
+  await click("Forget keys");
+  await waitText("Stored keys removed");
+  assert.equal(await w.getByLabel("Coach provider").inputValue(), "Local");
+  await w.getByLabel("Coach provider").selectOption("Gemini");
+  assert.equal(await w.getByLabel("Gemini API key").inputValue(), "");
+  await w.getByLabel("Coach provider").selectOption("Local");
+  await w.getByLabel("Coach check-in").fill("");
+  await click("Ask Coach");
+  await click("API Keys & Sync");
+  await b(/START WORKOUT/).click();
+  await waitText("WAITING FOR POWER");
+  await click("PLAY");
+  await waitText("Open Quick settings");
+  await shot("no-signal");
+  await key("Q");
+  await w.getByRole("dialog").waitFor();
+  await shot("quick");
+  await click("Exit workout");
+  await click("Confirm end");
+  await b(/START WORKOUT/).waitFor();
+  console.log(
+    "no sensor path, profiles, unconfigured Gemini, media platform isolation passed",
+  );
+  // Replace only the in-process renderer's transport. None of these requests can reach a trainer.
+  const state = await w.evaluate(
+    async () =>
+      await (
+        await fetch("/api/status", {
+          method: "POST",
+          headers: { "X-Aero": "1", "Content-Type": "application/json" },
+          body: "{}",
+        })
+      ).json(),
+  );
+  Object.assign(state, {
+    devices: { trainer: "Indoor Bike", power: "Meter", belt: "Belt" },
+    wanted: { trainer: "t", power: "m", belt: "b" },
+    raw: {
+      trainer: { watts: 177, rpm: 75 },
+      power: { watts: 183, rpm: 81 },
+      belt: { hr: 129 },
+    },
+    watts: 177,
+    rpm: 81,
+    hr: 129,
+    kph: 20,
+    sources: { watts: "trainer", rpm: "power", hr: "belt", kph: "trainer" },
+    features: { erg: true, resistance: true, grade: true },
+    owner: false,
+  });
+  const calls = [];
+  const starts = [];
+  for (const op of ["status", "route", "control"]) {
+    await w.route("**/api/" + op, async (r) => {
+      const params = r.request().postDataJSON();
+      if (op === "route") {
+        Object.assign(state.route, params);
+        if (state.route.mode === "match") state.route.watts = "power";
+        state.sources.watts = state.route.watts;
+        state.watts = state.raw[state.route.watts].watts;
+      }
+      if (op === "control") {
+        if (params.watts !== null) {
+          assert.equal(
+            params.start,
+            !state.owner,
+            "Only Play can begin or resume",
+          );
+          if (params.start) starts.push(params.owner);
+        }
+        calls.push(params.watts);
+        state.owner = params.watts !== null;
+        if (!state.watts && state.owner)
+          return r.fulfill({
+            status: 400,
+            json: { error: "Power signal lost" },
+          });
+      }
+      await r.fulfill({ json: state });
+    });
+  }
+  await b(/START WORKOUT/).click();
+  await waitText(/Current power/i);
+  await waitText(/^177\s*W$/);
+  await click("PLAY");
+  await clickWait(w, "PAUSE");
+  await w.waitForTimeout(1200);
+  await shot("ride");
+  await key("Tab", ["shift"]);
+  assert.equal(
+    (await w.evaluate(() => window.aero.displays())).mediaFocus,
+    true,
+  );
+  await key("Up");
+  assert.equal(
+    await media.evaluate(() => document.querySelector("video").volume),
+    0.55,
+  );
+  assert.ok((await body()).includes("100%"));
+  await key("Space");
+  assert.equal(
+    await media.evaluate(() => document.querySelector("video").paused),
+    true,
+  );
+  await key("Tab", ["shift"]);
+  await key("Up");
+  assert.ok((await body()).includes("105%"));
+  await key("Q");
+  await w.getByRole("dialog").waitFor();
+  await w.waitForTimeout(250);
+  assert.equal(calls.at(-1), null);
+  await w.getByLabel("Trainer control", { exact: true }).selectOption("match");
+  await w.waitForFunction(
+    () =>
+      document.querySelector('[aria-label="Power source"]').value === "power",
+  );
+  await w.getByLabel("Cadence source", { exact: true }).selectOption("power");
+  await w.waitForTimeout(400);
+  await click("Stay paused");
+  await clickWait(w, "PLAY");
+  const n = calls.length;
+  await w.waitForTimeout(1200);
+  assert.equal(n, calls.length);
+  await click("PLAY");
+  await w.waitForTimeout(1450);
+  state.watts = null;
+  await waitText("Power signal lost");
+  await clickWait(w, "PLAY");
+  await waitText("WAITING FOR POWER");
+  assert.equal(calls.at(-1), null);
+  assert.equal(starts.length, 2);
+  const paused = calls.length;
+  state.watts = 183;
+  await w.waitForTimeout(1800);
+  assert.equal(
+    calls.length,
+    paused,
+    "A returning meter must not resume a ride",
+  );
+  // Reload after a power stop to simulate a renderer restart. Changing the
+  // athlete profile must leave the saved ride and its targets untouched.
+  await w.reload();
+  await waitText("Interrupted ride");
+  await click("Athlete Profile");
+  await w.locator('input[name="ftp"]').fill("250");
+  await click("Save profile");
+  await waitText("Athlete profile saved");
+  await click("Resume paused");
+  await waitText("Confirm FTP 200 W");
+  assert.ok((await body()).includes("105%"));
+  assert.equal(calls.length, paused);
+  await click("Quick settings");
+  await click("End ride");
+  await click("Confirm end");
+  await click("Save ride locally");
+  await clickWait(w, "Export FIT");
+  const recordings = await w.evaluate(async () => {
+    const api = async (action, id) =>
+      await (
+        await fetch("/api/record", {
+          method: "POST",
+          headers: { "X-Aero": "1", "Content-Type": "application/json" },
+          body: JSON.stringify({ action, id }),
+        })
+      ).json();
+    const records = await api("logs", "");
+    return {
+      ride: await api("get", records[0].id),
+      pending: await api("get", "pending"),
+      count: records.length,
+    };
+  });
+  assert.equal(recordings.count, 1);
+  assert.equal(recordings.ride.log.ftp, 200);
+  const fit = await w.evaluate(async (id) => {
+    const res = await fetch("/api/fit", {
+      method: "POST",
+      headers: { "X-Aero": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    return atob((await res.json()).fit).slice(8, 12);
+  }, recordings.ride.log.id);
+  assert.equal(fit, ".FIT");
+  await click("Settings");
+  await w.getByLabel("Intervals.icu API key").fill("fixture-icu");
+  await click("Athlete Profile");
+  let upload;
+  await w.route("**/api/upload", (r) => {
+    upload = r.request().postDataJSON();
+    return r.fulfill({ json: { duplicate: false } });
+  });
+  await click("Upload to Intervals.icu");
+  await waitText("Uploaded to Intervals.icu");
+  assert.equal(upload.key, "fixture-icu");
+  assert.match(upload.tcx, /<Watts>177<\/Watts>/);
+  assert.match(upload.tcx, /<Watts>183<\/Watts>/);
+  assert.doesNotMatch(
+    readFileSync(join(dir, "diagnostics.jsonl"), "utf8"),
+    /fixture-key|fixture-icu|Only 45 minutes|Indoor Bike/,
+  );
+  assert.equal(recordings.pending, null);
+  assert.deepEqual(
+    [...new Set(recordings.ride.samples.map((x) => x[1]))],
+    [177, 183],
+  );
+  console.log(
+    "recorded",
+    recordings.ride.samples.length,
+    "active seconds. Quick settings, loss, power selection, Plex control and workout focus passed",
+  );
+  await w.evaluate(() => window.aero.closeMedia());
+  await w.evaluate(async ({ workout, samples }) => {
+    const r = await fetch("/api/record", {
+      method: "POST",
+      headers: { "X-Aero": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "put",
+        id: "pending",
+        data: {
+          workout,
+          samples,
+          intervals: workout.intervals,
+          elapsedSec: workout.durationSec,
+          intensityPct: 100,
+          ftp: 200,
+        },
+      }),
+    });
+    if (!r.ok) throw Error("Could not prepare recovery checkpoint");
+  }, recordings.ride);
+  await w.reload();
+  await waitText("Interrupted ride");
+  assert.equal(await w.getByText("Resume paused").count(), 0);
+  await click("Save recorded ride");
+  await click("Save ride locally");
+  await waitText("2 Sessions Logged");
+  assert.equal(calls.length, paused);
+  console.log(
+    "Paused recovery, original FTP, completed checkpoint and save without control passed",
+  );
+  assert.deepEqual(
+    httpFailures,
+    [
+      ["/api/coach", 400],
+      ["/api/control", 400],
+    ],
+    "Only the simulated quota and power loss errors are expected",
+  );
+  assert.deepEqual(errors, []);
+} finally {
+  await app.close();
+}

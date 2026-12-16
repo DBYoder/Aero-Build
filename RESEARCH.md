@@ -1,0 +1,38 @@
+# Design and training rationale
+
+Aero adapts the supplied Gemini v4 interface. The athlete sees a suggestion on launch, can inspect the entire workout at their FTP, and can ride or schedule it. The ride screen reserves the center for power, the left for timers and the right for pulse and cadence. The power chart keeps its watt labels and interval inspection in the library, coach, calendar, ride and log.
+
+## Product decisions
+
+| Reference | Decision in Aero |
+| --- | --- |
+| [TrainerRoad TrainNow](https://support.trainerroad.com/hc/trainerroad-support/articles/360057075531-trainnow-overview) | Start with duration, desired stimulus and recent training. Provide a backup and let the rider see all matches. |
+| [Xert workout selection](https://www.baronbiosys.com/playing-workouts/) | Keep recommendations, manual selection and scheduling accessible. Riders can override the suggestion in the library. |
+| [Wahoo SYSTM and 4DP](https://support.wahoofitness.com/hc/en-us/articles/4405243309330-IF-and-TSS-with-4DP) | Show IF and TSS beside the workout. Aero uses FTP alone. Short anaerobic targets may be a poor individual fit, so inspect peak watts before starting. |
+| [TrainerDay library search](https://home.trainerday.com/help/workouts/search-workouts-mobile-app) | Combine search, zone, duration and stress filters with favorites. IF, origin and coach matches are additional filters. |
+
+## How the numbers work
+
+- [TrainingPeaks on normalized power](https://help.trainingpeaks.com/hc/en-us/articles/204071804-Normalized-Power) describes the 30-second averaging window and load calculation. Aero takes each full rolling 30-second average, averages their fourth powers and takes the fourth root. It uses mean power for very short recordings. IF equals this estimate divided by FTP. TSS equals 100 × hours × IF². One hour at FTP gives 100 TSS. Short intervals, stops and different platform processing can change the estimate.
+- Planned stress uses the file’s time and power steps. Completed stress uses active one-second samples. Pauses and skipped sections add no samples. Duration filters round up to whole minutes. Ride recovery and the log use the stored FTP, falling back to the profile setting for older recordings without an FTP. TCX contains measured power and available heart rate and cadence, with zero placeholders for unmeasured distance and calories. FIT records timer stops and starts across pauses.
+- Z1 through Z7 use upper bounds of 55, 75, 90, 105, 120 and 150 percent of FTP, then open-ended. A ride’s filter zone is the highest zone with meaningful accumulated work, as defined in `training.mjs`. An opener alone should rarely classify an entire endurance ride. The coach also checks peak power. The library permits mixed sessions.
+- [Saw et al.](https://pubmed.ncbi.nlm.nih.gov/26423706/) support asking athletes how they feel. [Walsh et al.](https://pubmed.ncbi.nlm.nih.gov/33144349/) discuss individual sleep needs. A reported rough day, less than six hours of recorded sleep, estimated form of −15 or lower, or a ride in the last 36 hours at RPE ≥8 or IF ≥0.90 shifts suggestions to rest or active recovery. These are transparent product heuristics, without clinical or performance validation. HRV and resting heart rate are displayed for context. No personal baseline is assumed.
+- Form is today's displayed CTL minus ATL from Intervals.icu, rounded from the source values. It can differ from a platform using yesterday’s load. Seven-day totals cover Aero recordings only. Sync is a manual snapshot. The coach does not construct a periodized plan or estimate injury risk.
+- The coach excludes sessions over the time limit, above its zone ceiling, or above 1.05 IF. It prioritizes duration fit, then proximity to a zone-specific IF and accumulated time in zone. Z7 recommendations cap peak power at 220% FTP. The library stays available if nothing fits.
+- Optional [Gemini](https://ai.google.dev/gemini-api/docs/get-started) extracts preferences from a note. Explicit local duration and zone matches take precedence. Selection, fatigue checks and ERG targets are computed locally. The model never issues trainer commands.
+
+## Integration choices
+
+- [Domestique](https://github.com/platypus45/domestique) is fetched on demand. Aero reads ZWO data from the ZIP in memory. It never installs code from the repository. At revision [7c8d54f6e3df](https://github.com/platypus45/domestique/tree/7c8d54f6e3dffc269b60267f9824981e61aadaff), 4,063 of 4,308 files imported. 239 contained FreeRide sections without ERG targets and six failed range checks. Counts can change. Only structured bike sessions are supported. Ramps use midpoint steps, usually 15 seconds, with up to 60 steps per ramp. Source names and descriptions may contain inconsistent times. Aero calculates from the underlying instructions.
+- [Bluetooth Fitness Machine Service](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0/) and [Bleak](https://bleak.readthedocs.io/en/latest/backends/index.html) provide native BLE access independent of browser Bluetooth availability. Aero requests control, starts the machine, sets target watts and checks responses. Pause, finish and lost contact trigger stop attempts. The physical trainer determines actual resistance behavior on a disconnect.
+- [Plex Web](https://support.plex.tv/articles/200288666-opening-plex-web-app/) owns sign-in and playback. [Electron displays](https://www.electronjs.org/docs/latest/api/screen) provide monitor selection. Aero uses isolated application windows and requests placement from Hyprland and Sway on Linux.
+- [Intervals.icu OpenAPI](https://intervals.icu/api/v1/docs) and [upload notes](https://forum.intervals.icu/t/api-access-to-intervals-icu/609?page=14) describe wellness and multipart uploads. Athlete 0 means the personal API key owner. Duplicate responses are handled. Check each connected destination separately.
+
+
+## Desktop prototype
+
+- [Wahoo device compatibility](https://support.wahoofitness.com/hc/en-us/articles/4409281095058-Device-Compatibility-for-Wahoo-smart-trainers-KICKR) and [ANT+ compatibility](https://support.wahoofitness.com/hc/en-us/articles/115001672490-Does-My-ANT-Unit-Work-With-the-KICKR-Smart-Trainer) informed the separate protocol choices. Aero assigns roles from services and profiles. Manufacturer names are labels only.
+- [OpenANT](https://github.com/Tigge/openant) supplies ANT channel access. The offset estimate for PowerMatch uses five samples at stable target power. Each adjustment is limited to four watts and the total to the smaller of 30 W and 12 percent of the target. Coasting and target changes reset it. This is experimental.
+- [Zwift Play protocol research](https://github.com/ajchellew/zwiftplay) informs the controller handshake. Compatibility with physical Play hardware needs testing.
+- [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) protects saved keys when supported. The Gemini adapter uses [model discovery](https://ai.google.dev/api/models). Additional API adapters use [OpenAI chat](https://platform.openai.com/docs/api-reference/chat/create), [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) and [Ollama chat](https://docs.ollama.com/api/chat).
+- The UI calls a local authenticated service for hardware and recording. Workout math and controller routing are independent of Plex and the desktop shell. A future phone client needs native radio adapters and an authenticated sync service. The current service binds only to loopback.

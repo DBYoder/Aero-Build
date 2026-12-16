@@ -1,0 +1,43 @@
+export async function api(op, body = {}, cancel) {
+  const res = await fetch("/api/" + op, {
+    method: "POST",
+    headers: { "X-Aero": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([
+      ...(cancel ? [cancel] : []),
+      AbortSignal.timeout(
+        op === "import"
+          ? 140000
+          : op === "status"
+            ? 3000
+            : op === "control"
+              ? 13000
+              : 65000,
+      ),
+    ]),
+  });
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "Connection failed");
+  return data;
+}
+export async function video(notify) {
+  try {
+    await window.aero.open();
+  } catch (e) {
+    notify("Could not open Plex • " + e.message);
+  }
+}
+export function recordings(action, id = "", data) {
+  return api("record", { action, id, data });
+}
+export function download(data, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([data], { type: "application/octet-stream" }),
+  );
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+export const speed = (kph, imperial) =>
+  kph == null ? "—" : (kph * (imperial ? 0.621371192 : 1)).toFixed(1);
