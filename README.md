@@ -26,7 +26,7 @@ Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other A
 
 ## First ride
 
-1. Open **Athlete Profile**, choose units and enter your own FTP and personal settings. Review the peak target before starting.
+1. Open **Athlete Profile**, choose units and enter your own FTP and personal settings or import them from Intervals.icu. Review the FTP and peak target before starting.
 2. In **Devices & Plex**, wake the equipment, then scan Bluetooth or ANT+. Assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
 3. Choose the sources for power, cadence, speed and heart rate. Explicit choices leave a gap if a sensor drops. Automatic cadence prefers a separate cadence or combined sensor, then the power meter, then the trainer. The wheel circumference is in millimetres.
 4. Select a workout. The screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, enter perceived exertion and save. Profile offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
@@ -64,11 +64,16 @@ Extend the desktop, choose each display in **Devices & Plex** and open Plex. Sig
 
 Pair Xbox in the OS or plug in via USB. Connect each Zwift Play half in Aero over Bluetooth. Both bumper inputs form the default switch. Configure buttons and keyboard shortcuts in **Settings → Controller & keyboard**. The ride continues while media has control.
 
+The control button shows the current destination, **Aero Control** or **Plex Control**. Pressing it opens Plex if closed or switches destinations if open.
+
+With Aero in control, press **View** to open Settings before a workout. During a workout, View opens Quick settings and pauses the ride by default. Use **LB** and **RB** individually to change pages or tabs, **D-pad up/down** to move, **left/right** to adjust values and **A** to select or toggle. **B** returns to the sidebar or closes Quick settings and leaves the ride paused. Press Play to resume. Menu navigation stays consistent when you remap ride controls. Typing text and recording keyboard shortcuts still use the keyboard.
+
 ## Library and providers
 
 - Import Domestique on demand. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
 - **Settings → AI & Intervals.icu** or **API Keys & Sync** offers local matching, Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Gemini can discover a Flash model. For other providers enter a model ID. **Test connection** shows the response time or a provider error. Remote providers receive the check-in text. Local matching handles fallback and selects workouts.
-- Use a personal Intervals.icu API key to refresh wellness and recent activity summaries. Upload is manual. Credentials stay in memory unless you opt into encrypted OS storage. The old browser profile is separate.
+- Enter your personal Intervals.icu API key and select **Refresh Intervals.icu**. Leave **Update athlete profile, including FTP** checked to import your name, weight, cycling FTP, max HR and resting HR along with wellness and recent activity summaries. You can also use **Import profile from Intervals.icu** on **Athlete Profile**. Aero checks VirtualRide before Ride and prefers indoor FTP within each sport. Missing or invalid values leave local settings intact. Today's wellness can fill missing weight and resting HR. Opening a workout cancels an unfinished refresh.
+- Upload is manual. Credentials stay in memory unless you opt into encrypted OS storage. The old browser profile is separate.
 - Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. **Devices & Plex → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
 
 ## Development

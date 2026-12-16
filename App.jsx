@@ -6,6 +6,8 @@ import React, {
   useCallback,
 } from "react";
 import { version } from "./package.json";
+import { controlLabel } from "./shared/controls";
+import { usePadNavigation } from "./usePadNavigation";
 import {
   Bluetooth,
   Calendar as CalendarIcon,
@@ -177,6 +179,9 @@ function AeroTrainerApp() {
   const [activeWorkoutSession, setActiveWorkoutSession] = useState(null);
   const [rpeSummary, setRpeSummary] = useState(null);
   const [selectedRpe, setSelectedRpe] = useState(6);
+  usePadNavigation(!activeWorkoutSession, {
+    onBack: scheduleModalWorkout ? () => setScheduleModalWorkout(null) : null,
+  });
 
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type, id: Date.now() });
@@ -184,7 +189,7 @@ function AeroTrainerApp() {
   }, []);
 
   const provider = useProviders(showToast);
-  const intervalsApiKey = provider.data.intervals;
+  const intervalsApiKey = provider.data.intervals?.trim() || "";
   const [catalog, setCatalog] = useState({ rows: [] });
   const [importing, setImporting] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -320,6 +325,13 @@ function AeroTrainerApp() {
     }
     if (session.layout === "dual") video(showToast);
     cancelRequest();
+    // A late profile refresh must never change power targets during a ride.
+    if (syncRequest.current) {
+      syncRequest.current.abort();
+      syncRequest.current = null;
+      setSyncing(false);
+      setSyncMessage("Refresh cancelled when the workout opened");
+    }
     setToast(null);
     setActiveWorkoutSession(session);
   }
@@ -353,13 +365,13 @@ function AeroTrainerApp() {
       syncRequest.current = null;
     };
   }, [intervalsApiKey]);
-  async function sync() {
+  async function sync(includeProfile) {
     if (syncRequest.current) return;
     const req = new AbortController();
     syncRequest.current = req;
     setSyncing(true);
     setSyncMessage("");
-    const [daily, past] = await Promise.allSettled([
+    const [daily, past, athlete] = await Promise.allSettled([
       api("wellness", { key: intervalsApiKey, day: today }, req.signal),
       api(
         "activities",
@@ -370,6 +382,7 @@ function AeroTrainerApp() {
         },
         req.signal,
       ),
+      includeProfile && api("athlete", { key: intervalsApiKey }, req.signal),
     ]);
     if (req !== syncRequest.current) return;
     syncRequest.current = null;
@@ -378,15 +391,37 @@ function AeroTrainerApp() {
       setSwap(false);
     }
     if (past.status === "fulfilled") setActivities(past.value);
+    let profileMessage = "";
+    if (includeProfile && athlete.status === "fulfilled") {
+      const fields = athlete.value;
+      const { weight, restingHR } = daily.value || {};
+      if (typeof weight === "number" && weight >= 20 && weight <= 300)
+        fields.weightKg ??= weight;
+      if (Number.isInteger(restingHR) && restingHR >= 25 && restingHR <= 160)
+        fields.restingHr ??= restingHR;
+      if (Object.keys(fields).length) {
+        setProfile((prev) => ({
+          ...prev,
+          ...fields,
+          saved: prev.saved || !!fields.ftp,
+        }));
+        profileMessage = fields.ftp
+          ? `Profile updated • FTP ${fields.ftp} W`
+          : "Profile updated • FTP unchanged";
+      } else profileMessage = "No usable profile fields found";
+    } else if (includeProfile) profileMessage = athlete.reason.message;
     setSyncMessage(
       [
+        profileMessage,
         daily.status === "fulfilled"
           ? "Wellness refreshed"
           : daily.reason.message,
         past.status === "fulfilled"
           ? past.value.length + " activity summaries loaded"
           : past.reason.message,
-      ].join(" • "),
+      ]
+        .filter(Boolean)
+        .join(" • "),
     );
     setSyncing(false);
   }
@@ -695,6 +730,8 @@ function AeroTrainerApp() {
               return (
                 <button
                   key={item.id}
+                  data-pad-page={item.id}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${
                     active
@@ -765,13 +802,22 @@ function AeroTrainerApp() {
 
           <div className="flex items-center gap-2">
             <button
+              title={
+                hw.desktop.open
+                  ? "Switch controls • " + hw.desktop.config.combo
+                  : "Open Plex"
+              }
               onClick={() =>
                 hw.desktop.open ? window.aero.toggle() : video(showToast)
               }
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-1 hover:bg-white/10 text-xs font-bold text-amber-300 border border-amber-500/30"
             >
-              <Tv className="w-3.5 h-3.5" />
-              {hw.desktop.mediaFocus ? "Plex controls" : "Plex"}
+              {hw.desktop.mediaFocus ? (
+                <Tv size={14} />
+              ) : (
+                <Gamepad2 size={14} />
+              )}
+              {controlLabel(hw.desktop.mediaFocus)}
             </button>
             <button
               onClick={() => setActiveTab("devices")}
@@ -795,6 +841,7 @@ function AeroTrainerApp() {
         </header>
 
         <div
+          data-pad-content
           className={
             "max-w-6xl mx-auto p-4 sm:p-6 space-y-6 " +
             (activeTab === "today" ? "today" : "")
@@ -1848,8 +1895,27 @@ function AeroTrainerApp() {
                 </span>
                 {!profile.saved && (
                   <span className="text-amber-300">
-                    Starting values • set your own FTP and profile before
-                    riding.
+                    Check your FTP and profile before riding.
+                  </span>
+                )}
+                <button
+                  className="action text-cyan-300"
+                  disabled={syncing}
+                  onClick={() => {
+                    if (intervalsApiKey) return sync(true);
+                    setActiveTab("today");
+                    setShowApiPanel(true);
+                  }}
+                >
+                  {syncing
+                    ? "Refreshing…"
+                    : intervalsApiKey
+                      ? "Import profile from Intervals.icu"
+                      : "Connect Intervals.icu"}
+                </button>
+                {syncMessage && (
+                  <span role="status" className="text-cyan-200">
+                    {syncMessage}
                   </span>
                 )}
               </div>
@@ -1889,7 +1955,12 @@ function AeroTrainerApp() {
                   ["restingHr", "Resting HR", 25, 160],
                 ].map(([key, label, min, max]) => (
                   <label
-                    key={key === "weightKg" ? key + imperial : key}
+                    key={
+                      key +
+                      ":" +
+                      profile[key] +
+                      (key === "weightKg" ? imperial : "")
+                    }
                     className="grid gap-1"
                   >
                     {label}
@@ -1898,6 +1969,7 @@ function AeroTrainerApp() {
                       type={min ? "number" : "text"}
                       ref={key === "ftp" ? ftpInput : null}
                       name={key}
+                      disabled={syncing}
                       defaultValue={
                         key === "weightKg" ? displayWeight : profile[key]
                       }
@@ -1917,7 +1989,7 @@ function AeroTrainerApp() {
                   />{" "}
                   Audio cues
                 </label>
-                <button className="action text-emerald-300">
+                <button className="action text-emerald-300" disabled={syncing}>
                   Save profile
                 </button>
               </form>
@@ -1948,6 +2020,7 @@ function AeroTrainerApp() {
                   </div>
                   <div className="flex items-center justify-between mt-1">
                     <button
+                      disabled={syncing}
                       onClick={() => stepFtp(-5)}
                       className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold text-sm"
                     >
@@ -1958,6 +2031,7 @@ function AeroTrainerApp() {
                       <span className="text-xs text-emerald-400">W</span>
                     </div>
                     <button
+                      disabled={syncing}
                       onClick={() => stepFtp(5)}
                       className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold text-sm"
                     >
@@ -2234,6 +2308,8 @@ function AeroTrainerApp() {
           return (
             <button
               key={item.id}
+              data-pad-page={item.id}
+              aria-current={active ? "page" : undefined}
               onClick={() => setActiveTab(item.id)}
               className={`flex flex-col items-center py-1.5 px-1.5 rounded-xl transition ${active ? "bg-white/12 text-emerald-400" : "text-[#A1A7B8]"}`}
             >
@@ -2246,7 +2322,12 @@ function AeroTrainerApp() {
 
       {/* SCHEDULE TO CALENDAR MODAL */}
       {scheduleModalWorkout && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Schedule workout"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-white/20 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-base">
@@ -2323,7 +2404,12 @@ function AeroTrainerApp() {
 
       {/* POST-RIDE RPE SUMMARY MODAL */}
       {rpeSummary && (
-        <div className="fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ride complete"
+          className="fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-emerald-400/40 space-y-5 text-center">
             <div className="w-12 h-12 rounded-2xl bg-emerald-400/20 text-emerald-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-7 h-7" />

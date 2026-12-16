@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Heart, Pause, Play, Settings2 } from "lucide-react";
 import { video, speed } from "./services.mjs";
+import { controlLabel } from "./shared/controls";
 import { stepAt, targetPower } from "./training.mjs";
 import { readiness, modes } from "./Devices";
 import { QuickSettings, useRide } from "./Ride";
@@ -286,11 +287,7 @@ export default function WorkoutHUD({
                   : "Open Plex"
               }
             >
-              {hw.desktop.open
-                ? hw.desktop.mediaFocus
-                  ? "Plex controls"
-                  : "Ride controls"
-                : "Open Plex"}
+              {controlLabel(hw.desktop.mediaFocus)}
             </button>
             <button
               className="action inline-flex items-center gap-1.5"

@@ -5,8 +5,38 @@ import {
   bindKey,
   loadControls,
   controlDefaults,
+  controlLabel,
+  padEvent,
   validKey,
 } from "../shell/shared/controls.js";
+
+test("Menu navigation is independent of workout and media remapping", () => {
+  const cfg = loadControls({
+    workoutMap: { a: "more" },
+    mediaMap: { a: "mute" },
+  });
+  const press = (layout, riding, quick) =>
+    padEvent("a", cfg, layout, riding, quick);
+  assert.deepEqual(press("workout", false, false), {
+    type: "navigate",
+    key: "a",
+    quick: false,
+  });
+  assert.deepEqual(press("workout", true, true), {
+    type: "navigate",
+    key: "a",
+    quick: true,
+  });
+  assert.equal(press("workout", true, false).action, "more");
+  assert.equal(press("media", false, false).action, "mute");
+  assert.equal(press("htpc", true, false).action, "select");
+  assert.equal(
+    padEvent("switch", cfg, "workout", false, false).action,
+    "switch",
+  );
+  assert.equal(controlLabel(false), "Aero Control");
+  assert.equal(controlLabel(true), "Plex Control");
+});
 
 test("Legacy custom Xbox bindings survive adding a TV and keyboard layout", () => {
   const c = loadControls({

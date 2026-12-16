@@ -24,6 +24,7 @@ import {
   bindKey,
   buttonNames,
   controlDefaults,
+  controlLabel,
   keyLabel,
   loadControls,
 } from "./shared/controls";
@@ -802,10 +803,11 @@ export function MediaPanel({ hw }) {
           {!hw.quick && (
             <button
               className="action inline-flex gap-1 items-center"
+              title={"Switch controls • " + c.combo}
               onClick={() => window.aero.toggle()}
             >
               <ArrowLeftRight size={14} />
-              {d.mediaFocus ? "Control workout" : "Control Plex"}
+              {controlLabel(d.mediaFocus)}
             </button>
           )}
           {(tv
@@ -1043,6 +1045,12 @@ export function InputPanel({ hw, compact = false }) {
         </span>
       </div>
       {s.inputError && <p className="text-amber-200 text-xs">{s.inputError}</p>}
+      {!compact && (
+        <p className="text-xs text-slate-300">
+          View opens Settings • LB / RB change pages • ↑ / ↓ move • ← / → adjust
+          • A selects • B returns to navigation
+        </p>
+      )}
       <div className="rounded-2xl bg-black/25 p-3.5 border border-white/10 space-y-3">
         <div className="flex gap-2 items-center text-xs font-bold">
           <ArrowLeftRight size={14} className="text-emerald-300" /> Switch

@@ -1,4 +1,6 @@
-// The same input state machine can consume desktop pads or a future mobile remote.
+export const controlLabel = (mediaFocus: boolean) =>
+  mediaFocus ? "Plex Control" : "Aero Control";
+
 export const defaults: Record<string, string> = {
   a: "playPause",
   b: "back",
@@ -154,6 +156,22 @@ export const controlDefaults = {
 export const layouts = ["workout", "htpc", "media"] as const;
 export type Layout = (typeof layouts)[number];
 export type Controls = typeof controlDefaults;
+
+// Menus always use the physical buttons, even if a ride or Plex layout
+// remaps them. A switch chord is consumed as a single event by Pads.
+export function padEvent(
+  key: string,
+  controls: Controls,
+  layout: Layout,
+  riding: boolean,
+  quick: boolean,
+) {
+  if (key === "switch") return { type: "action", action: "switch" } as const;
+  if (quick || (!riding && layout === "workout"))
+    return { type: "navigate", key, quick } as const;
+  return { type: "action", action: controls[`${layout}Map`][key] } as const;
+}
+
 export function accelerator(
   code: string,
   ctrl = false,

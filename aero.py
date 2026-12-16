@@ -66,6 +66,50 @@ async def fetch(session, method, url, **kw):
         return await response.json(content_type=None)
 
 
+def athlete_profile(data):
+    """Return only fields used by Aero, in the profile form's units and ranges."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid athlete profile")
+    profile = {}
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        name = " ".join(
+            part.strip()
+            for part in (data.get("firstname"), data.get("lastname"))
+            if isinstance(part, str) and part.strip()
+        )
+    if name:
+        profile["name"] = name.strip()[:40]
+
+    def add(field, value, low, high):
+        if field in profile:
+            return
+        if type(value) not in (int, float) or not low <= value <= high:
+            return
+        if field == "weightKg":
+            profile[field] = value
+        elif int(value) == value:
+            profile[field] = int(value)
+
+    add("weightKg", data.get("icu_weight"), 20, 300)
+    add("weightKg", data.get("weight"), 20, 300)
+    add("restingHr", data.get("icu_resting_hr"), 25, 160)
+    # Virtual rides can have their own settings, or share the Ride profile.
+    sports = data.get("sportSettings")
+    if isinstance(sports, list):
+        for kind in ("VirtualRide", "Ride"):
+            for sport in sports:
+                if not isinstance(sport, dict):
+                    continue
+                types = sport.get("types")
+                if not isinstance(types, list) or kind not in types:
+                    continue
+                add("ftp", sport.get("indoor_ftp"), 50, 600)
+                add("ftp", sport.get("ftp"), 50, 600)
+                add("maxHr", sport.get("max_hr"), 90, 240)
+    return profile
+
+
 async def import_library(session, source):
     async with session.get(SOURCES[source]) as response:
         response.raise_for_status()
@@ -93,6 +137,7 @@ async def api(req):
         "status",
         "fit",
         "record",
+        "athlete",
         "wellness",
         "upload",
         "activities",
@@ -139,12 +184,15 @@ async def api(req):
             await trainer.control(
                 body["owner"], body["watts"], start=body.get("start") is True
             )
-        elif op in ("wellness", "upload", "activities"):
+        elif op in ("athlete", "wellness", "upload", "activities"):
             key = body["key"].strip()
             if not key:
                 raise ValueError("Enter an API key on Today's Coach")
             async with ClientSession(timeout=ClientTimeout(total=30)) as session:
                 headers = {"Authorization": encode_basic_auth("API_KEY", key)}
+                if op == "athlete":
+                    data = await fetch(session, "GET", ICU, headers=headers)
+                    return web.json_response(athlete_profile(data))
                 if op == "activities":
                     recent = await fetch(
                         session,
@@ -187,6 +235,7 @@ async def api(req):
                                 "ctl",
                                 "atl",
                                 "restingHR",
+                                "weight",
                                 "hrv",
                                 "sleepSecs",
                                 "rampRate",
