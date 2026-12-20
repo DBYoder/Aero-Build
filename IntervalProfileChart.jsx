@@ -345,6 +345,7 @@ export const IntervalProfileChart = ({
                 strokeWidth={2.2}
                 strokeLinejoin="round"
                 points={tracePoints
+                  .filter((pt) => pt.watts != null)
                   .map(
                     (pt) =>
                       `${(pt.t / totalSec) * plotW},${plotH - Math.min(plotH - 2, (pt.watts / maxWatts) * plotH)}`,

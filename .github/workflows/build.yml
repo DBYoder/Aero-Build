@@ -1,6 +1,11 @@
 name: Build Aero
 on:
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Also package Windows
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -17,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: ${{ fromJSON(inputs.windows && '["ubuntu-22.04","windows-latest"]' || '["ubuntu-22.04"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

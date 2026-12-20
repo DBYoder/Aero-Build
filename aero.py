@@ -233,7 +233,7 @@ async def api(req):
             trainer.configure(body)
         elif op == "control":
             await trainer.control(
-                body["owner"], body["watts"], start=body.get("start") is True
+                body["owner"], body["watts"], start=body.get("start") is True, motion=body.get("motion")
             )
         elif op in ("athlete", "wellness", "upload", "activities"):
             key = body["key"].strip()

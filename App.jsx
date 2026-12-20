@@ -1,3 +1,4 @@
+import { RideOptions } from "./RideOptions";
 import { mergeSchedule } from "./planner.mjs";
 import React, {
   useState,
@@ -86,6 +87,7 @@ function useSaved(key, initial) {
   useEffect(() => {
     try {
       localStorage.setItem("aero:" + key, JSON.stringify(value));
+      window.aero?.savePreference(key,value).catch(()=>window.alert("Could not save the rider file. Check available disk space."));
     } catch {
       window.alert(
         "Local storage is unavailable. Export any new recordings before closing Aero.",
@@ -146,6 +148,15 @@ function AeroTrainerApp() {
     window.scrollTo(0, 0);
   }, [activeTab]);
   const [toast, setToast] = useState(null);
+  const [update, setUpdate] = useState(null);
+  async function checkUpdates() {
+    setUpdate({busy:true});
+    try {
+      setUpdate(await window.aero.checkUpdates());
+    } catch {
+      setUpdate({error:"Could not check releases. Try again later."});
+    }
+  }
 
   // Athlete Profile & Preferences
   const [profile, setProfile] = useSaved("profile", {
@@ -405,6 +416,11 @@ function AeroTrainerApp() {
       syncRequest.current = null;
     };
   }, [intervalsApiKey]);
+  // A saved key is restored once by the vault. Never send a partially typed key.
+  useEffect(() => {
+    if (provider.restored && intervalsApiKey && !activeWorkoutSession)
+      void sync(false);
+  }, [provider.restored]);
   async function sync(includeProfile) {
     if (syncRequest.current) return;
     const req = new AbortController();
@@ -650,7 +666,7 @@ function AeroTrainerApp() {
         decouplingPct: decouplingPct ?? null,
         failureCauseCode: failureCause || null,
       };
-      const adaptation = workout.isRampTest
+      const adaptation = workout.isRampTest || avgWatts == null
         ? null
         : evaluatePostRideAdaptation(log, workout, profile, logs);
       if (adaptation) {
@@ -2202,6 +2218,10 @@ function AeroTrainerApp() {
                 </div>
               </div>
               <InputPanel hw={hw} />
+              <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
+                <h2 className="font-bold">Workout sounds and automatic starts</h2>
+                <RideOptions profile={profile} setProfile={setProfile} route={hardware.route}/>
+              </section>
               <div className="glass-1 p-5 rounded-3xl space-y-4">
                 <h2 className="text-base flex items-center gap-2 font-bold">
                   <Key size={18} className="text-emerald-300" />
@@ -2215,6 +2235,14 @@ function AeroTrainerApp() {
                   syncMessage={syncMessage}
                 />
               </div>
+              <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
+                <h2 className="font-bold">Aero {version} • Linux beta</h2>
+                <button className="action" disabled={update?.busy} onClick={checkUpdates}>{update?.busy ? "Checking…" : "Check for updates"}</button>
+                {update && !update.busy && <div role="status" className="space-y-2">
+                  <p>{update.error || (update.latest ? "Available on GitHub • "+update.latest : "You’re up to date.")}</p>
+                  <button className="action" onClick={()=>window.aero.openReleases()}>Open GitHub Releases</button>
+                </div>}
+              </section>
               <Diagnostics hw={hw} />
             </div>
           )}
@@ -2603,10 +2631,10 @@ function AeroTrainerApp() {
                           </div>
                           <div className="flex flex-wrap gap-3 text-xs text-[#A1A7B8] font-semibold tabular">
                             <span>{formatTime(log.seconds)}</span>
-                            <span>{log.tss} TSS</span>
-                            <span>{log.ifVal.toFixed(2)} IF</span>
+                            <span>{log.tss ?? "—"} TSS</span>
+                            <span>{log.ifVal?.toFixed(2) ?? "—"} IF</span>
                             <span className="text-emerald-300">
-                              Avg {log.avgWatts}W
+                              Avg {log.avgWatts ?? "—"}W
                             </span>
                           </div>
                           <div className="flex gap-2 items-center text-xs">
@@ -2838,7 +2866,7 @@ function AeroTrainerApp() {
                   Avg Power
                 </div>
                 <div className="text-base font-extrabold text-emerald-400">
-                  {rpeSummary.avgWatts}W
+                  {rpeSummary.avgWatts ?? "—"}W
                 </div>
               </div>
               <div className="rounded-xl bg-black/40 p-2.5">
@@ -2846,7 +2874,7 @@ function AeroTrainerApp() {
                   TSS
                 </div>
                 <div className="text-base font-extrabold text-orange-400">
-                  {rpeSummary.earnedTss}
+                  {rpeSummary.earnedTss ?? "—"}
                 </div>
               </div>
             </div>

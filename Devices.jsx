@@ -1,3 +1,4 @@
+import { requiredMetric } from "./motion.mjs";
 import React, {
   useCallback,
   useMemo,
@@ -52,7 +53,7 @@ const notes = {
   erg: "The trainer holds each interval target. You can record power from either device.",
   match:
     "The meter supplies recorded power. Aero gradually corrects the trainer target using both readings.",
-  free: "No resistance commands. Ride by feel or set resistance on the trainer itself.",
+  free: "No trainer commands. Select Power meter for pedals, crank, spider or hub power. Without a meter, choose cadence only or speed only.",
   grade: "Hold a fixed slope while following the workout targets.",
   resistance: "Hold a fixed resistance while following the workout targets.",
 };
@@ -96,6 +97,7 @@ function saved(key, fallback) {
 function remember(key, data) {
   try {
     localStorage.setItem("aero:" + key, JSON.stringify(data));
+    window.aero?.savePreference(key,data).catch(()=>{});
   } catch {}
 }
 export function useHardware(notify, active) {
@@ -294,6 +296,8 @@ export function readiness(s) {
   if (mode !== "free" && !s.raw.trainer) return "Pedal to wake the trainer";
   if (mode !== "free" && s.features[mode === "match" ? "erg" : mode] === false)
     return "Trainer does not report support for " + modes[mode];
+  const metric = requiredMetric(s.route);
+  if (metric !== "watts") return s[metric] == null ? "Waiting for " + telemetry[metric].toLowerCase() : "";
   if (s.watts == null)
     return "Waiting for power from " + roleNames[s.route.watts].toLowerCase();
   if (mode === "match" && s.raw.trainer?.watts == null)
@@ -621,11 +625,16 @@ export function SensorPanel({ hw, imperial }) {
             <Selection
               key={k}
               label={telemetry[k] + " source"}
-              options={Object.fromEntries(opts.map((o) => [o, roleNames[o]]))}
+              options={{
+                ...Object.fromEntries(opts.map((o) => [o, roleNames[o]])),
+                ...(k === "watts" && r.mode === "free"
+                  ? {rpm:"No power meter • cadence only", kph:"No power meter • speed only"}
+                  : {}),
+              }}
               value={r[k]}
               change={(v) => route({ [k]: v })}
               disabled={!!busy || (r.mode === "match" && k === "watts")}
-              extra={s.devices[s.sources[k]] || "No reading"}
+              extra={k === "watts" && requiredMetric(r) !== "watts" ? "No power metrics or TSS" : s.devices[s.sources[k]] || "No reading"}
             />
           ))}
         </div>

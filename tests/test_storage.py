@@ -40,6 +40,15 @@ class Recordings(unittest.TestCase):
         self.assertEqual(record({"action": "get", "id": "pending"}), {"ftp": 240})
         self.assertIsNone(record({"action": "get", "id": "broken"}))
 
+    def test_classic_trainer_fit_omits_unmeasured_power(self):
+        fit = FitFile.from_bytes(fit_bytes([[1710000000000, None, 120, 89, 18]]), check_crc=True)
+        messages = [r.message for r in fit.records]
+        point, = [m for m in messages if isinstance(m, RecordMessage)]
+        session, = [m for m in messages if isinstance(m, SessionMessage)]
+        self.assertIsNone(point.power)
+        self.assertIsNone(session.avg_power)
+        self.assertEqual((point.cadence, point.speed), (89, 5))
+
     def test_fit_crc_measurements_and_pause(self):
         samples = [
             [1710000000000, 99, None, 78, 15.32],

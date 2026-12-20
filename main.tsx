@@ -8,4 +8,17 @@ window.addEventListener("error", (event) =>
 window.addEventListener("unhandledrejection", () =>
   (window as any).aero?.uiError(0, 0),
 );
-createRoot(document.getElementById("root")!).render(<App />);
+async function start() {
+  try {
+    const stored = await (window as any).aero?.readProfile();
+    for (const [key, value] of Object.entries(stored || {})) {
+      localStorage.setItem("aero:" + key, JSON.stringify(value));
+    }
+  } catch {
+    window.alert(
+      "Could not load the rider file. Aero will use the existing local profile.",
+    );
+  }
+  createRoot(document.getElementById("root")!).render(<App />);
+}
+void start();

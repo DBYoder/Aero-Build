@@ -1,3 +1,5 @@
+import { RideOptions, enableAudio } from "./RideOptions";
+import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
 import { usePadNavigation } from "./usePadNavigation";
@@ -27,6 +29,7 @@ export function useRide({
   intensityPct,
 }) {
   const [isPlaying, playing] = useState(false);
+  const [autoHint, setAutoHint] = useState("");
   const [quick, setQuick] = useState(false);
   const [fault, setFault] = useState("");
   const [releasing, setReleasing] = useState(false);
@@ -34,6 +37,9 @@ export function useRide({
   const [owner] = useState(() => crypto.randomUUID());
   const runtime = useRef({
     running: false,
+    started: !!resume,
+    manualOnly: !!resume,
+    motion: null,
     generation: 0,
     ending: false,
     command: Promise.resolve(),
@@ -82,7 +88,10 @@ export function useRide({
       .catch((e) => showToast("Recovery save failed • " + e.message));
     return s.file;
   }
-  function release() {
+  function release(manualOnly = true) {
+    s.manualOnly = manualOnly;
+    s.motion = null;
+    setAutoHint("");
     if (s.stopping) return s.stopping;
     const active = s.running;
     if (active && !s.ending && s.latest.elapsedSec > 0) {
@@ -137,7 +146,7 @@ export function useRide({
       }),
     );
   }
-  function begin() {
+  function begin(motion) {
     if (s.running || s.stopping || s.ending || s.latest.hw.busy) return;
     const issue = readiness(s.latest.hw.state);
     if (issue) {
@@ -147,6 +156,10 @@ export function useRide({
     setQuick(false);
     setFault("");
     s.running = true;
+    s.started = true;
+    s.motion = null;
+    setAutoHint("");
+    if (s.latest.profile.audioCues !== false) enableAudio().catch(()=>{});
     const gen = ++s.generation;
     playing(true);
     let due = performance.now(),
@@ -167,12 +180,12 @@ export function useRide({
           profile.ftp,
           intensityPct,
         );
-        s.command = api("control", { owner, watts: desired, start: first });
+        s.command = api("control", { owner, watts: desired, start: first, motion: first ? motion : undefined });
         const data = await s.command;
         if (!s.running || gen !== s.generation) return;
         s.latest.hw.update(data);
-        if (data.watts == null || !data.owner)
-          throw Error("Power source unavailable");
+        if (data[requiredMetric(data.route)] == null || !data.owner)
+          throw Error("Selected ride signal unavailable");
         if (Date.now() - lastClock > 2700)
           throw Error("Trainer response delayed");
         if (first) {
@@ -185,7 +198,7 @@ export function useRide({
           s.minIntensityPct = Math.min(s.minIntensityPct, intensityPct);
           samples.push([
             now,
-            data.watts,
+            data.watts ?? null,
             data.hr ?? null,
             data.rpm ?? null,
             data.kph ?? null,
@@ -229,6 +242,23 @@ export function useRide({
     if (fault.endsWith(" • Open Quick settings") && !readiness(hw.state))
       setFault("");
   }, [hw.state, fault]);
+  // Only a fresh status response advances the countdown. A fault, sleep,
+  // interrupted session or settings pause requires a deliberate Play action.
+  useEffect(() => {
+    const enabled = s.started ? profile.autoResume : profile.autoStart;
+    const active = enabled && !s.manualOnly && !s.running && !s.stopping &&
+      !s.ending && !isPlaying && !quick && !hw.busy && !fault &&
+      !document.hidden && !readiness(hw.state);
+    const signal = motionSignal(hw.state.route, profile.motionSignal);
+    const delay = s.started ? 5 : 10;
+    s.motion = active ? observeMotion(s.motion, hw.state, signal, delay, Date.now()) : null;
+    if (s.motion?.remaining === 0) {
+      begin(signal);
+      return;
+    }
+    const action = s.started ? "Auto-resume" : "Auto-start";
+    setAutoHint(active ? action + " • " + signals[signal] + " • " + (s.motion?.remaining ?? delay) + "s" : "");
+  }, [hw.state, hw.busy, fault, isPlaying, quick, profile.autoResume, profile.autoStart, profile.motionSignal]);
   function settings() {
     release();
     setQuick(true);
@@ -245,6 +275,7 @@ export function useRide({
   }, []);
   return {
     isPlaying,
+    autoHint,
     quick,
     close: () => setQuick(false),
     settings,
@@ -256,7 +287,7 @@ export function useRide({
     releasing,
     displayed,
     hasPoints: !!samples.length,
-    toggle: () => (s.running ? release() : begin()),
+    toggle: () => (s.running ? release(false) : begin()),
   };
 }
 
@@ -338,7 +369,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             <label className="flex gap-2 items-center">
               <input
                 type="checkbox"
-                checked={profile.audioCues}
+                checked={profile.audioCues !== false}
                 onChange={(e) =>
                   setProfile({ ...profile, audioCues: e.target.checked })
                 }
@@ -362,6 +393,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             <p className="text-xs text-slate-400">
               Recorded power and trainer control always use the live readings.
             </p>
+            <RideOptions quick profile={profile} setProfile={setProfile} route={hw.state.route}/>
           </div>
         )}
         {page === "Plex" && <MediaPanel hw={{ ...hw, quick: true }} />}
@@ -383,7 +415,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
           <button
             className="action !bg-emerald-400 !text-slate-950"
             disabled={!!hw.busy || !!readiness(hw.state) || ride.releasing}
-            onClick={ride.begin}
+            onClick={() => ride.begin()}
           >
             {ride.hasPoints ? "Resume" : "Start ride"}
           </button>

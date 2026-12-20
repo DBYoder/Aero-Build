@@ -184,10 +184,9 @@ export function rideSummary({
   ergBailoutCount,
 }) {
   if (!samples?.length) throw Error("No recorded seconds");
-  const metrics = stats(
-    samples.map((row) => [1, row[1]]),
-    ftp,
-  );
+  const metrics = samples.every(row => Number.isFinite(row[1]))
+    ? stats(samples.map((row) => [1, row[1]]), ftp)
+    : {durationMin: Math.ceil(samples.length / 60), avgWatts:null, ifVal:null, tss:null};
   const decouplingPct = computeAerobicDecoupling(samples);
   return {
     workout: { ...workout, intervals: intervals ?? workout.intervals },
@@ -208,8 +207,8 @@ export function tcx(log) {
   const start = iso(log.start);
   const points = log.samples
     .map(
-      ([ms, power, hr, rpm]) =>
-        `<Trackpoint><Time>${iso(ms)}</Time>${hr ? "<HeartRateBpm><Value>" + hr + "</Value></HeartRateBpm>" : ""}${rpm != null ? "<Cadence>" + Math.min(254, rpm) + "</Cadence>" : ""}<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Watts>${power}</Watts></TPX></Extensions></Trackpoint>`,
+      ([ms, power, hr, rpm, rowSpeed]) =>
+        `<Trackpoint><Time>${iso(ms)}</Time>${hr ? "<HeartRateBpm><Value>" + hr + "</Value></HeartRateBpm>" : ""}${rpm != null ? "<Cadence>" + Math.min(254, rpm) + "</Cadence>" : ""}${power == null && rowSpeed == null ? "" : `<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">${rowSpeed != null ? `<Speed>${rowSpeed / 3.6}</Speed>` : ""}${power != null ? `<Watts>${power}</Watts>` : ""}</TPX></Extensions>`}</Trackpoint>`,
     )
     .join("");
   return `<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${start}</Id><Lap StartTime="${start}"><TotalTimeSeconds>${log.samples.length}</TotalTimeSeconds><DistanceMeters>0</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${points}</Track></Lap><Notes>Aero indoor ride RPE ${log.rpe}/10</Notes></Activity></Activities></TrainingCenterDatabase>`;

@@ -1,10 +1,18 @@
-# Aero Trainer 0.4.2
+# Aero Trainer 0.4.3
 
 Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
 ![The local coach with a 60-minute endurance workout](docs/coach.png)
 
-## What's new
+## Linux beta 0.4.3
+
+- **Keep your keys** — Enter your Intervals.icu key under Settings and select **Save to OS vault** once. Aero uses the Linux keyring for encryption and refreshes wellness and recent activities on startup. Your FTP stays unchanged. If the keyring is unavailable, unlock it and restart Aero. **Forget keys** clears the saved credentials and the current session.
+- **Keep your profile** — Install updates under the same Linux user. The new build imports the existing profile, calendar, plan details and favorites. These remain under the user's Aero Trainer configuration directory. Ride records stay in `~/.aero`. The Linux service uses your distribution's certificate bundle for HTTPS.
+- **Check for updates** — In Settings, select **Check for updates** to compare Linux beta releases. Access to the private repository requires an authenticated GitHub CLI for automatic comparison. You can also open Releases in a browser. Downloads and installation remain manual.
+- **Interval cues** — Preview and adjust three countdown beeps in Settings or Quick settings → Workout. The last beep has a higher pitch.
+- **Optional starts** — Enable auto-start and auto-resume independently. Choose power, cadence, both, or wheel speed. The timer needs 10 seconds of continuous readings on the workout screen or 5 seconds after a voluntary pause. The minimums are 5 W, 10 rpm and 2 km/h. A spinning wheel can coast after pedaling stops. If you pause while pedaling with auto-resume enabled, the ride can restart. Use Quick settings to stay paused until you press Play. Signal loss and recovered rides also require Play.
+
+## Other features
 
 - **Plan Builder** previews 4–28 weeks across 15 disciplines. Choose your start, rest days, long rides and weekly time budget. Applying a plan preserves scheduled workouts unless you explicitly allow replacement on overlapping workout dates.
 - Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result. A draft ramp test uses your draft FTP for that ride only.
@@ -32,10 +40,10 @@ Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other A
 ## First ride
 
 1. Open **Athlete Profile**, choose units and enter your FTP and personal settings or review suggestions from Intervals.icu. Review the FTP and peak target before starting.
-2. In **Devices & Plex**, wake the equipment, then scan Bluetooth or ANT+. Assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
+2. In **Devices & Plex**, wake the equipment, then scan Bluetooth or ANT+. For resistance control, assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
 3. Choose the sources for power, cadence, speed and heart rate. Explicit choices leave a gap if a sensor drops. Automatic cadence prefers a separate cadence or combined sensor, then the power meter, then the trainer. The wheel circumference is in millimetres.
-4. Select a workout. The screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, enter perceived exertion and save. Profile offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
-5. Press **Q** or use **Quick settings** to pause and inspect connections. Resume is explicit. A missing required power signal stops the workout. On a hardware disconnect Aero cannot guarantee that the trainer released resistance. Stop pedaling if resistance behaves unexpectedly.
+4. Select a workout. By default the screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, enter perceived exertion and save. Profile offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
+5. Press **Q** or use **Quick settings** to pause and inspect connections. Resume is explicit. A missing required sensor signal stops the workout. On a hardware disconnect Aero cannot guarantee that the trainer released resistance. Stop pedaling if resistance behaves unexpectedly.
 
 Aero saves a recovery checkpoint after the first recorded second, every ten recorded seconds and on pause. After an interruption, use **Resume paused** or **Save recorded ride**. A completed checkpoint only offers saving or discarding. A sudden shutdown may lose the seconds since the last checkpoint.
 
@@ -47,7 +55,7 @@ The screenshots use a test profile and simulated sensor readings.
 | --- | --- |
 | ERG | The trainer controls interval power. Record either trainer or meter watts. |
 | PowerMatch | Requires both power streams. Records meter watts and gradually offsets the trainer target. |
-| Free ride | Records the selected power source without writing trainer commands. Works with a power meter alone. |
+| Free ride | Sends no trainer commands. Choose **Power meter** as the power source to record a separate pedal, crank, spider or hub meter. Choose cadence only or speed only if you have no meter. Power, IF and TSS are unavailable for those rides. |
 | Grade or Resistance | Requests a fixed setting on a compatible trainer. The workout still displays interval targets. |
 
 Bluetooth uses standard FTMS, Cycling Power, Speed and Cadence, and Heart Rate services. ANT+ uses FE-C and sensor profiles. Compatibility depends on device capabilities and firmware. For older proprietary Bluetooth trainers, try FE-C. Avoid running two simultaneous resistance controllers.
@@ -111,8 +119,8 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 ### Build a release
 
-Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.2/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.3/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
-From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. The GitHub Actions workflow builds and checks native Linux and Windows packages. Personal data, local setup notes and generated builds stay outside the source archive.
+From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
 
 See [design and protocol notes](RESEARCH.md) for how the workout calculations and integrations work.

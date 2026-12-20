@@ -3,14 +3,25 @@ import { api } from "./services.mjs";
 
 const initial = { provider: "Local", providers: {}, intervals: "" };
 export function useProviders(notify) {
-  const [data, set] = useState(initial);
+  const [data, update] = useState(initial);
+  const [saved, setSaved] = useState(null);
+  const [restored, setRestored] = useState(false);
+  const edited = useRef(false);
+  function set(next) {
+    edited.current = true;
+    update(next);
+  }
   const [result, setResult] = useState("");
   const [testing, setTesting] = useState(false);
   useEffect(() => {
     window.aero
       ?.secrets()
       .then((d) => {
-        if (d.providers) set(d);
+        if (d.providers && !edited.current) {
+          update(d);
+          setSaved(d);
+          setRestored(true);
+        }
       })
       .catch(() => notify("Could not unlock saved credentials"));
   }, [notify]);
@@ -70,9 +81,14 @@ export function useProviders(notify) {
     }
   }
   async function save(clear) {
-    if (clear) set(initial);
+    if (clear) {
+      set(initial);
+      setSaved(null);
+      setRestored(false);
+    }
     try {
       if (await window.aero.save(clear ? null : data)) {
+        if (!clear) setSaved(data);
         notify(
           clear
             ? "Stored keys removed"
@@ -89,6 +105,8 @@ export function useProviders(notify) {
   }
   return {
     data,
+    restored,
+    saved: data === saved,
     set,
     provider,
     settings,
@@ -204,6 +222,9 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
             onChange={(e) => set({ ...data, intervals: e.target.value })}
           />
         </label>
+        {vault && !p.saved && data.intervals?.trim() && (
+          <p className="text-amber-200">Session only until you select Save to OS vault below.</p>
+        )}
         <label className="flex gap-2 items-center">
           <input
             type="checkbox"
@@ -244,8 +265,8 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
         </button>
         <span className="text-slate-400">
           {vault
-            ? "New keys stay in memory until you save."
-            : "Secure storage unavailable • session only"}
+            ? p.saved ? "Saved on this device. Intervals.icu refreshes when Aero opens." : "Save to remember keys across updates and refresh Intervals.icu on startup."
+            : "Unlock your system keyring and restart Aero to remember keys. Session only."}
         </span>
       </div>
     </div>

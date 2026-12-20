@@ -69,6 +69,42 @@ class Sources(unittest.IsolatedAsyncioTestCase):
         await t.control("rider", None)
         self.assertEqual(self.trainer.frames, [])
 
+    async def test_classic_trainer_motion_uses_separate_meter(self):
+        t = self.t
+        t.configure({"watts": "power", "rpm": "power", "mode": "free"})
+        del t.clients["trainer"]
+        for trigger in ("watts", "rpm", "both", "kph"):
+            await t.control("rider", 180, start=True, motion=trigger)
+            self.assertEqual(t.status()["watts"], 193)
+            self.assertTrue(t.status()["owner"])
+            await t.control("rider", None)
+        self.assertEqual(self.trainer.frames, [])
+
+    async def test_cadence_or_speed_only_is_explicit_and_passive(self):
+        t = self.t
+        for metric in ("rpm", "kph"):
+            t.configure({"mode": "free", "watts": metric})
+            await t.control("rider", 180, start=True, motion=metric)
+            self.assertNotIn("watts", t.status())
+            self.assertTrue(t.status()["owner"])
+            await t.control("rider", None)
+            t.configure({"mode":"erg"})
+            self.assertEqual(t.route["watts"], "trainer")
+            with self.assertRaises(ValueError):
+                t.configure({"watts":metric})
+        self.assertEqual(self.trainer.frames, [])
+
+    async def test_motion_start_rechecks_stop_and_unconfirmed_release(self):
+        t = self.t
+        t.store("trainer", {"watts": 0})
+        with self.assertRaisesRegex(ValueError, "Motion signal"):
+            await t.control("rider", 180, start=True, motion="watts")
+        t.release_unconfirmed = True
+        with self.assertRaisesRegex(ValueError, "Motion signal"):
+            await t.control("rider", 180, start=True, motion="rpm")
+        self.assertFalse(t.owner)
+        self.assertEqual(self.trainer.frames, [])
+
     async def test_match_requires_both_and_releases_on_lost_meter(self):
         t = self.t
         t.configure({"mode": "match"})

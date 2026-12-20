@@ -32,3 +32,4 @@ __MACOSX/
 *.py[cod]
 .pytest_cache/
 .coverage
+rider-v1.json

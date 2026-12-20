@@ -1,0 +1,223 @@
+// Linux desktop, disposable profile and synthetic sources. No live trainer or API key.
+import { _electron as electron } from "playwright-core";
+import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const dir = mkdtempSync(join(tmpdir(), "aero-linux-"));
+const launch = async (exe) =>
+  electron.launch({
+    executablePath:
+      exe || join(process.cwd(), "node_modules/electron/dist/electron"),
+    args: [
+      ...(exe ? [] : ["."]),
+      "--ozone-platform=x11",
+      "--disable-gpu",
+      "--mute-audio",
+    ],
+    chromiumSandbox: true,
+    env: { ...process.env, AERO_TEST: dir, AERO_MEDIA_FIXTURE: "1" },
+  });
+let app;
+try {
+  if (process.env.AERO_PREVIOUS) {
+    app = await launch(process.env.AERO_PREVIOUS);
+    const prev = await app.firstWindow();
+    await prev.getByText("Today's Smart Coach", { exact: true }).waitFor();
+    await prev.evaluate(() => {
+      const profile = JSON.parse(localStorage.getItem("aero:profile"));
+      localStorage.setItem(
+        "aero:profile",
+        JSON.stringify({ ...profile, ftp: 219 }),
+      );
+      localStorage.setItem(
+        "aero:plans",
+        JSON.stringify({ "2027-02-03": "custom" }),
+      );
+    });
+    await app.close();
+  }
+  app = await launch(process.env.AERO_EXECUTABLE);
+  const w = await app.firstWindow();
+  w.setDefaultTimeout(16000);
+  const click = (name) =>
+    w.getByRole("button", { name, exact: true }).first().click();
+  const visible = (t) => w.getByText(t, { exact: false }).first().waitFor();
+  await visible("Today's Smart Coach");
+  if (process.env.AERO_PREVIOUS) {
+    await visible("FTP 219W");
+    assert.equal(
+      (await w.evaluate(() => window.aero.readProfile())).plans["2027-02-03"],
+      "custom",
+    );
+    console.log("Previous Linux build migrated profile and plan");
+  }
+  await click("Settings");
+  if (process.env.AERO_CHECK_UPDATES) {
+    await click("Check for updates");
+    await visible("You’re up to date.");
+    console.log("Private GitHub release check passed");
+  }
+  assert.ok(
+    (await w.evaluate(() => window.aero.displays())).vault,
+    "Unlock the Linux keyring",
+  );
+  await w.route("**/api/wellness", (r) =>
+    r.fulfill({
+      json: { ctl: 31, atl: 29, hrv: 71, sleepSecs: 25200, restingHR: 50 },
+    }),
+  );
+  await w.route("**/api/activities", (r) => r.fulfill({ json: [] }));
+  let profiles = 0;
+  await w.route("**/api/athlete", (r) => {
+    profiles++;
+    return r.fulfill({ json: { ftp: 310 } });
+  });
+  await w.route("**/api/upload", (r) => r.abort());
+  await w
+    .getByLabel("Intervals.icu API key", { exact: true })
+    .fill("test-icu-linux");
+  await click("Save to OS vault");
+  await visible("Saved on this device");
+  const vault = join(dir, "credentials.bin");
+  assert.ok(!readFileSync(vault).includes("test-icu-linux"));
+  await w.reload();
+  await visible("71ms / 50");
+  assert.equal(profiles, 0);
+  assert.ok(
+    !readFileSync(join(dir, "rider-v1.json")).includes("test-icu-linux"),
+  );
+  await click("Settings");
+  await click("Forget keys");
+  await visible("Stored keys removed");
+  assert.equal(existsSync(vault), false);
+  console.log(
+    "Encrypted persistence, startup refresh without profile writes and Forget keys passed",
+  );
+  await w.getByLabel("Auto-start after").check();
+  await w.getByLabel("Auto-resume after").check();
+  await w.getByLabel("Start and resume signal").selectOption("rpm");
+  const trackAudio = () =>
+    w.evaluate(() => {
+      window.tones = [];
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        window.tones.push([this.frequency.value, this.context.state]);
+        return start.call(this, ...args);
+      };
+    });
+  await trackAudio();
+  await click("Preview three beeps");
+  await w.waitForTimeout(2350);
+  const tones = await w.evaluate(() => window.tones);
+  assert.deepEqual(
+    tones.map((t) => t[0]),
+    [820, 820, 1100],
+  );
+  assert.ok(tones.every((t) => t[1] === "running"));
+  console.log("Audio preview emitted 3 tones in a running audio context");
+  await click("Today's Coach");
+  const initial = await w.evaluate(
+    async () =>
+      await (
+        await fetch("/api/status", {
+          method: "POST",
+          headers: { "X-Aero": "1", "Content-Type": "application/json" },
+          body: "{}",
+        })
+      ).json(),
+  );
+  const state = {
+    ...initial,
+    devices: { power: "Pedals", cadence: "Crank" },
+    route: { ...initial.route, mode: "free", watts: "power" },
+    sources: { rpm: "cadence", watts: "power" },
+    watts: 190,
+    rpm: 80,
+    ageMs: { rpm: 10, watts: 20 },
+  };
+  let first = 0,
+    paused = 0;
+  const starts = [];
+  await w.route("**/api/status", (r) => {
+    if (!first) first = Date.now();
+    return r.fulfill({ json: state });
+  });
+  let lost = false;
+  await w.route("**/api/control", (r) => {
+    const data = r.request().postDataJSON();
+    if (data.start) starts.push({ at: Date.now(), motion: data.motion });
+    if (data.watts === null) paused = Date.now();
+    state.owner = data.watts !== null;
+    if (lost && state.owner)
+      return r.fulfill({ status: 400, json: { error: "Power signal lost" } });
+    return r.fulfill({ json: state });
+  });
+  await w
+    .getByRole("button", { name: /START WORKOUT/ })
+    .first()
+    .click();
+  await visible("Auto-start • Cadence");
+  await w.getByRole("button", { name: "PAUSE", exact: true }).waitFor();
+  await w.waitForTimeout(1350);
+  assert.ok(starts[0].at - first >= 9900);
+  await click("PAUSE");
+  await visible("Auto-resume • Cadence");
+  await w.getByRole("button", { name: "PAUSE", exact: true }).waitFor();
+  await w.waitForTimeout(1100);
+  assert.ok(starts[1].at - paused >= 4900);
+  assert.deepEqual(
+    starts.map((x) => x.motion),
+    ["rpm", "rpm"],
+  );
+  console.log(
+    "Start and resume elapsed ms",
+    starts[0].at - first,
+    starts[1].at - paused,
+  );
+  lost = true;
+  await visible("Power signal lost");
+  lost = false;
+  await w.waitForTimeout(6200);
+  assert.equal(starts.length, 2);
+  console.log("Power loss remained paused after recovery");
+  // Shorten the first remaining interval in the isolated checkpoint.
+  await w.evaluate(async () => {
+    async function record(action, data) {
+      const r = await fetch("/api/record", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Aero": "1" },
+        body: JSON.stringify({ action, id: "pending", data }),
+      });
+      if (!r.ok) throw Error("Checkpoint request failed");
+      return r.json();
+    }
+    const saved = await record("get");
+    if (!saved.samples.every((row) => row[1] === 190))
+      throw Error("Meter power not preserved");
+    saved.intervals[0].durationSec = saved.elapsedSec + 5;
+    await record("put", saved);
+  });
+  await w.reload();
+  await visible("Interrupted ride");
+  await trackAudio();
+  await click("Resume paused");
+  await w
+    .getByText(/^190\s*W$/)
+    .first()
+    .waitFor();
+  await click("PLAY");
+  await w.waitForTimeout(5500);
+  assert.deepEqual(
+    await w.evaluate(() => window.tones.map((row) => row[0])),
+    [820, 820, 1100],
+  );
+  console.log(
+    "Recorded independent power and verified three scheduled interval tones in Web Audio",
+  );
+  await click("PAUSE");
+} finally {
+  await app?.close();
+  rmSync(dir, { recursive: true, force: true });
+}

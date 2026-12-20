@@ -160,7 +160,7 @@ class Trainer:
         if type(r["level"]) not in (int, float) or type(r["wheel"]) != int:
             raise ValueError("Invalid level or wheel circumference")
         allowed = {
-            "watts": ["trainer", "power"],
+            "watts": ["trainer", "power", "rpm", "kph"],
             "rpm": ["auto", "power", "trainer", "combined", "cadence"],
             "hr": ["auto", "belt", "trainer"],
             "kph": ["auto", "power", "trainer", "speed", "combined"],
@@ -170,6 +170,10 @@ class Trainer:
             raise ValueError("Unknown source")
         if not 500 <= r["wheel"] <= 3000:
             raise ValueError("Enter wheel circumference in mm (500–3000)")
+        if r["mode"] != "free" and r["watts"] in ("rpm", "kph"):
+            if "watts" in route and route["watts"] in ("rpm", "kph"):
+                raise ValueError("Recording without power requires Free ride")
+            r["watts"] = "trainer"
         if r["mode"] == "match":
             r["watts"] = "power"
         if r["mode"] == "resistance" and not 0 <= r["level"] <= 100:
@@ -191,6 +195,7 @@ class Trainer:
             k: self.devices_name(c) for k, c in self.clients.items() if c.is_connected
         }
         raw = {}
+        ages = {}
         for key, (v, t) in self.samples.copy().items():
             if now - t >= SIGNAL_MAX_AGE:
                 continue
@@ -202,6 +207,7 @@ class Trainer:
                 kind, metric = "trainer", key
             if kind in devices:
                 raw.setdefault(kind, {})[metric] = v
+                ages[kind, metric] = round((now - t) * 1000)
         values = {}
         sources = {}
         for metric, priority in {
@@ -211,6 +217,8 @@ class Trainer:
             "kph": ["speed", "combined", "trainer", "power"],
         }.items():
             choice = self.route[metric]
+            if metric == "watts" and choice in ("rpm", "kph"):
+                continue
             if choice == "auto" or (
                 metric in ("rpm", "kph")
                 and choice not in self.wanted
@@ -239,6 +247,7 @@ class Trainer:
             devices=devices,
             raw=raw,
             sources=sources,
+            ageMs={m: ages[k, m] for m, k in sources.items()},
             route=self.route,
             features=self.features,
             target=self.target,
@@ -577,7 +586,7 @@ class Trainer:
             self.owner = self.target = self.sent = None
             self.match = PowerMatch()
 
-    async def control(self, owner, watts, *, start=False):
+    async def control(self, owner, watts, *, start=False, motion=None):
         required = {self.route["watts"]}
         if self.route["mode"] != "free":
             required.add("trainer")
@@ -602,7 +611,20 @@ class Trainer:
             now = time.monotonic()
             mode = self.route["mode"]
             try:
-                if "watts" not in state:
+                metric = self.route["watts"] if self.route["watts"] in ("rpm", "kph") else "watts"
+                if motion is not None:
+                    limits = {"rpm": 10, "watts": 5, "kph": 2}
+                    keys = ("watts", "rpm") if motion == "both" else (motion,)
+                    if (
+                        not start or self.owner or self.release_unconfirmed or self.connecting
+                        or state["ageMs"].get(metric, 9999) >= 2200
+                        or any(k not in limits or state.get(k, 0) < limits[k]
+                               or state["ageMs"].get(k, 9999) >= 2200 for k in keys)
+                    ):
+                        raise ValueError("Motion signal changed. Press Play to restart.")
+                if metric != "watts" and (mode != "free" or metric not in state):
+                    raise ValueError("Free ride sensor signal missing")
+                if metric == "watts" and "watts" not in state:
                     raise ValueError(
                         "No signal from selected power source. Pedal and check Connections."
                     )

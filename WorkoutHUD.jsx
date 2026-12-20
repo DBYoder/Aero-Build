@@ -1,3 +1,5 @@
+import { beep } from "./RideOptions";
+import { requiredMetric } from "./motion.mjs";
 import React, {
   useState,
   useMemo,
@@ -16,33 +18,6 @@ import {
   formatTime,
   ZONES,
 } from "./IntervalProfileChart";
-const playTone = (
-  freq = 880,
-  duration = 0.09,
-  type = "sine",
-  volume = 0.08,
-) => {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
-    setTimeout(() => ctx.close().catch(() => {}), (duration + 0.1) * 1000);
-  } catch (e) {
-    // Ignore audio context autoplay restrictions
-  }
-};
-
-// ============================================================================
 export default function WorkoutHUD({
   workout,
   initialScale,
@@ -118,17 +93,12 @@ export default function WorkoutHUD({
 
   // Audio countdown beeps for final 3 seconds of each interval
   useEffect(() => {
-    if (!profile.audioCues || !isPlaying) return;
-    if (
-      blockRemaining > 0 &&
-      blockRemaining <= 3 &&
-      lastBeepRef.current !== blockRemaining
-    ) {
-      lastBeepRef.current = blockRemaining;
-      playTone(blockRemaining === 1 ? 1120 : 780, 0.08, "sine", 0.06);
-    }
-    if (blockRemaining > 3) lastBeepRef.current = -1;
-  }, [blockRemaining, profile.audioCues, isPlaying]);
+    if (profile.audioCues === false || !isPlaying || blockRemaining < 1 || blockRemaining > 3) return;
+    const id = currentIdx + ":" + elapsedSec;
+    if (lastBeepRef.current === id) return;
+    lastBeepRef.current = id;
+    beep(blockRemaining,profile.cueVolume).catch(()=>showToast("Audio unavailable. Check your sound output."));
+  }, [blockRemaining, currentIdx, elapsedSec, profile.audioCues, profile.cueVolume, isPlaying, showToast]);
 
   const handleSkipInterval = useCallback(() => {
     if (currentIdx === intervals.length - 1) {
@@ -331,7 +301,7 @@ export default function WorkoutHUD({
           <div className="text-center text-sm py-1 text-amber-300">
             {ride.releasing
               ? "Releasing trainer…"
-              : fault ||
+              : fault || ride.autoHint ||
                 (issue
                   ? issue + " • Quick settings"
                   : "Confirm FTP " +
@@ -379,7 +349,7 @@ export default function WorkoutHUD({
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8]">
                   Current power{" "}
                   {profile.smoothing > 1 ? " • " + profile.smoothing + "s" : ""}{" "}
-                  • {hw.state.route.watts === "power" ? "Meter" : "Trainer"}
+                  • {requiredMetric(hw.state.route) !== "watts" ? "Sensor only" : hw.state.route.watts === "power" ? "Meter" : "Trainer"}
                 </div>
                 <div className="text-[clamp(2.2rem,4.5vw,4.25rem)] font-bold leading-none tracking-tight text-white mt-0.5">
                   {currentWatts ?? "—"}
@@ -407,7 +377,7 @@ export default function WorkoutHUD({
                   style={{ color: lockColor }}
                 >
                   {currentWatts == null ? (
-                    "WAITING FOR POWER"
+                    requiredMetric(hw.state.route) === "watts" ? "WAITING FOR POWER" : "FREE RIDE"
                   ) : (
                     <>
                       {diffW >= 0 ? `+${diffW} W` : `${diffW} W`} •{" "}

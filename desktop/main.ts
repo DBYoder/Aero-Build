@@ -1,3 +1,5 @@
+import { atomicWrite, riderStore } from "./profile";
+import { checkLinuxUpdate, releasesUrl } from "./updates";
 import { position, restoreFullscreen } from "./display";
 import { Diagnostics } from "./diagnostics";
 import {
@@ -31,7 +33,11 @@ import { createPlayer, badge, control } from "./plex";
 
 const testing = !!process.env.AERO_TEST;
 app.setName("Aero Trainer");
-if (testing) app.setPath("userData", process.env.AERO_TEST!);
+// Keep the existing per-user directory across build names and installation paths.
+app.setPath("userData", process.env.AERO_TEST || path.join(app.getPath("appData"), "Aero Trainer"));
+if (process.platform === "linux" && !app.commandLine.hasSwitch("password-store") &&
+    /hyprland|sway/i.test(process.env.XDG_CURRENT_DESKTOP || ""))
+  app.commandLine.appendSwitch("password-store", "gnome-libsecret");
 if (!app.requestSingleInstanceLock()) app.exit(0);
 const store = app.getPath("userData");
 const port = testing ? 18742 : 18732;
@@ -437,6 +443,11 @@ function handlers() {
       return handle(...args);
     });
   }
+  const rider = riderStore(store);
+  ipc("readProfile", rider.read);
+  ipc("savePreference", rider.save);
+  ipc("checkUpdates", () => checkLinuxUpdate(app.getVersion()));
+  ipc("openReleases", () => shell.openExternal(releasesUrl));
   ipc("diagnostics", async (action) => {
     if (action === "clear") {
       diagnostic.clear();
@@ -574,11 +585,9 @@ function handlers() {
     if (w) w.setFullScreen(!w.isFullScreen());
   });
   ipc("secrets", () => {
-    try {
-      if (canSave() && fs.existsSync(vault))
-        return JSON.parse(safeStorage.decryptString(fs.readFileSync(vault)));
-    } catch {}
-    return {};
+    if (!fs.existsSync(vault)) return {};
+    if (!canSave()) throw Error("Unlock the OS keyring to load credentials");
+    return JSON.parse(safeStorage.decryptString(fs.readFileSync(vault)));
   });
   ipc("save", (data) => {
     if (data === null) {
@@ -586,9 +595,7 @@ function handlers() {
       return true;
     }
     if (!canSave()) return false;
-    fs.writeFileSync(vault, safeStorage.encryptString(JSON.stringify(data)), {
-      mode: 0o600,
-    });
+    atomicWrite(vault, safeStorage.encryptString(JSON.stringify(data)));
     return true;
   });
 }

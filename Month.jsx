@@ -193,7 +193,7 @@ export default function Month({
             className="flex flex-wrap items-center gap-2 text-emerald-300"
           >
             <span className="mr-auto">
-              Aero • {r.name} • {formatTime(r.seconds)} • {r.tss} TSS • RPE{" "}
+              Aero • {r.name} • {formatTime(r.seconds)} • {r.tss ?? "—"} TSS • RPE{" "}
               {r.rpe}
             </span>
             {exportRide && (
