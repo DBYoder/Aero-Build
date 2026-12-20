@@ -58,6 +58,8 @@ class Trainer:
         self.devices = {}
         self.last_seen = {}
         self.ble_lock = asyncio.Lock()
+        self.ble_retry = None
+        self.failed_setup = set()
         self.listing = {}
         self.clients = {}
         self.samples = {}
@@ -91,9 +93,19 @@ class Trainer:
         self.sent = None
         self.ant_time = 0
 
+    async def foreground(self):
+        # A user scan, replacement or disconnect outranks a sleeping device.
+        # Cancel only the child task, never the maintenance or workout loop.
+        retry = self.ble_retry
+        if retry and not retry.done():
+            if not retry.cancelling():
+                retry.cancel()
+            await asyncio.gather(retry, return_exceptions=True)
+
     async def scan(self, protocol="ble"):
         if self.owner:
             raise ValueError("Pause before scanning")
+        await self.foreground()
         async with self.ble_lock:
             return await self._scan(protocol)
 
@@ -101,6 +113,7 @@ class Trainer:
         start = time.monotonic()
         if self.owner:
             raise ValueError("Pause before scanning")
+        handles = {}
         if protocol == "ant":
             try:
                 rows = await self.radio.discover()
@@ -116,8 +129,6 @@ class Trainer:
             def add(dev, uuids, source, rssi=None, mfg=None, local_name=None):
                 if source not in ("Live", "OS connected"):
                     return
-                self.devices[dev.address] = dev
-                self.last_seen[dev.address] = time.monotonic()
                 roles = sorted({ROLES[u.lower()] for u in uuids if u.lower() in ROLES})
                 previous = rows.get(dev.address, {})
                 name = local_name or dev.name or dev.address
@@ -142,6 +153,7 @@ class Trainer:
                         zwift_kind = "rideUnknown"
                 if not roles and not (dev.name or local_name):
                     return
+                handles[dev.address] = dev
                 rows[dev.address] = {
                     "name": name,
                     "roles": sorted(set(roles) | set(previous.get("roles", []))),
@@ -177,11 +189,16 @@ class Trainer:
         for key in list(self.listing):
             if (
                 key.startswith("ant:") == (protocol == "ant")
+                and key not in rows
                 and key not in self.wanted.values()
             ):
                 self.listing.pop(key)
                 self.last_seen.pop(key, None)
                 self.devices.pop(key, None)
+        # Commit the displayed rows and their exact BLEDevice objects together.
+        # A second scan must replace handles, not delete the ones just found.
+        self.devices.update(handles)
+        self.last_seen.update(dict.fromkeys(handles, time.monotonic()))
         self.listing.update(rows)
         return rows
 
@@ -299,6 +316,9 @@ class Trainer:
             releaseUnconfirmed=self.release_unconfirmed,
             errors=self.errors,
             connecting=sorted(self.connecting),
+            manualRetry=sorted(
+                k for k in self.failed_setup if self.next_retry.get(k) == float("inf")
+            ),
             wanted=self.wanted,
         )
 
@@ -470,6 +490,8 @@ class Trainer:
             "playRight",
         ):
             raise ValueError("Select a sensor role")
+        if not auto and not self.owner:
+            await self.foreground()
         if self.owner or self.lock.locked() or self.setup_lock.locked():
             raise ValueError("Wait for pause or connection to finish")
         if address and any(a == address and k != kind for k, a in self.wanted.items()):
@@ -487,6 +509,7 @@ class Trainer:
             if not auto:
                 self.waiting_since.pop(kind, None)
                 self.next_retry.pop(kind, None)
+                self.failed_setup.discard(kind)
             transport = (
                 "ant"
                 if (address or self.wanted.get(kind, "")).startswith("ant:")
@@ -558,10 +581,10 @@ class Trainer:
                             self.last_seen[address] = time.monotonic()
                         client = BleakClient(
                             self.devices[address],
-                            timeout=14,
+                            timeout=35,
                             disconnected_callback=lambda c: self.lost(kind, c),
                         )
-                        async with asyncio.timeout(24):
+                        async with asyncio.timeout(48):
                             await client.connect()
                             report(
                                 "sensor-attach",
@@ -577,6 +600,7 @@ class Trainer:
                                 raise BleakError("Disconnected during setup")
                 if replacing:
                     self.clear_samples(kind, preserve_features=True)
+                self.failed_setup.discard(kind)
                 self.clients[kind] = client
                 self.wanted[kind] = address
                 if replacing:
@@ -593,6 +617,22 @@ class Trainer:
                     elapsedMs=elapsed(start),
                 )
                 self.alert = ""
+            except asyncio.CancelledError:
+                if client is not None:
+                    with suppress(Exception):
+                        await client.disconnect()
+                if replacing:
+                    self.features = features
+                if auto:
+                    self.next_retry[kind] = time.monotonic() + 30
+                    self.errors[kind] = "Reconnect deferred • retry when ready"
+                    report(
+                        "sensor-attach",
+                        role=kind,
+                        transport=transport,
+                        status="deferred",
+                    )
+                raise
             except Exception as e:
                 if client:
                     with suppress(Exception):
@@ -618,10 +658,21 @@ class Trainer:
                 if retryable:
                     self.wanted[kind] = address
                     self.waiting_since.setdefault(kind, start)
-                    self.next_retry[kind] = time.monotonic() + 10
+                    # Allow one automatic retry of a failed initial setup.
+                    # Previously working sensors retain reconnect-on-loss.
+                    if transport == "ble" and not auto:
+                        self.failed_setup.add(kind)
+                    exhausted = auto and kind in self.failed_setup
+                    self.next_retry[kind] = (
+                        float("inf")
+                        if exhausted
+                        else time.monotonic() + (30 if auto else 15)
+                    )
                     self.errors[kind] = (
                         "Waiting for ANT+ • check the USB receiver"
                         if transport == "ant"
+                        else "Bluetooth setup failed twice • choose Retry or disconnect"
+                        if exhausted
                         else "Waiting for Bluetooth • wake the sensor, free its Bluetooth connection or use ANT+"
                     )
                     report(
@@ -889,8 +940,20 @@ class Trainer:
             ):
                 return
             self.next_retry[kind] = now + 15
-            with suppress(ValueError):
-                await self.connect(kind, address, True)
+            if address.startswith("ant:"):
+                with suppress(ValueError):
+                    await self.connect(kind, address, True)
+            else:
+                self.ble_retry = asyncio.create_task(self.connect(kind, address, True))
+                try:
+                    await self.ble_retry
+                except asyncio.CancelledError:
+                    if asyncio.current_task().cancelling():
+                        raise
+                except ValueError:
+                    pass
+                finally:
+                    self.ble_retry = None
             break
 
     async def maintenance(self):

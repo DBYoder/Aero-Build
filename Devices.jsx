@@ -201,6 +201,7 @@ export function useHardware(notify, active) {
       await fn();
     } catch (e) {
       setError(e.message);
+      refresh().catch(() => {});
     } finally {
       setBusy("");
       lock.current = false;
@@ -283,6 +284,19 @@ export function useHardware(notify, active) {
   };
 }
 
+function signalLabel(s, selected, metric) {
+  if (!selected) return "No signal";
+  if (s.connecting?.includes(selected)) return "Connecting…";
+  if (s.devices[selected])
+    return metric === "watts"
+      ? "Connected · pedal for power"
+      : "Connected · no reading";
+  if (s.manualRetry?.includes(selected)) return "Connection failed · Retry";
+  if (s.wanted?.[selected]) return "Assigned · offline";
+  if (s.errors?.[selected]) return "Connection failed";
+  return roleNames[selected] + " not connected";
+}
+
 export function readiness(s) {
   const { mode } = s.route;
   if (
@@ -291,15 +305,23 @@ export function readiness(s) {
     )
   )
     return "Waiting for sensor setup";
+  if (mode !== "free" && !s.devices.trainer && s.errors?.trainer)
+    return s.wanted?.trainer
+      ? "Trainer offline • Retry in Sensors"
+      : "Trainer connection failed • scan again";
   if (mode !== "free" && !s.devices.trainer && s.wanted?.trainer)
-    return "Waiting for trainer • pedal to reconnect";
+    return "Trainer assigned • not connected";
   if (mode !== "free" && !s.devices.trainer)
     return "Connect a trainer or choose Free ride";
-  if (mode !== "free" && !s.raw.trainer) return "Pedal to wake the trainer";
+  if (mode !== "free" && !s.raw.trainer)
+    return "Trainer connected • pedal for data";
   if (mode !== "free" && s.features[mode === "match" ? "erg" : mode] === false)
     return "Trainer does not report support for " + modes[mode];
   const metric = requiredMetric(s.route);
-  if (metric !== "watts") return s[metric] == null ? "Waiting for " + telemetry[metric].toLowerCase() : "";
+  if (metric !== "watts")
+    return s[metric] == null
+      ? "Waiting for " + telemetry[metric].toLowerCase()
+      : "";
   if (s.watts == null)
     return "Waiting for power from " + roleNames[s.route.watts].toLowerCase();
   if (mode === "match" && s.raw.trainer?.watts == null)
@@ -379,8 +401,12 @@ function DeviceRow({ id, row, hw }) {
       <div className="flex-1 min-w-32">
         <div className="font-bold break-words">{row.name}</div>
         <div className="text-[11px] text-slate-400">
-          {isAnt ? "ANT+" : row.source === "OS connected" ? "Bluetooth · OS connected" : "Bluetooth"} ·{" "}
-          {roleNames[role] || "Unknown service"}
+          {isAnt
+            ? "ANT+"
+            : row.source === "OS connected"
+              ? "Bluetooth · OS connected"
+              : "Bluetooth"}{" "}
+          · {roleNames[role] || "Unknown service"}
           {row.rssi != null && " · " + row.rssi + " dBm"}
           {!isAnt && " · " + id.slice(-5)}
         </div>
@@ -504,10 +530,7 @@ export function SensorPanel({ hw, imperial }) {
                     ? "No power metrics or TSS"
                     : source
                       ? "Live · " + (s.devices[source] || roleNames[source])
-                      : selected
-                        ? "Waiting for " +
-                          (s.devices[selected] || roleNames[selected])
-                        : "No signal"}
+                      : signalLabel(s, selected, k)}
                 </div>
               </div>
             );
@@ -534,11 +557,15 @@ export function SensorPanel({ hw, imperial }) {
                   .map(([k, v]) => reading(k, v))
                   .join(" • ") ||
                   (!s.devices[kind]
-                    ? s.waiting?.[kind] != null
-                      ? "Waiting • " +
-                        Math.ceil(s.waiting[kind] / 60) +
-                        " min to reconnect"
-                      : "Waiting for signal"
+                    ? s.manualRetry?.includes(kind)
+                      ? "Retry needed"
+                      : s.connecting?.includes(kind)
+                        ? "Reconnecting…"
+                        : s.waiting?.[kind] != null
+                          ? "Waiting • " +
+                            Math.ceil(s.waiting[kind] / 60) +
+                            " min to reconnect"
+                          : "Waiting for signal"
                     : kind.startsWith("play")
                       ? "Ready"
                       : "Waiting for data")}

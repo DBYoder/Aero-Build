@@ -1,8 +1,12 @@
-# Aero Trainer 0.4.6
+# Aero Trainer 0.4.7
 
 Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
 ![The local coach with a 60-minute endurance workout](docs/coach.png)
+
+## Linux beta 0.4.7
+
+Bluetooth devices remain selectable after repeated scans. Manual connections take priority over background retries. If initial Bluetooth setup fails twice, wake the sensor and select **Retry**. Sensors that previously connected still reconnect automatically after a dropout.
 
 ## Linux beta 0.4.6
 
@@ -139,7 +143,7 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 ### Build a release
 
-Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.6/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.7/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
 From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
 

@@ -253,6 +253,7 @@ try {
   assert.equal((await config()).htpcMap.a, "select");
   await click("Today's Coach");
   await click("Connect devices");
+  await waitText("Trainer not connected");
   await shot("devices");
   assert.equal(
     await w.getByLabel("Power source", { exact: true }).inputValue(),
