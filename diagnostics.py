@@ -31,6 +31,8 @@ def health(state):
         "combined",
         "playLeft",
         "playRight",
+        "powerB",
+        "powerC",
     )
     return dict(
         connected=sum(1 << i for i, r in enumerate(roles) if r in state["devices"]),

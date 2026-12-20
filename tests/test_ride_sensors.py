@@ -134,3 +134,83 @@ class Matching(unittest.TestCase):
             self.assertTrue(
                 all(40 <= b[2] <= 110 and 80 <= int(b[3]) <= 90 for b in row["blocks"])
             )
+
+
+class ConcurrentMeters(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_ble_slots_and_stale_callback(self):
+        t = Trainer()
+        callbacks = {}
+
+        def client(device, **kwargs):
+            return SimpleNamespace(
+                address=device.address,
+                is_connected=True,
+                connect=AsyncMock(),
+                disconnect=AsyncMock(),
+                services=SimpleNamespace(get_characteristic=lambda c: c == POWER),
+                start_notify=AsyncMock(
+                    side_effect=lambda ch, cb: callbacks.update({device.address: cb})
+                ),
+            )
+
+        with patch("trainer.BleakClient", side_effect=client):
+            for slot, sensor in [
+                ("power", "crank"),
+                ("powerB", "pedals"),
+                ("powerC", "hub"),
+            ]:
+                t.devices[sensor] = SimpleNamespace(address=sensor)
+                await t.connect(slot, sensor)
+            with self.assertRaisesRegex(ValueError, "already assigned"):
+                await t.connect("powerC", "crank")
+            for sensor, watts in [("pedals", 201), ("crank", 180), ("hub", 226)]:
+                callbacks[sensor](None, struct.pack("<Hh", 0, watts))
+            t.configure({"mode": "free", "watts": "powerB"})
+            s = t.status()
+            self.assertEqual(s["watts"], 201)
+            self.assertEqual(
+                {k: v["watts"] for k, v in s["raw"].items()},
+                {"power": 180, "powerB": 201, "powerC": 226},
+            )
+            self.assertEqual(set(s["powerAgeMs"]), set(s["raw"]))
+            await t.connect("power", "")
+            callbacks["crank"](None, struct.pack("<Hh", 0, 777))
+            self.assertNotIn("power.watts", t.samples)
+            self.assertEqual(t.status()["watts"], 201)
+
+    async def test_ant_meters_get_separate_channels_and_type_checks(self):
+        import asyncio
+
+        t = Trainer()
+        r = t.radio
+        r.present = True
+        callbacks = {}
+
+        def allocate(typ, num, cb):
+            self.assertEqual(typ, 11)
+            callbacks[num] = cb
+            return num
+
+        with patch.object(r, "allocate", side_effect=allocate):
+            for kind, num in [("power", 11), ("powerB", 22)]:
+                addr = f"ant:11:{num}"
+                t.listing[addr] = {"roles": ["power"], "name": "Meter"}
+                await t.connect(kind, addr)
+                callbacks[num](bytes([16, 1, 0, 70 + num, 0, 0, 150 + num, 0]))
+            await asyncio.sleep(0)
+            t.configure({"watts": "powerB", "rpm": "power"})
+            self.assertEqual(t.status()["watts"], 172)
+            self.assertEqual(t.status()["rpm"], 81)
+            self.assertEqual(t.status()["raw"]["power"]["watts"], 161)
+            with self.assertRaises(ValueError):
+                await r.subscribe("powerC", "ant:17:1", None)
+            await t.connect("power", "")
+            self.assertEqual(t.status()["watts"], 172)
+            self.assertNotIn("rpm", t.status())
+
+    def test_momentary_bias_is_not_a_sustained_error(self):
+        match = PowerMatch()
+        for i in range(17):
+            value = match.correct(200, 200, 200 if i < 11 else 188, i, cadence=90)
+        self.assertEqual(value, 200)
+        self.assertEqual(match.phase, "holding")

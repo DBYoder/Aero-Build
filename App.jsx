@@ -1,3 +1,4 @@
+import { sensorCsv } from "./meters.mjs";
 import { RideOptions } from "./RideOptions";
 import { mergeSchedule } from "./planner.mjs";
 import React, {
@@ -813,6 +814,10 @@ function AeroTrainerApp() {
         return;
       }
       ride = await recordings("get", log.id);
+      if (format === "sensors") {
+        download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
+        return;
+      }
       const xml = tcx({ ...log, samples: ride.samples });
       if (upload) {
         const data = await api("upload", {
@@ -2754,7 +2759,14 @@ function AeroTrainerApp() {
                               Avg {log.avgWatts ?? "—"}W
                             </span>
                           </div>
-                          <div className="flex gap-2 items-center text-xs">
+                          <div className="flex flex-wrap gap-2 items-center text-xs">
+                            <button
+                              className="action"
+                              disabled={!!sending}
+                              onClick={() => exportRide(log, false, "sensors")}
+                            >
+                              Sensor CSV
+                            </button>
                             <button
                               className="action"
                               disabled={!!sending}

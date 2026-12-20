@@ -8,6 +8,14 @@ from bleak.uuids import normalize_uuid_16 as uuid
 
 from inputs import ZAP, ZWIFT_RIDE_SVC
 
+# First slot retains the original preference and diagnostic keys.
+METER_ROLES = ("power", "powerB", "powerC")
+
+
+def sensor_profile(role):
+    return "power" if role in METER_ROLES else role
+
+
 POWER = uuid(0x2A63)
 CSC = uuid(0x2A5B)
 ROLES = {
@@ -148,6 +156,15 @@ class PowerMatch:
         bias = median(errors)
         spread = median(abs(v - bias) for v in errors)
         tracker = median(p[2] for p in self.window)
+        # A burst of high or low strokes can skew a whole review. Require
+        # sustained error in both halves before moving the ERG setpoint.
+        middle = len(errors) // 2
+        deadband = max(2, target * 0.015)
+        direction = 1 if bias > self.offset else -1
+        agrees = all(
+            (median(half) - self.offset) * direction > deadband
+            for half in (errors[:middle], errors[middle:])
+        )
         # Reject unsettled ERG, implausible discrepancies and erratic pairs.
         if (
             spread > max(9, target * 0.065)
@@ -155,8 +172,10 @@ class PowerMatch:
             or abs(tracker - target - self.offset) > max(12, target * 0.08)
         ):
             self.phase = "holding"
-        elif abs(bias - self.offset) <= max(2, target * 0.015):
+        elif abs(bias - self.offset) <= deadband:
             self.phase = "steady"
+        elif not agrees:
+            self.phase = "holding"
         else:
             limit = min(20, round(target * 0.08))
             step = max(-2, min(2, round((bias - self.offset) * 0.4)))

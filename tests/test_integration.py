@@ -120,6 +120,38 @@ class Sources(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.trainer.frames[-1], b"\x08\x01")
         self.assertEqual(t.clients["power"].frames, [])
 
+    async def test_meter_b_drives_match_even_if_a_is_gone_and_c_is_erratic(self):
+        t = self.t
+        t.clients["powerB"] = ControlFixture("pedals", t)
+        t.clients["powerC"] = ControlFixture("hub", t)
+        t.store("powerB", {"watts": 201, "rpm": 90})
+        t.store("powerC", {"watts": 475, "rpm": 140})
+        t.configure({"mode": "match", "watts": "powerB", "rpm": "power"})
+        t.clear_samples("power")
+        await t.control("ride", 200, start=True)
+        self.assertEqual(t.status()["watts"], 201)
+        self.assertEqual(t.status()["sources"]["watts"], "powerB")
+        self.assertEqual(self.trainer.frames[-1], bytes([5, 200, 0]))
+        t.clients["powerC"].is_connected = False
+        await t.control("ride", 200)
+        self.assertTrue(t.owner)
+        t.clients["powerC"].is_connected = True
+        t.clients["powerB"].is_connected = False
+        with self.assertRaises(ValueError):
+            await t.control("ride", 200)
+        self.assertFalse(t.owner)
+        self.assertEqual(self.trainer.frames[-1], b"\x08\x01")
+
+    async def test_erg_does_not_chase_meter_watts(self):
+        t = self.t
+        t.configure({"mode": "erg", "watts": "power"})
+        for index, watts in enumerate((142, 409, 238, 260)):
+            t.store("power", {"watts": watts})
+            await t.control("ride", 238, start=index == 0)
+            self.assertEqual(t.status()["watts"], watts)
+        self.assertEqual([frame for frame in self.trainer.frames if frame[0]==5], [bytes([5,238,0])])
+        await t.control("ride", None)
+
     async def test_trainer_can_keep_watts_when_meter_only_supplies_cadence(self):
         t = self.t
         t.configure({"rpm": "power"})

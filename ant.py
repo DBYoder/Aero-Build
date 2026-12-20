@@ -12,6 +12,7 @@ from contextlib import suppress
 import libusb_package
 
 from diagnostics import report
+from sensors import sensor_profile
 
 TYPES = {
     17: "trainer",
@@ -298,7 +299,7 @@ class Radio:
     async def subscribe(self, kind, address, receive):
         _, typ, num = address.split(":")
         typ, num = int(typ), int(num)
-        if TYPES.get(typ) != kind or not 1 <= num <= 65535:
+        if TYPES.get(typ) != sensor_profile(kind) or not 1 <= num <= 65535:
             raise ValueError("Select a matching ANT+ profile")
         link = AntLink(self, kind, address)
         loop = asyncio.get_running_loop()

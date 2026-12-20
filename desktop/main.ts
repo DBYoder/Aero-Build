@@ -1,7 +1,7 @@
 import { atomicWrite, riderStore } from "./profile";
 import { checkLinuxUpdate, releasesUrl, installedRelease, managedInstall, stageRelease, updateFailure, activateRelease } from "./updates";
 import { position, restoreFullscreen } from "./display";
-import { Diagnostics } from "./diagnostics";
+import { Diagnostics, diagnosticsFilename } from "./diagnostics";
 import {
   app,
   powerMonitor,
@@ -523,8 +523,7 @@ function handlers() {
     if (action !== "export") return false;
     const decision = await dialog.showSaveDialog(main, {
       title: "Save Aero diagnostics",
-      defaultPath:
-        "Aero-diagnostics-" + new Date().toISOString().slice(0, 10) + ".json",
+      defaultPath: diagnosticsFilename(),
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (decision.canceled || !decision.filePath) return false;

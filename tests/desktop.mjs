@@ -499,7 +499,7 @@ try {
       const params = r.request().postDataJSON();
       if (op === "route") {
         Object.assign(state.route, params);
-        if (state.route.mode === "match") state.route.watts = "power";
+        if (state.route.mode === "match" && state.route.watts === "trainer") state.route.watts = "power";
         state.sources.watts = state.route.watts;
         state.watts = state.raw[state.route.watts].watts;
       }
@@ -583,12 +583,20 @@ try {
           roles: ["belt"],
           rssi: -57,
         },
+        pedals: {name:"Pedals",source:"Live",roles:["power"],rssi:-55},
         nearby: { name: "Nearby TV", source: "Live", roles: [] },
       },
     }),
   );
   await w.route("**/api/connect", (r) => {
     assert.equal(state.owner, false);
+    if (r.request().postDataJSON().address === "pedals") {
+      assert.equal(r.request().postDataJSON().kind, "powerB");
+      state.wanted.powerB = "pedals";
+      state.devices.powerB = "Pedals";
+      state.raw.powerB = {watts:197, rpm:78};
+      return r.fulfill({json:state});
+    }
     assert.deepEqual(r.request().postDataJSON(), {
       kind: "belt",
       address: "spare",
@@ -603,7 +611,16 @@ try {
   await click("Replace Heart rate with Spare strap");
   await waitText("Live · Spare strap");
   assert.equal(calls.at(-1), null);
-  await w.getByLabel("Trainer control", { exact: true }).selectOption("match");
+  await click("Connect Pedals");
+  await waitText("197 W");
+  await w.getByLabel("Power source", {exact:true}).selectOption("powerB");
+  await click("Use this meter for PowerMatch");
+  await w.waitForFunction(() =>
+    document.querySelector('[aria-label="Trainer control"]').value === "match" &&
+    document.querySelector('[aria-label="Power source"]').value === "powerB"
+  );
+  await shot("comparison");
+  await w.getByLabel("Power source", {exact:true}).selectOption("power");
   await w.waitForFunction(
     () =>
       document.querySelector('[aria-label="Power source"]').value === "power",
@@ -664,7 +681,10 @@ try {
       count: records.length,
     };
   });
+  await waitText("Sensor CSV");
   assert.equal(recordings.count, 1);
+  assert.ok(recordings.ride.samples.some(row => row[7].meters.powerB?.watts === 197 && row[7].meters.power.watts === 183));
+
   assert.equal(recordings.ride.log.ftp, 235);
   const fit = await w.evaluate(async (id) => {
     const res = await fetch("/api/fit", {
@@ -690,6 +710,7 @@ try {
   assert.equal(upload.key, "fixture-icu");
   assert.match(upload.tcx, /<Watts>177<\/Watts>/);
   assert.match(upload.tcx, /<Watts>183<\/Watts>/);
+  assert.doesNotMatch(upload.tcx, /<Watts>197<\/Watts>|Pedals/);
   assert.doesNotMatch(
     readFileSync(join(dir, "diagnostics.jsonl"), "utf8"),
     /fixture-key|fixture-icu|Only 45 minutes|Indoor Bike/,

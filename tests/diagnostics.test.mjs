@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Diagnostics } from "../shell/desktop/diagnostics.js";
+import {
+  Diagnostics,
+  diagnosticsFilename,
+} from "../shell/desktop/diagnostics.js";
 
 test("Diagnostics retain sources and error types, excluding raw readings and personal data", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "aero-log-"));
@@ -61,4 +64,15 @@ test("Diagnostics retain sources and error types, excluding raw readings and per
   assert.equal(rows[2].status, "failed");
   log.clear();
   assert.deepEqual(JSON.parse(log.bundle("test")).records, []);
+});
+
+test("diagnostic exports use the local calendar day and wall clock to the second", () => {
+  assert.equal(
+    diagnosticsFilename(new Date(2026, 0, 2, 23, 4, 5)),
+    "Aero-diagnostics-2026-01-02_23-04-05.json",
+  );
+  assert.equal(
+    diagnosticsFilename(new Date(2026, 0, 2, 23, 4, 6)),
+    "Aero-diagnostics-2026-01-02_23-04-06.json",
+  );
 });

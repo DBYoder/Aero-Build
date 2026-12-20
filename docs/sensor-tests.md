@@ -1,4 +1,4 @@
-# Aero 0.4.6 sensor and trainer checks
+# Aero 0.4.8 sensor and trainer checks
 
 Use **Workout Library → Workout source → Trainer tests**. Start with Trainer Check 15. The 30 and 45 minute versions extend the same first 13 minutes. Each has a two-minute cooldown. These are repeatable equipment checks, with no all-out sprints or FTP recalculation. The files in [workouts](../workouts) are for importing elsewhere. Aero already includes them.
 
@@ -9,6 +9,16 @@ Use **Workout Library → Workout source → Trainer tests**. Start with Trainer
 | [45 minutes](../workouts/TEST-ERG-0045.zwo) | Six minutes at 78% with 80/90/80 rpm cues, 2 min recovery, four 45s changes from 92% to 62%, easy reset | 110% | 0.74 | 41 |
 
 Percentages are relative to rider FTP. Stay seated at a comfortable cadence, use one gear and avoid surging into each change. The 85 rpm cue is a reference. Reduce intensity or stop if needed and note any changes. Run the comparisons on separate occasions if fatigue would distort them.
+
+## Comparing crank, pedal and trainer power
+
+Assign the trainer to Trainer, the crank to Power meter A and the pedals to Power meter B. Check both names before each test, especially after connecting in a different order. Each active second records the latest readings and power sample ages. Connect each physical meter once, even if the same device appears over both Bluetooth and ANT+. Use separate slots for separate meters.
+
+For the baseline, choose ERG and trainer power. For a second pass, keep ERG and choose the crank for power. This changes the main recording, while the same workout targets still go directly to the trainer. For feedback, select the intended meter and choose **Use this meter for PowerMatch**. Keep cadence pinned. PowerMatch requires agreement between the two halves of its review window before changing resistance. The display average resets after a pause or target change.
+
+Use **Sensor CSV** from ride history. Compare the same seconds across all meters. The primary source keys power, powerB and powerC correspond to A, B and C. Empty readings mean unavailable. Check the age columns before interpreting repeated values. Examine the first six seconds after each change separately from the steady effort. The trainer command is in watts for ERG and PowerMatch. Other modes use the selected level or leave it blank. Older rides only contain the channels originally saved.
+
+The [Wahoo ERG smoothing setting](https://support.wahoofitness.com/hc/en-us/articles/28408412793490-Trainer-control-modes-for-KICKR-CORE-SNAP-or-BIKE-in-the-Wahoo-app) affects reported power. For an independent comparison, record the setting and try a baseline with smoothing disabled. The trainer’s own reported power cannot by itself establish that the rider held the target.
 
 ## Pairing and replacement
 

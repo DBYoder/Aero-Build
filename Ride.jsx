@@ -1,3 +1,4 @@
+import { powerSnapshot, powerWindow } from "./meters.mjs";
 import { RideOptions, enableAudio } from "./RideOptions";
 import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.mjs";
 import React, { useEffect, useRef, useState } from "react";
@@ -25,6 +26,7 @@ export function useRide({
   elapsedSec,
   setElapsedSec,
   totalSec,
+  targetWatts,
   intervals,
   intensityPct,
 }) {
@@ -60,15 +62,10 @@ export function useRide({
   };
   const samples = s.points;
   const windowSize = profile.smoothing || 1;
-  const recent = samples.slice(-windowSize);
-  const displayed =
-    hw.state.watts == null
-      ? null
-      : isPlaying && windowSize > 1 && recent.length
-        ? Math.round(
-            recent.reduce((sum, row) => sum + row[1], 0) / recent.length,
-          )
-        : hw.state.watts;
+  const { means, count } = powerWindow(samples, s.segmentStart ?? samples.length, targetWatts);
+  const displayed = isPlaying && windowSize > 1 && hw.state.watts != null
+    ? means[Math.min(count, windowSize)] ?? hw.state.watts
+    : hw.state.watts;
   function checkpoint() {
     if (!samples.length) return s.file;
     const latest = s.latest;
@@ -155,6 +152,7 @@ export function useRide({
     }
     setQuick(false);
     setFault("");
+    s.segmentStart = samples.length;
     s.running = true;
     s.started = true;
     s.motion = null;
@@ -207,18 +205,7 @@ export function useRide({
             data.kph ?? null,
             previous.desired,
             previous.intensityPct,
-            // Local comparison only. FIT and TCX keep the selected raw power.
-            {
-              mode: data.route.mode,
-              command: previous.command ?? null,
-              phase: previous.phase ?? null,
-              trainer: data.raw?.trainer?.watts ?? null,
-              meter: data.raw?.power?.watts ?? null,
-              trainerAgeMs: data.powerAgeMs?.trainer ?? null,
-              meterAgeMs: data.powerAgeMs?.power ?? null,
-              powerSource: data.sources?.watts ?? null,
-              cadenceSource: data.sources?.rpm ?? null,
-            },
+            powerSnapshot(data, previous),
           ]);
           const t = s.latest.elapsedSec + 1;
           const trace = [
@@ -301,6 +288,7 @@ export function useRide({
     tracePoints,
     releasing,
     displayed,
+    tenSecondPower: isPlaying && windowSize !== 10 ? means[10] : null,
     hasPoints: !!samples.length,
     toggle: () => (s.running ? release(false) : begin()),
   };

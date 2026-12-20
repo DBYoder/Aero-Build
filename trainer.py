@@ -12,7 +12,16 @@ from bleak.uuids import normalize_uuid_16
 from ant import AntLink, Radio
 from diagnostics import elapsed, health, report
 from inputs import ZWIFT_COMPANY_ID, ZWIFT_DEVICE_IDS, Controllers, connect_play
-from sensors import CSC, POWER, ROLES, PowerMatch, Revolutions, known
+from sensors import (
+    CSC,
+    METER_ROLES,
+    POWER,
+    ROLES,
+    PowerMatch,
+    Revolutions,
+    known,
+    sensor_profile,
+)
 
 BIKE = normalize_uuid_16(0x2AD2)
 CONTROL = normalize_uuid_16(0x2AD9)
@@ -211,10 +220,10 @@ class Trainer:
         if type(r["level"]) not in (int, float) or type(r["wheel"]) != int:
             raise ValueError("Invalid level or wheel circumference")
         allowed = {
-            "watts": ["trainer", "power", "rpm", "kph"],
-            "rpm": ["auto", "power", "trainer", "combined", "cadence"],
+            "watts": ["trainer", *METER_ROLES, "rpm", "kph"],
+            "rpm": ["auto", *METER_ROLES, "trainer", "combined", "cadence"],
             "hr": ["auto", "belt", "trainer"],
-            "kph": ["auto", "power", "trainer", "speed", "combined"],
+            "kph": ["auto", *METER_ROLES, "trainer", "speed", "combined"],
             "mode": ["erg", "free", "match", "grade", "resistance"],
         }
         if any(r[k] not in options for k, options in allowed.items()):
@@ -225,8 +234,8 @@ class Trainer:
             if "watts" in route and route["watts"] in ("rpm", "kph"):
                 raise ValueError("Recording without power requires Free ride")
             r["watts"] = "trainer"
-        if r["mode"] == "match":
-            r["watts"] = "power"
+        if r["mode"] == "match" and r["watts"] not in METER_ROLES:
+            r["watts"] = next((k for k in METER_ROLES if k in self.clients), "power")
         if r["mode"] == "resistance" and not 0 <= r["level"] <= 100:
             raise ValueError("Resistance must be 0–100%")
         if r["mode"] == "grade" and not -10 <= r["level"] <= 15:
@@ -295,7 +304,7 @@ class Trainer:
             sources=sources,
             powerAgeMs={
                 kind: ages[kind, "watts"]
-                for kind in ("trainer", "power")
+                for kind in ("trainer", *METER_ROLES)
                 if (kind, "watts") in ages
             },
             matchPhase=self.match.phase if self.route["mode"] == "match" else None,
@@ -413,7 +422,7 @@ class Trainer:
             "combined": CSC,
             "speed": CSC,
             "cadence": CSC,
-        }[kind]
+        }[sensor_profile(kind)]
         if not client.services.get_characteristic(required):
             if client.services.get_characteristic(POWER):
                 raise ValueError(
@@ -482,7 +491,7 @@ class Trainer:
         if kind not in (
             "trainer",
             "belt",
-            "power",
+            *METER_ROLES,
             "combined",
             "cadence",
             "speed",
@@ -501,7 +510,8 @@ class Trainer:
         if (
             address
             and address.startswith("ant:")
-            and kind not in self.listing.get(address, {}).get("roles", [])
+            and sensor_profile(kind)
+            not in self.listing.get(address, {}).get("roles", [])
         ):
             raise ValueError("Choose a compatible ANT+ device")
         async with self.setup_lock:
@@ -810,9 +820,11 @@ class Trainer:
                             now,
                             stamps=(
                                 self.samples["watts"][1],
-                                self.samples["power.watts"][1],
+                                self.samples[self.route["watts"] + ".watts"][1],
                             ),
-                            cadence=state.get("rpm"),
+                            cadence=state["raw"][self.route["watts"]].get(
+                                "rpm", state["raw"]["trainer"].get("rpm")
+                            ),
                         )
                         mode = "erg"
                     value = watts if mode == "erg" else self.route["level"]

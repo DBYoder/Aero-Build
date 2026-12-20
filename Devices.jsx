@@ -1,3 +1,4 @@
+import { availableMeter, meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import React, {
   useCallback,
@@ -40,7 +41,7 @@ export const modes = {
 };
 const roleNames = {
   trainer: "Trainer",
-  power: "Power meter",
+  ...meterNames,
   belt: "Heart rate",
   combined: "Speed + cadence",
   cadence: "Cadence",
@@ -50,9 +51,9 @@ const roleNames = {
   auto: "Automatic",
 };
 const notes = {
-  erg: "The trainer holds each interval target. You can record power from either device.",
+  erg: "The trainer controls ERG. The selected power source supplies recorded watts. Choose PowerMatch to use a meter for feedback.",
   match:
-    "The meter supplies recorded power. Aero gradually corrects the trainer target using both readings.",
+    "The selected power meter supplies feedback and recorded watts. Aero adjusts ERG only when the difference persists.",
   free: "No trainer commands. Select Power meter for pedals, crank, spider or hub power. Without a meter, choose cadence only or speed only.",
   grade: "Hold a fixed slope while following the workout targets.",
   resistance: "Hold a fixed resistance while following the workout targets.",
@@ -64,10 +65,10 @@ const telemetry = {
   kph: "Speed",
 };
 const choices = {
-  watts: ["trainer", "power"],
-  rpm: ["auto", "trainer", "power", "combined", "cadence"],
+  watts: ["trainer", ...meterRoles],
+  rpm: ["auto", "trainer", ...meterRoles, "combined", "cadence"],
   hr: ["auto", "belt", "trainer"],
-  kph: ["auto", "trainer", "speed", "combined", "power"],
+  kph: ["auto", "trainer", "speed", "combined", ...meterRoles],
 };
 const empty = {
   devices: {},
@@ -377,7 +378,9 @@ function DeviceRow({ id, row, hw }) {
           ? ["playLeft", "playRight"]
           : r === "combined"
             ? ["combined", "cadence", "speed"]
-            : [r],
+            : r === "power"
+              ? meterRoles
+              : [r],
       ),
     ),
   ];
@@ -388,7 +391,7 @@ function DeviceRow({ id, row, hw }) {
     picked ||
     [
       "trainer",
-      "power",
+      availableMeter(hw.state.wanted) || "power",
       "belt",
       "combined",
       "cadence",
@@ -411,7 +414,7 @@ function DeviceRow({ id, row, hw }) {
           {!isAnt && " · " + id.slice(-5)}
         </div>
       </div>
-      {!isAnt && roles.length !== 1 && (
+      {(!isAnt || roles.includes("power")) && roles.length !== 1 && (
         <select
           className="field !text-xs"
           aria-label={"Role for " + row.name}
@@ -425,6 +428,7 @@ function DeviceRow({ id, row, hw }) {
           ).map((r) => (
             <option key={r} value={r}>
               {roleNames[r]}
+              {hw.state.wanted[r] ? " · replace" : ""}
             </option>
           ))}
         </select>
@@ -499,16 +503,30 @@ export function SensorPanel({ hw, imperial }) {
                   className="field w-full !text-xs"
                   aria-label={telemetry[k] + " source"}
                   value={r[k]}
-                  disabled={!!busy || (r.mode === "match" && k === "watts")}
+                  disabled={!!busy}
                   onChange={(e) => route({ [k]: e.target.value })}
                 >
-                  {opts.map((o) => (
-                    <option key={o} value={o}>
-                      {s.devices[o]
-                        ? roleNames[o] + " · " + s.devices[o]
-                        : roleNames[o]}
-                    </option>
-                  ))}
+                  {opts
+                    .filter((o) => {
+                      if (
+                        k === "watts" &&
+                        r.mode === "match" &&
+                        o === "trainer"
+                      )
+                        return false;
+                      return (
+                        !["powerB", "powerC"].includes(o) ||
+                        s.wanted[o] ||
+                        r[k] === o
+                      );
+                    })
+                    .map((o) => (
+                      <option key={o} value={o}>
+                        {s.devices[o]
+                          ? roleNames[o] + " · " + s.devices[o]
+                          : roleNames[o]}
+                      </option>
+                    ))}
                   {k === "watts" && r.mode === "free" && (
                     <>
                       <option value="rpm">Cadence only</option>
@@ -536,12 +554,37 @@ export function SensorPanel({ hw, imperial }) {
             );
           })}
         </div>
+        {meterRoles.some((role) => s.wanted[role]) && (
+          <div className="text-xs text-slate-300 leading-5">
+            {r.mode === "erg" && meterRoles.includes(r.watts) && (
+              <div className="text-amber-200">
+                Trainer controls ERG · {roleNames[r.watts]} supplies recorded
+                power.{" "}
+                <button
+                  className="underline"
+                  disabled={!!busy}
+                  onClick={() => route({ mode: "match" })}
+                >
+                  Use this meter for PowerMatch
+                </button>
+              </div>
+            )}
+            All connected meters are recorded locally. Use Sensor CSV in ride
+            history to compare them.
+          </div>
+        )}
         {Object.entries(s.wanted).map(([kind, id]) => (
           <div key={kind} className="sensor-row flex gap-2 items-center">
             <div className="flex-1 min-w-0">
               <div className="text-xs text-slate-400">
                 {roleNames[kind]} •{" "}
                 {id.startsWith("ant:") ? "ANT+" : "Bluetooth"}
+                {meterRoles.includes(kind) &&
+                  (kind === r.watts
+                    ? r.mode === "match"
+                      ? " · Primary + feedback"
+                      : " · Primary"
+                    : " · Comparison")}
               </div>
               <span
                 className={
@@ -611,7 +654,7 @@ export function SensorPanel({ hw, imperial }) {
             {["trainer", "power", "belt", "cadence", "combined", "speed"].map(
               (k) => (
                 <option key={k} value={k}>
-                  {roleNames[k]}
+                  {k === "power" ? "Power meters" : roleNames[k]}
                 </option>
               ),
             )}

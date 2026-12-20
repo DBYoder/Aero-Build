@@ -1,3 +1,4 @@
+import { meterNames } from "./meters.mjs";
 import { beep } from "./RideOptions";
 import { requiredMetric } from "./motion.mjs";
 import React, {
@@ -60,6 +61,7 @@ export default function WorkoutHUD({
     elapsedSec,
     setElapsedSec,
     totalSec,
+    targetWatts,
     intervals,
     intensityPct,
   });
@@ -349,7 +351,7 @@ export default function WorkoutHUD({
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8]">
                   Current power{" "}
                   {profile.smoothing > 1 ? " • " + profile.smoothing + "s" : ""}{" "}
-                  • {requiredMetric(hw.state.route) !== "watts" ? "Sensor only" : hw.state.route.watts === "power" ? "Meter" : "Trainer"}
+                  • {requiredMetric(hw.state.route) !== "watts" ? "Sensor only" : meterNames[hw.state.route.watts] || "Trainer"}
                 </div>
                 <div className="text-[clamp(2.2rem,4.5vw,4.25rem)] font-bold leading-none tracking-tight text-white mt-0.5">
                   {currentWatts ?? "—"}
@@ -386,6 +388,9 @@ export default function WorkoutHUD({
                         : diffW > 0
                           ? "OVER TARGET"
                           : "UNDER TARGET"}
+                      {meterNames[hw.state.route.watts] && ride.tenSecondPower != null
+                        ? " · 10s avg " + ride.tenSecondPower + " W"
+                        : ""}
                     </>
                   )}
                 </div>
@@ -396,7 +401,9 @@ export default function WorkoutHUD({
                   Target power ({intensityPct}%){" "}
                   {hw.state.route.mode === "match" && hw.state.target != null
                     ? " • Trainer " + hw.state.target + " W · " + (hw.state.matchPhase || "settling")
-                    : ""}
+                    : hw.state.route.mode === "erg" && meterNames[hw.state.route.watts] && hw.state.target != null
+                      ? " • ERG command " + hw.state.target + " W"
+                      : ""}
                 </div>
                 <div
                   className="text-[clamp(1.5rem,3.1vw,3rem)] font-bold leading-none tracking-tight mt-0.5"

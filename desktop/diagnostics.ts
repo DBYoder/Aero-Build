@@ -2,6 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
+export function diagnosticsFilename(now = new Date()) {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const day = [
+    now.getFullYear(),
+    two(now.getMonth() + 1),
+    two(now.getDate()),
+  ].join("-");
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(two)
+    .join("-");
+  return `Aero-diagnostics-${day}_${time}.json`;
+}
+
 // Events use a restricted vocabulary. No free-form messages, URLs, addresses, device names,
 // user input, samples or raw crash dumps are passed to the file writer.
 const events = new Set([
@@ -98,6 +111,8 @@ const sources = new Set([
   "auto",
   "trainer",
   "power",
+  "powerB",
+  "powerC",
   "speed",
   "cadence",
   "combined",
