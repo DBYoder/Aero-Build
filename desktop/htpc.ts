@@ -65,11 +65,14 @@ export class HTPC {
     store: string,
     ready: () => void,
     ended: (failed: boolean) => void,
+    targetSize?: string,
   ) {
     const cmd = serviceCommand(root);
+    const args = [...cmd.args, "--plex-window", exe, path.join(store, "htpc")];
+    if (targetSize) args.push(targetSize);
     this.helper = spawn(
       cmd.binary,
-      [...cmd.args, "--plex-window", exe, path.join(store, "htpc")],
+      args,
       { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
     );
     this.helper.stdin.on("error", () => {});
@@ -143,10 +146,21 @@ export class HTPC {
       width,
       height,
     };
-    if (process.platform === "win32")
-      bounds = screen.dipToScreenRect(null, bounds);
     if (process.env.HYPRLAND_INSTANCE_SIGNATURE || process.env.SWAYSOCK) {
       return placeExternal(this.pid, dest, fullscreen, stale);
+    }
+    if (process.platform === "win32") {
+      bounds = screen.dipToScreenRect(null, bounds);
+    } else if (dest.scaleFactor && dest.scaleFactor !== 1) {
+      // On scaled Linux X11 desktops (e.g. 4K TV at 150%/200%), Xlib configure()
+      // expects physical pixels rather than Electron DIPs.
+      const sf = dest.scaleFactor;
+      bounds = {
+        x: Math.round(bounds.x * sf),
+        y: Math.round(bounds.y * sf),
+        width: Math.round(bounds.width * sf),
+        height: Math.round(bounds.height * sf),
+      };
     }
     return this.write({
       action: "place",

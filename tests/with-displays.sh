@@ -11,7 +11,7 @@ run=$(mktemp -d)
 cat >"$run/sway.conf" <<EOF
 xwayland force
 output HEADLESS-1 mode 1366x768 pos 0 0
-output HEADLESS-2 mode 1920x1080 pos 1366 0
+output HEADLESS-2 mode ${AERO_TEST_TV_MODE:-1920x1080} pos 1366 0
 default_border none
 default_floating_border none
 for_window [class=".*"] floating enable

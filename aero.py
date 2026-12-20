@@ -18,7 +18,7 @@ from ant import TransferError
 from catalog import SOURCES, local_files, read_archive
 from coaching import coach
 from diagnostics import elapsed, report
-from storage import BASE, fit_bytes, record
+from storage import BASE, fit_bytes, fit_dir, fit_filename, record, save_fit_file
 from trainer import Trainer
 
 ROOT = Path(__file__).resolve().parent / "dist"
@@ -66,6 +66,56 @@ async def fetch(session, method, url, **kw):
         return await response.json(content_type=None)
 
 
+def athlete_profile(data):
+    """Return only fields used by Aero, in the profile form's units and ranges."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid athlete profile")  # noqa: TRY004 - invalid provider response
+    profile = {}
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        name = " ".join(
+            part.strip()
+            for part in (data.get("firstname"), data.get("lastname"))
+            if isinstance(part, str) and part.strip()
+        )
+    if name:
+        profile["name"] = name.strip()[:40]
+
+    def add(field, value, low, high):
+        if field in profile:
+            return
+        if type(value) not in (int, float) or not low <= value <= high:
+            return
+        if field == "weightKg":
+            profile[field] = value
+        elif int(value) == value:
+            profile[field] = int(value)
+
+    add("weightKg", data.get("icu_weight"), 20, 300)
+    add("weightKg", data.get("weight"), 20, 300)
+    add("restingHr", data.get("icu_resting_hr"), 25, 160)
+    # Virtual rides can have their own settings, or share the Ride profile.
+    sports = data.get("sportSettings")
+    if isinstance(sports, list):
+        for kind in ("VirtualRide", "Ride", "GravelRide", "MountainBikeRide"):
+            for sport in sports:
+                if not isinstance(sport, dict):
+                    continue
+                types = sport.get("types")
+                if not isinstance(types, list) or kind not in types:
+                    continue
+                add("ftp", sport.get("indoor_ftp"), 50, 600)
+                add("ftp", sport.get("ftp"), 50, 600)
+                add("maxHr", sport.get("max_hr"), 90, 240)
+                add("lthr", sport.get("lthr"), 60, 230)
+                model = sport.get("mmp_model")
+                if isinstance(model, dict):
+                    add("eFtp", model.get("ftp"), 50, 600)
+                    add("wPrime", model.get("wPrime"), 1, 200000)
+    add("ftp", data.get("icu_ftp"), 50, 600)
+    return profile
+
+
 async def import_library(session, source):
     async with session.get(SOURCES[source]) as response:
         response.raise_for_status()
@@ -88,11 +138,13 @@ async def api(req):
         "scan",
         "control",
         "connect",
+        "connect-zwift",
         "route",
         "coach",
         "status",
         "fit",
         "record",
+        "athlete",
         "wellness",
         "upload",
         "activities",
@@ -113,13 +165,41 @@ async def api(req):
         if op == "import-files":
             return web.json_response(await asyncio.to_thread(local_files, body))
         if op == "record":
+            if (
+                body.get("action") == "finish"
+                and body.get("id") != "pending"
+                and isinstance(body.get("data"), dict)
+                and body["data"].get("samples")
+                and body["data"].get("log")
+            ):
+                log = body["data"]["log"]
+                with suppress(Exception):
+                    saved_fit = await asyncio.to_thread(
+                        save_fit_file,
+                        body["data"]["samples"],
+                        log.get("dateLabel"),
+                        log.get("name"),
+                    )
+                    log["fitFile"] = saved_fit["path"]
+                    log["fitFilename"] = saved_fit["filename"]
             return web.json_response(await asyncio.to_thread(record, body))
         if op == "fit":
             data = await asyncio.to_thread(record, {"id": body["id"], "action": "get"})
             if not data:
                 raise ValueError("Recording not found")
             binary = await asyncio.to_thread(fit_bytes, data["samples"])
-            return web.json_response({"fit": base64.b64encode(binary).decode()})
+            log = data.get("log") or {}
+            fname = log.get("fitFilename") or fit_filename(
+                log.get("dateLabel"), log.get("name")
+            )
+            return web.json_response(
+                {
+                    "fit": base64.b64encode(binary).decode(),
+                    "filename": fname,
+                    "fitDir": str(fit_dir()),
+                    "fitFile": log.get("fitFile"),
+                }
+            )
         if op == "coach":
             data = await coach(body)
             report(
@@ -133,18 +213,37 @@ async def api(req):
             return web.json_response(await trainer.scan(body.get("protocol", "ble")))
         if op == "connect":
             await trainer.connect(body["kind"], body["address"])
+            info = trainer.listing.get(body["address"], {})
+            if body["kind"] == "playRight" and info.get("zwiftKind") == "rideRight":
+                left_addr = next(
+                    (
+                        a
+                        for a, row in trainer.listing.items()
+                        if row.get("zwiftKind") == "rideLeft"
+                    ),
+                    None,
+                )
+                if left_addr and trainer.wanted.get("playLeft") != left_addr:
+                    with suppress(Exception):
+                        await trainer.connect("playLeft", left_addr)
+        elif op == "connect-zwift":
+            linked = await trainer.auto_link_zwift()
+            return web.json_response({**trainer.status(), "linked": linked, "fitDir": str(fit_dir())})
         elif op == "route":
             trainer.configure(body)
         elif op == "control":
             await trainer.control(
                 body["owner"], body["watts"], start=body.get("start") is True
             )
-        elif op in ("wellness", "upload", "activities"):
+        elif op in ("athlete", "wellness", "upload", "activities"):
             key = body["key"].strip()
             if not key:
                 raise ValueError("Enter an API key on Today's Coach")
             async with ClientSession(timeout=ClientTimeout(total=30)) as session:
                 headers = {"Authorization": encode_basic_auth("API_KEY", key)}
+                if op == "athlete":
+                    data = await fetch(session, "GET", ICU, headers=headers)
+                    return web.json_response(athlete_profile(data))
                 if op == "activities":
                     recent = await fetch(
                         session,
@@ -187,6 +286,7 @@ async def api(req):
                                 "ctl",
                                 "atl",
                                 "restingHR",
+                                "weight",
                                 "hrv",
                                 "sleepSecs",
                                 "rampRate",
@@ -218,7 +318,7 @@ async def api(req):
                     return web.json_response({"duplicate": response.status == 200})
         elif op != "status":
             raise ValueError("Unknown operation")
-        return web.json_response(trainer.status())
+        return web.json_response({**trainer.status(), "fitDir": str(fit_dir())})
     except TimeoutError:
         report("request", op=op, status="timeout", elapsedMs=elapsed(start))
         return web.json_response(
@@ -292,6 +392,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--plex-window"]:
         from htpc import supervise
 
-        supervise(Path(sys.argv[2]), Path(sys.argv[3]))
+        supervise(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None)
     else:
         asyncio.run(serve())

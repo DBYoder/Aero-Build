@@ -54,6 +54,57 @@ export function stats(steps, ftp) {
   };
 }
 
+// Deterministic 1.0-10.0 difficulty scorer for built-in, local, and Domestique workouts
+export function scoreWorkoutLevel(intervals, focusZone, ifVal, tss, sweetSpotSec) {
+  const durMin = intervals.reduce((n, b) => n + b.durationSec, 0) / 60 || 1;
+  const workSec = intervals
+    .filter((b) =>
+      focusZone === 2
+        ? b.pctFtp >= 56 && b.pctFtp <= 75
+        : focusZone === 3
+          ? b.pctFtp >= 76 && b.pctFtp <= 94
+          : focusZone === 4
+            ? b.pctFtp >= 95 && b.pctFtp <= 105
+            : focusZone === 5
+              ? b.pctFtp >= 106 && b.pctFtp <= 125
+              : b.pctFtp > 125,
+    )
+    .reduce((n, b) => n + b.durationSec, 0);
+
+  let raw = 1.0;
+  if (focusZone === 1) {
+    raw = 1.0 + Math.min(2.5, (durMin / 45) * 1.5);
+  } else if (focusZone === 2) {
+    raw = 1.2 + durMin / 25 + Math.max(0, (ifVal - 0.6) * 10);
+  } else if (focusZone === 3) {
+    const ssMin = sweetSpotSec / 60;
+    raw = 1.5 + ssMin / 11 + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
+  } else if (focusZone === 4) {
+    raw = 1.6 + workSec / 520 + Math.max(0, (ifVal - 0.82) * 18) + tss / 90;
+  } else if (focusZone === 5) {
+    raw = 1.8 + workSec / 260 + Math.max(0, (ifVal - 0.8) * 16) + tss / 95;
+  } else {
+    raw = 2.0 + workSec / 140 + Math.max(0, (ifVal - 0.75) * 14) + tss / 100;
+  }
+  return +Math.max(1.0, Math.min(10.0, raw)).toFixed(1);
+}
+
+// Aerobic decoupling (Pa:Hr drift %) from 1 Hz [ms, watts, hr, ...] samples
+export function computeAerobicDecoupling(samples) {
+  const valid = (samples || []).filter((s) => s[1] > 40 && s[2] > 60);
+  if (valid.length < 600) return null;
+  const mid = Math.floor(valid.length / 2);
+  const ef = (slice) => {
+    const avgW = slice.reduce((a, s) => a + s[1], 0) / slice.length;
+    const avgHr = slice.reduce((a, s) => a + s[2], 0) / slice.length;
+    return avgHr > 0 ? avgW / avgHr : 0;
+  };
+  const ef1 = ef(valid.slice(0, mid));
+  const ef2 = ef(valid.slice(mid));
+  if (!ef1) return null;
+  return +(((ef1 - ef2) / ef1) * 100).toFixed(1);
+}
+
 export function workout(row) {
   const { blocks, ...meta } = row;
   const intervals = blocks
@@ -83,9 +134,23 @@ export function workout(row) {
           duration * [0, 0, 0.3, 0.22, 0.18, 0.1, 0.05, 0.02][z],
         ),
     ) || zone(peak);
+  const sweetSpotSec = intervals
+    .filter((b) => b.pctFtp >= 88 && b.pctFtp <= 94)
+    .reduce((n, b) => n + b.durationSec, 0);
+  const isSweetSpot =
+    sweetSpotSec >= Math.min(480, duration * 0.2) && peak <= 105;
+  const level =
+    typeof row.level === "number"
+      ? row.level
+      : scoreWorkoutLevel(intervals, focus, metrics.ifVal, metrics.tss, sweetSpotSec);
+  const isKeyStress = isSweetSpot || focus >= 4;
   return {
     ...meta,
     ...metrics,
+    level,
+    sweetSpotSec,
+    isSweetSpot,
+    isKeyStress,
     source: row.source || "Aero",
     intervals,
     durationSec: duration,
@@ -110,12 +175,20 @@ export function dayKey(offset = 0, timestamp = Date.now()) {
 
 // Checkpoints may outlive a profile change, a calendar day or the original
 // workout file. Compute the summary only from recorded active seconds.
-export function rideSummary({ samples, workout, intervals, ftp }) {
+export function rideSummary({
+  samples,
+  workout,
+  intervals,
+  ftp,
+  minIntensityPct,
+  ergBailoutCount,
+}) {
   if (!samples?.length) throw Error("No recorded seconds");
   const metrics = stats(
     samples.map((row) => [1, row[1]]),
     ftp,
   );
+  const decouplingPct = computeAerobicDecoupling(samples);
   return {
     workout: { ...workout, intervals: intervals ?? workout.intervals },
     samples,
@@ -124,6 +197,9 @@ export function rideSummary({ samples, workout, intervals, ftp }) {
     elapsedSec: samples.length,
     ...metrics,
     earnedTss: metrics.tss,
+    decouplingPct,
+    minIntensityPct: minIntensityPct ?? 100,
+    ergBailoutCount: ergBailoutCount ?? 0,
   };
 }
 

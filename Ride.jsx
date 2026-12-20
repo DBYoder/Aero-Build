@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
+import { usePadNavigation } from "./usePadNavigation";
 import { api, recordings } from "./services.mjs";
 import {
   readiness,
@@ -38,6 +39,8 @@ export function useRide({
     command: Promise.resolve(),
     file: Promise.resolve(),
     points: resume?.samples || [],
+    minIntensityPct: resume?.minIntensityPct ?? (intensityPct || 100),
+    ergBailoutCount: resume?.ergBailoutCount ?? 0,
   });
   const s = runtime.current;
   s.latest = {
@@ -71,6 +74,8 @@ export function useRide({
       elapsedSec: latest.elapsedSec,
       trace: latest.tracePoints,
       ftp: latest.profile.ftp,
+      minIntensityPct: s.minIntensityPct,
+      ergBailoutCount: s.ergBailoutCount,
     };
     s.file = s.file
       .then(() => recordings("put", "pending", record))
@@ -80,6 +85,14 @@ export function useRide({
   function release() {
     if (s.stopping) return s.stopping;
     const active = s.running;
+    if (active && !s.ending && s.latest.elapsedSec > 0) {
+      try {
+        const cur = stepAt(s.latest.intervals, s.latest.elapsedSec).currentBlock;
+        if (cur && cur.pctFtp >= 85 && s.latest.elapsedSec < s.latest.totalSec - 15) {
+          s.ergBailoutCount += 1;
+        }
+      } catch {}
+    }
     s.running = false;
     s.generation++;
     clearTimeout(s.timer);
@@ -119,6 +132,8 @@ export function useRide({
         intervals: s.latest.intervals,
         samples,
         ftp: profile.ftp,
+        minIntensityPct: s.minIntensityPct,
+        ergBailoutCount: s.ergBailoutCount,
       }),
     );
   }
@@ -167,12 +182,15 @@ export function useRide({
           const now = Date.now();
           if (samples.length && now <= samples.at(-1)[0])
             throw Error("System clock changed");
+          s.minIntensityPct = Math.min(s.minIntensityPct, intensityPct);
           samples.push([
             now,
             data.watts,
             data.hr ?? null,
             data.rpm ?? null,
             data.kph ?? null,
+            desired,
+            intensityPct,
           ]);
           const t = s.latest.elapsedSec + 1;
           const trace = [
@@ -247,55 +265,13 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
   const [page, setPage] = useState("Sensors");
   const [end, setEnd] = useState(false);
   const close = () => ride.close();
-  const invoke = useRef(null);
-  invoke.current = (action) => {
-    if (action === "back" || action === "settings") {
-      close();
-      return;
-    }
-    const list = [
-      ...dialog.current.querySelectorAll(
-        "button:not(:disabled),select:not(:disabled),input:not(:disabled),summary",
-      ),
-    ].filter((n) => n.getClientRects().length);
-    const current = document.activeElement;
-    const i = list.indexOf(current);
-    if (!list.length) return;
-    if (action === "playPause") {
-      if (i >= 0) current.click();
-      return;
-    }
-    if (
-      current.tagName === "SELECT" &&
-      ["right", "left", "previous"].includes(action)
-    ) {
-      current.selectedIndex =
-        (current.selectedIndex +
-          (action === "right" ? 1 : -1) +
-          current.length) %
-        current.length;
-      current.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
-    if (["up", "previous", "left", "down", "right"].includes(action))
-      list[
-        (i +
-          (["up", "previous", "left"].includes(action) ? -1 : 1) +
-          list.length) %
-          list.length
-      ]?.focus();
-  };
   useEffect(() => {
     const el = dialog.current;
     el.showModal();
-    const off = window.aero?.listen((m) => {
-      if (m.type === "quick") invoke.current(m.action);
-    });
-    return () => {
-      off?.();
-      el.close();
-    };
+    el.querySelector("[aria-current]").focus();
+    return () => el.close();
   }, []);
+  usePadNavigation(true, { dialog, onBack: close });
   return (
     <dialog
       ref={dialog}
@@ -304,7 +280,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
         e.preventDefault();
         close();
       }}
-      className="aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl overflow-y-auto"
+      className="aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl open:flex flex-col overflow-hidden"
     >
       <div className="sticky top-0 z-20 bg-[#111923]/95 backdrop-blur-xl px-5 py-4 space-y-3 border-b border-white/10">
         <div className="flex items-center justify-between gap-2">
@@ -328,6 +304,8 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             (name) => (
               <button
                 key={name}
+                data-pad-page={name}
+                aria-current={page === name ? "page" : undefined}
                 className={
                   "action " +
                   (page === name ? "!bg-emerald-400 !text-[#090B10]" : "")
@@ -339,13 +317,17 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             ),
           )}
         </div>
+        <p className="text-xs text-slate-300">
+          LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes
+          and stays paused
+        </p>
         {ride.fault && (
           <div role="status" className="text-amber-300 text-xs">
             {ride.fault.replace(" • Open Quick settings", "")}
           </div>
         )}
       </div>
-      <div className="p-4">
+      <div key={page} data-pad-content className="p-4 overflow-y-auto">
         {page === "Sensors" && (
           <fieldset disabled={ride.releasing}>
             <SensorPanel hw={hw} imperial={profile.imperial} />

@@ -1203,4 +1203,261 @@ export const BUILTIN = [
       },
     ],
   },
+  // ==========================================================================
+  // Stepped Progression Workouts (v0.4.0 Plan Builder Seed Expansion)
+  // ==========================================================================
+  {
+    id: "w-z2-intro-30",
+    name: "Easy Endurance 30",
+    level: 1.8,
+    tags: ["Endurance", "Beginner", "Short"],
+    description:
+      "Approachable 30-minute Zone 2 aerobic foundation for beginners or busy weekday slots.",
+    intervals: [
+      { name: "Warmup", durationSec: 300, pctFtp: 52, zone: 1, cadenceTarget: "85-92" },
+      { name: "Steady Z2", durationSec: 1200, pctFtp: 65, zone: 2, cadenceTarget: "86-92" },
+      { name: "Cooldown", durationSec: 300, pctFtp: 50, zone: 1, cadenceTarget: "84-90" },
+    ],
+  },
+  {
+    id: "w-z2-long-120",
+    name: "Century Endurance 120",
+    level: 6.4,
+    tags: ["Endurance", "Long", "Base"],
+    description:
+      "Two-hour steady aerobic durability ride building fat oxidation and late-ride efficiency.",
+    intervals: [
+      { name: "Warmup", durationSec: 600, pctFtp: 56, zone: 2, cadenceTarget: "85-92" },
+      { name: "Endurance 1", durationSec: 1800, pctFtp: 68, zone: 2, cadenceTarget: "86-92" },
+      { name: "Endurance 2", durationSec: 1800, pctFtp: 72, zone: 2, cadenceTarget: "88-94" },
+      { name: "Endurance 3", durationSec: 1800, pctFtp: 70, zone: 2, cadenceTarget: "86-92" },
+      { name: "Endurance 4", durationSec: 900, pctFtp: 66, zone: 2, cadenceTarget: "85-90" },
+      { name: "Cooldown", durationSec: 300, pctFtp: 50, zone: 1, cadenceTarget: "84-90" },
+    ],
+  },
+  {
+    id: "w-z3-tempo-45",
+    name: "Tempo Intro 2x12",
+    level: 2.8,
+    tags: ["Tempo", "Base", "Short"],
+    description:
+      "Two controlled 12-minute aerobic tempo blocks at 80% FTP to introduce sustained pressure.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 360, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      [
+        { name: "Tempo 1", durationSec: 720, pctFtp: 80, zone: 3, cadenceTarget: "88-94" },
+        { name: "Recovery", durationSec: 240, pctFtp: 55, zone: 1, cadenceTarget: "84-90" },
+        { name: "Tempo 2", durationSec: 720, pctFtp: 82, zone: 3, cadenceTarget: "88-94" },
+      ],
+      [{ name: "Cooldown", durationSec: 660, pctFtp: 52, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-z3-tempo-60",
+    name: "Tempo Cruise 3x12",
+    level: 4.0,
+    tags: ["Tempo", "Base", "Endurance"],
+    description:
+      "Three 12-minute tempo blocks at 83% FTP for muscular endurance and tri/gravel pacing.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Tempo ${i + 1}`, durationSec: 720, pctFtp: 83, zone: 3, cadenceTarget: "88-94" },
+        { name: "Recovery", durationSec: 180, pctFtp: 55, zone: 1, cadenceTarget: "84-90" },
+      ]),
+      [{ name: "Cooldown", durationSec: 480, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-ss-intro-45",
+    name: "Sweet Spot Intro 3x6",
+    level: 2.2,
+    tags: ["Sweet Spot", "Beginner", "Base"],
+    description:
+      "Entry-level Sweet Spot progression: three manageable 6-minute efforts at 88% FTP.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Sweet Spot ${i + 1}`, durationSec: 360, pctFtp: 88, zone: 3, cadenceTarget: "88-94" },
+        { name: "Recovery", durationSec: 240, pctFtp: 54, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 480, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-ss-step-60",
+    name: "Sweet Spot 4x8 Progression",
+    level: 3.4,
+    tags: ["Sweet Spot", "Base"],
+    description:
+      "Four 8-minute Sweet Spot intervals at 89% FTP bridging entry and mid-level aerobic capacity.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      Array.from({ length: 4 }).flatMap((_, i) => [
+        { name: `Sweet Spot ${i + 1}`, durationSec: 480, pctFtp: 89, zone: 3, cadenceTarget: "88-95" },
+        { name: "Recovery", durationSec: 180, pctFtp: 54, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 540, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-ss-75",
+    name: "Sweet Spot 3x16 Sustained",
+    level: 5.8,
+    tags: ["Sweet Spot", "Base", "Climbing"],
+    description:
+      "Three extended 16-minute blocks at 90% FTP building sustained climbing and TT durability.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 480, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Sweet Spot ${i + 1}`, durationSec: 960, pctFtp: 90, zone: 3, cadenceTarget: "88-94" },
+        { name: "Recovery", durationSec: 240, pctFtp: 54, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 420, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-thr-intro-45",
+    name: "Threshold Starter 4x4",
+    level: 2.4,
+    tags: ["Threshold", "Beginner", "Short"],
+    description:
+      "Accessible threshold introduction with four 4-minute blocks at 96% FTP and generous recovery.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "86-92" }],
+      Array.from({ length: 4 }).flatMap((_, i) => [
+        { name: `Threshold ${i + 1}`, durationSec: 240, pctFtp: 96, zone: 4, cadenceTarget: "88-95" },
+        { name: "Recovery", durationSec: 210, pctFtp: 52, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 480, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-thr-mid-45",
+    name: "Threshold 3x7 Steady",
+    level: 3.6,
+    tags: ["Threshold", "Short", "Build"],
+    description:
+      "Three 7-minute steady threshold efforts at 98% FTP built for 45-minute weekday windows.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 360, pctFtp: 60, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Threshold ${i + 1}`, durationSec: 420, pctFtp: 98, zone: 4, cadenceTarget: "90-95" },
+        { name: "Recovery", durationSec: 240, pctFtp: 52, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 360, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-thr-3x10",
+    name: "Threshold 3x10 Builder",
+    level: 4.5,
+    tags: ["Threshold", "Build", "Sustained"],
+    description:
+      "Three 10-minute blocks at 98% FTP expanding time-to-exhaustion cleanly toward 2x20.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Threshold ${i + 1}`, durationSec: 600, pctFtp: 98, zone: 4, cadenceTarget: "88-95" },
+        { name: "Recovery", durationSec: 300, pctFtp: 52, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 480, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-thr-75-tt",
+    name: "Time Trial 3x15 Aero",
+    level: 7.1,
+    tags: ["Threshold", "TT", "Specialty"],
+    description:
+      "Three sustained 15-minute race-pace threshold blocks at 99% FTP for TT and climbing peaks.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 540, pctFtp: 60, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 3 }).flatMap((_, i) => [
+        { name: `Aero TT ${i + 1}`, durationSec: 900, pctFtp: 99, zone: 4, cadenceTarget: "88-95" },
+        { name: "Recovery", durationSec: 300, pctFtp: 52, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 360, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-vo2-intro-45",
+    name: "VO2 Intro 5x2",
+    level: 2.3,
+    tags: ["VO2max", "Beginner", "Short"],
+    description:
+      "Introductory VO2 max stimulus: five crisp 2-minute intervals at 112% FTP with 3-minute rests.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 480, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 5 }).flatMap((_, i) => [
+        { name: `VO2 ${i + 1}`, durationSec: 120, pctFtp: 112, zone: 5, cadenceTarget: "95-102" },
+        { name: "Recovery", durationSec: 180, pctFtp: 50, zone: 1, cadenceTarget: "80-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 720, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-vo2-step-45",
+    name: "VO2 Ladder 4x3",
+    level: 3.6,
+    tags: ["VO2max", "Short", "Build"],
+    description:
+      "Four 3-minute aerobic ceiling efforts at 114% FTP designed for 45-minute build sessions.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 420, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 4 }).flatMap((_, i) => [
+        { name: `VO2 ${i + 1}`, durationSec: 180, pctFtp: 114, zone: 5, cadenceTarget: "95-105" },
+        { name: "Recovery", durationSec: 180, pctFtp: 50, zone: 1, cadenceTarget: "80-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 840, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-vo2-4x4",
+    name: "Classic VO2 4x4",
+    level: 4.9,
+    tags: ["VO2max", "Build", "Polarized"],
+    description:
+      "Norwegian-style 4x4 minute VO2 max intervals at 113% FTP with 3-minute easy recoveries.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 600, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 4 }).flatMap((_, i) => [
+        { name: `VO2 ${i + 1}`, durationSec: 240, pctFtp: 113, zone: 5, cadenceTarget: "95-104" },
+        { name: "Recovery", durationSec: 180, pctFtp: 50, zone: 1, cadenceTarget: "80-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 1320, pctFtp: 55, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-ana-intro-45",
+    name: "Anaerobic Intro 6x45s",
+    level: 3.0,
+    tags: ["Anaerobic", "Short", "CX"],
+    description:
+      "Six sharp 45-second attacks at 128% FTP with full recovery to build repeatable surge capacity.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 480, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 6 }).flatMap((_, i) => [
+        { name: `Surge ${i + 1}`, durationSec: 45, pctFtp: 128, zone: 6, cadenceTarget: "98-108" },
+        { name: "Recovery", durationSec: 195, pctFtp: 50, zone: 1, cadenceTarget: "80-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 780, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
+  {
+    id: "w-sprint-short-30",
+    name: "Express Sprint Openers",
+    level: 2.8,
+    tags: ["Sprint", "Short", "Taper"],
+    description:
+      "Four crisp 12-second neuromuscular sprints at 165% FTP keeping legs snappy during taper weeks.",
+    intervals: mkIntervals(
+      [{ name: "Warmup", durationSec: 480, pctFtp: 58, zone: 2, cadenceTarget: "88-94" }],
+      Array.from({ length: 4 }).flatMap((_, i) => [
+        { name: `Sprint ${i + 1}`, durationSec: 12, pctFtp: 165, zone: 7, cadenceTarget: "108-120" },
+        { name: "Recovery", durationSec: 228, pctFtp: 52, zone: 1, cadenceTarget: "82-88" },
+      ]),
+      [{ name: "Cooldown", durationSec: 360, pctFtp: 50, zone: 1, cadenceTarget: "84-90" }],
+    ),
+  },
 ];

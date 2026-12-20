@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_16
 
 from ant import AntLink, Radio
 from diagnostics import elapsed, health, report
-from inputs import Controllers, connect_play
+from inputs import ZWIFT_COMPANY_ID, ZWIFT_DEVICE_IDS, Controllers, connect_play
 from sensors import CSC, POWER, ROLES, PowerMatch, Revolutions, known
 
 BIKE = normalize_uuid_16(0x2AD2)
@@ -60,6 +60,7 @@ class Trainer:
         self.listing = {}
         self.clients = {}
         self.samples = {}
+        self.sub_samples = {}
         self.lock = asyncio.Lock()
         # An optional sensor pairing must never delay a workout heartbeat or stop.
         self.setup_lock = asyncio.Lock()
@@ -103,17 +104,32 @@ class Trainer:
         else:
             rows = {}
 
-            def add(dev, uuids, source, rssi=None):
+            def add(dev, uuids, source, rssi=None, mfg=None):
                 self.devices[dev.address] = dev
                 roles = sorted({ROLES[u.lower()] for u in uuids if u.lower() in ROLES})
                 previous = rows.get(dev.address, {})
+                name = dev.name or dev.address
+                zwift_kind = previous.get("zwiftKind", "")
+                if mfg and ZWIFT_COMPANY_ID in mfg and len(mfg[ZWIFT_COMPANY_ID]) >= 1:
+                    dev_id = mfg[ZWIFT_COMPANY_ID][0]
+                    if dev_id in ZWIFT_DEVICE_IDS:
+                        z_label, z_role, zwift_kind = ZWIFT_DEVICE_IDS[dev_id]
+                        roles = [r if r != "play" else z_role for r in roles] or [z_role]
+                        short_addr = dev.address[-5:].replace(":", "")
+                        name = f"{z_label} • {short_addr}"
+                elif "zwift sf2" in name.lower() or "zwift ride" in name.lower():
+                    if "play" not in roles and "playLeft" not in roles and "playRight" not in roles:
+                        roles = sorted(set(roles) | {"play"})
+                    if not zwift_kind:
+                        zwift_kind = "rideUnknown"
                 if not roles and not dev.name:
                     return
                 rows[dev.address] = {
-                    "name": dev.name or dev.address,
+                    "name": name,
                     "roles": roles or previous.get("roles", []),
                     "source": source,
                     "rssi": rssi,
+                    **({"zwiftKind": zwift_kind} if zwift_kind else {}),
                 }
 
             try:
@@ -124,7 +140,7 @@ class Trainer:
             try:
                 result = await BleakScanner.discover(timeout=6, return_adv=True)
                 for dev, ad in result.values():
-                    add(dev, ad.service_uuids, "Live", ad.rssi)
+                    add(dev, ad.service_uuids, "Live", ad.rssi, getattr(ad, "manufacturer_data", None))
             except (BleakError, OSError) as e:
                 if not rows:
                     raise ValueError(f"Bluetooth scan: {e}") from e
@@ -195,7 +211,15 @@ class Trainer:
             "kph": ["speed", "combined", "trainer", "power"],
         }.items():
             choice = self.route[metric]
-            for kind in priority if choice == "auto" else [choice]:
+            if choice == "auto" or (
+                metric in ("rpm", "kph")
+                and choice not in self.wanted
+                and choice not in self.clients
+            ):
+                candidates = priority
+            else:
+                candidates = [choice]
+            for kind in candidates:
                 if metric in raw.get(kind, {}):
                     values[metric] = raw[kind][metric]
                     sources[metric] = kind
@@ -234,7 +258,8 @@ class Trainer:
             wanted=self.wanted,
         )
 
-    def store(self, kind, values):
+    def store(self, kind, values, channel=""):
+        now = time.monotonic()
         for key, v in values.items():
             if v is None:
                 continue
@@ -245,6 +270,16 @@ class Trainer:
                 continue
             if key == "hr" and not 0 < v < 255:
                 continue
+            if kind == "trainer" and channel:
+                self.sub_samples[(channel, key)] = (v, now)
+                if key in ("rpm", "kph") and v == 0:
+                    other_live = any(
+                        ov > 0 and now - ot < SIGNAL_MAX_AGE
+                        for (ch, mk), (ov, ot) in self.sub_samples.items()
+                        if mk == key and ch != channel
+                    )
+                    if other_live:
+                        continue
             field = (
                 key
                 if kind == "trainer"
@@ -252,14 +287,14 @@ class Trainer:
                 if kind == "belt"
                 else kind + "." + key
             )
-            self.samples[field] = (v, time.monotonic())
+            self.samples[field] = (v, now)
 
     def update(self, _, data):
         try:
             values = bike_data(data)
             if not data[0] & 1:
                 values["kph"] = struct.unpack_from("<H", data, 2)[0] / 100
-            self.store("trainer", values)
+            self.store("trainer", values, channel="ftms")
         except (ValueError, IndexError, struct.error):
             self.errors["trainer"] = "Incomplete Indoor Bike Data packet"
 
@@ -298,7 +333,8 @@ class Trainer:
 
     async def subscribe(self, kind, client):
         if kind.startswith("play"):
-            await connect_play(client, kind, self.pads)
+            z_kind = self.listing.get(client.address, {}).get("zwiftKind", "")
+            await connect_play(client, kind, self.pads, zwift_kind=z_kind)
             return
         required = {
             "trainer": BIKE,
@@ -335,18 +371,25 @@ class Trainer:
                     }
             if client.services.get_characteristic(POWER):
                 with suppress(BleakError):
-                    await self.subscribe_meter(client, kind, POWER)
+                    await self.subscribe_meter(client, kind, POWER, channel="power")
+            if client.services.get_characteristic(CSC):
+                with suppress(BleakError):
+                    await self.subscribe_meter(client, kind, CSC, channel="csc")
         elif kind == "belt":
             await self.notify(kind, client, HEART, self.pulse)
         else:
             await self.subscribe_meter(client, kind, required)
 
-    async def subscribe_meter(self, client, kind, char):
+    async def subscribe_meter(self, client, kind, char, channel=""):
         counter = Revolutions()
 
         def packet(_, data):
             try:
-                self.store(kind, counter.parse(data, char == POWER, self.radio.wheel))
+                self.store(
+                    kind,
+                    counter.parse(data, char == POWER, self.radio.wheel),
+                    channel=channel,
+                )
             except (IndexError, struct.error):
                 self.errors[kind] = "Invalid cycling measurement"
 
@@ -400,6 +443,7 @@ class Trainer:
                     self.pads.update(kind, None, set())
                 if kind == "trainer":
                     self.features = {}
+                    self.sub_samples.clear()
                 for key in list(self.samples):
                     if (
                         key.startswith(kind + ".")
@@ -725,3 +769,48 @@ class Trainer:
             except Exception as error:  # noqa: BLE001 - isolate driver failures between retries
                 report("sensor-attach", reason=type(error).__name__, status="retry")
             await asyncio.sleep(2)
+
+    async def auto_link_zwift(self):
+        """Auto-detect and link Zwift Ride (Left primary tunnels both sides) or Zwift Play Left+Right."""
+        by_kind = {}
+        unknown_zwift = []
+        for addr, info in self.listing.items():
+            if addr.startswith("ant:"):
+                continue
+            zk = info.get("zwiftKind", "")
+            if zk and zk != "rideUnknown":
+                by_kind.setdefault(zk, addr)
+            elif any(r in ("play", "playLeft", "playRight") for r in info.get("roles", [])):
+                unknown_zwift.append(addr)
+
+        assignments = {}
+        if "rideLeft" in by_kind:
+            assignments["playLeft"] = (by_kind["rideLeft"], "Zwift Ride (Left + Right)")
+        else:
+            for zk, role, label in (
+                ("playLeft", "playLeft", "Zwift Play (Left)"),
+                ("playRight", "playRight", "Zwift Play (Right)"),
+                ("rideRight", "playRight", "Zwift Ride (Right)"),
+                ("click", "playRight", "Zwift Click"),
+            ):
+                if zk in by_kind:
+                    assignments.setdefault(role, (by_kind[zk], label))
+            for addr in unknown_zwift:
+                for role in ("playLeft", "playRight"):
+                    if role not in assignments and self.wanted.get(role, addr) == addr:
+                        assignments[role] = (addr, "Zwift controller (" + role + ")")
+                        break
+
+        linked = []
+        for role, (addr, label) in assignments.items():
+            if self.wanted.get(role) != addr:
+                await self.connect(role, addr)
+            if not getattr(self.clients.get(role), "is_connected", False):
+                label += " (waiting for connection)"
+            linked.append(label)
+
+        if not linked:
+            raise ValueError(
+                "No Zwift Ride or Play controllers found. Wake both handlebars and scan Bluetooth first."
+            )
+        return linked

@@ -103,6 +103,7 @@ export function useProviders(notify) {
 }
 export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
   const { provider, data, set, patch, settings: s } = p;
+  const includeProfile = data.includeProfile !== false;
   return (
     <div className="grid sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-black/35 border border-white/10 text-xs">
       <div className="grid content-start gap-2">
@@ -203,10 +204,19 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
             onChange={(e) => set({ ...data, intervals: e.target.value })}
           />
         </label>
+        <label className="flex gap-2 items-center">
+          <input
+            type="checkbox"
+            checked={includeProfile}
+            disabled={syncing}
+            onChange={(e) => set({ ...data, includeProfile: e.target.checked })}
+          />
+          Update athlete profile and suggest FTP
+        </label>
         <button
           className="action text-cyan-300"
-          onClick={sync}
-          disabled={syncing || !data.intervals}
+          onClick={() => sync(includeProfile)}
+          disabled={syncing || !data.intervals?.trim()}
         >
           {syncing ? "Refreshing…" : "Refresh Intervals.icu"}
         </button>
@@ -217,7 +227,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
         )}
         <p className="leading-5 text-slate-400">
           Refresh imports today's wellness and the past 90 days of activity
-          summaries. Upload recorded rides from your profile.
+          summaries. Profile updates use your name, weight, max HR and resting HR. You can choose the suggested cycling FTP in Athlete Profile. Missing values stay unchanged.
         </p>
       </div>
       <div className="sm:col-span-2 flex items-center gap-2 flex-wrap border-t border-white/10 pt-3">

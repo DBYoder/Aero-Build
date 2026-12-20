@@ -1,7 +1,8 @@
-"""Local-first, versioned rider records. No credentials or cloud dependency."""
+"""Local-first, versioned rider records and FIT file archival."""
 
 import json
 import os
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -9,6 +10,43 @@ from pathlib import Path
 
 BASE = Path(os.environ.get("AERO_DATA", Path.home() / ".aero"))
 DB = BASE / "rides.sqlite3"
+
+
+def fit_dir():
+    """Return an easy-to-find folder for exported FIT files (~/Documents/Aero Rides)."""
+    override = os.environ.get("AERO_FIT_DIR")
+    if override:
+        return Path(override)
+    if os.environ.get("AERO_TEST"):
+        return BASE / "rides"
+    docs = Path.home() / "Documents"
+    return (docs / "Aero Rides") if docs.is_dir() else (Path.home() / "Aero Rides")
+
+
+def fit_filename(date_label, workout_name):
+    """Build a clean, filesystem-safe filename like 2026-12-19_Sweet_Spot_3x12.fit."""
+    day = re.sub(r"[^0-9-]", "", str(date_label or ""))[:10] or time.strftime("%Y-%m-%d")
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", str(workout_name or "Indoor_Ride")).strip("_")
+    slug = slug[:64] or "Indoor_Ride"
+    return f"{day}_{slug}.fit"
+
+
+def save_fit_file(samples, date_label, workout_name, directory=None):
+    """Write a complete .fit file into ~/Documents/Aero Rides named by date and workout."""
+    target_dir = Path(directory) if directory else fit_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    base_name = fit_filename(date_label, workout_name)
+    stem = Path(base_name).stem
+    dest = target_dir / base_name
+    suffix = 2
+    while dest.exists():
+        dest = target_dir / f"{stem}_{suffix}.fit"
+        suffix += 1
+    binary = fit_bytes(samples)
+    tmp = dest.with_suffix(".fit.tmp")
+    tmp.write_bytes(binary)
+    tmp.replace(dest)
+    return {"path": str(dest), "dir": str(target_dir), "filename": dest.name}
 
 
 def record(body):
@@ -92,6 +130,9 @@ def fit_bytes(samples):
         product=1,
     )
     previous = start
+    valid_watts = []
+    valid_hr = []
+    valid_cad = []
     for ms, watts, hr, rpm, *other in samples:
         if ms - previous > 1800:
             add(
@@ -107,13 +148,20 @@ def fit_bytes(samples):
                 event=Event.TIMER,
                 event_type=EventType.START,
             )
+        cad = round(rpm) if rpm is not None and 0 <= rpm < 255 else None
+        if watts is not None and watts >= 0:
+            valid_watts.append(round(watts))
+        if hr is not None and 0 < hr < 255:
+            valid_hr.append(round(hr))
+        if cad is not None and cad > 0:
+            valid_cad.append(cad)
         add(
             RecordMessage,
             timestamp=ms,
             power=watts,
             heart_rate=hr,
             # FIT reserves 0xff for an invalid cadence.
-            cadence=rpm if rpm is not None and 0 <= rpm < 255 else None,
+            cadence=cad,
             speed=other[0] / 3.6
             if other and other[0] is not None and 0 <= other[0] < 230
             else None,
@@ -126,6 +174,12 @@ def fit_bytes(samples):
         "total_timer_time": len(samples),
         "total_elapsed_time": (end - start) / 1000,
         "sport": Sport.CYCLING,
+        "avg_power": round(sum(valid_watts) / len(valid_watts)) if valid_watts else None,
+        "max_power": max(valid_watts) if valid_watts else None,
+        "avg_heart_rate": round(sum(valid_hr) / len(valid_hr)) if valid_hr else None,
+        "max_heart_rate": max(valid_hr) if valid_hr else None,
+        "avg_cadence": round(sum(valid_cad) / len(valid_cad)) if valid_cad else None,
+        "max_cadence": max(valid_cad) if valid_cad else None,
     }
     add(LapMessage, **summary)
     add(

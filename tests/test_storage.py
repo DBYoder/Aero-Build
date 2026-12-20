@@ -61,6 +61,9 @@ class Recordings(unittest.TestCase):
         self.assertEqual(
             (session.total_timer_time, session.total_elapsed_time), (3, 10)
         )
+        self.assertEqual((session.avg_cadence, session.max_cadence), (79, 80))
+        self.assertEqual((session.avg_power, session.max_power), (92, 100))
+        self.assertEqual((session.avg_heart_rate, session.max_heart_rate), (120, 120))
         with self.assertRaisesRegex(ValueError, "No samples"):
             fit_bytes([])
 

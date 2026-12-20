@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("aero", {
   identify: () => call("identify"),
   secrets: () => call("secrets"),
   save: (data: unknown) => call("save", data),
+  openRidesFolder: () => call("openRidesFolder"),
   listen: (fn: (msg: unknown) => void) => {
     const listener = (_: unknown, msg: unknown) => fn(msg);
     ipcRenderer.on("aero:event", listener);
