@@ -34,16 +34,20 @@ export const sliders = {
 };
 export const offPosition = (id) =>
   +(sliders[id].first - sliders[id].step).toFixed(2);
-export function atPosition(id, value) {
-  const { first, last } = sliders[id];
+export function atPosition(id, value, mode = "target") {
+  const { first } = sliders[id];
   if (value < first) return {};
-  return id === "minutes" && value >= last ? { min: last } : { max: value };
+  if (id === "minutes") {
+    if (mode === "target") return { target: value };
+    if (mode === "exact") return { min: value, max: value };
+  }
+  return { max: value };
 }
 export function sliderPosition(id, range = {}) {
-  if (range.max == null && range.min == null) return offPosition(id);
+  const value = range.target ?? range.max ?? range.min;
+  if (value == null) return offPosition(id);
   const { first, last, step } = sliders[id];
-  const nearest =
-    first + step * Math.round(((range.max ?? range.min) - first) / step);
+  const nearest = first + step * Math.round((value - first) / step);
   return +Math.max(first, Math.min(last, nearest)).toFixed(2);
 }
 export function withinRanges(w, ranges) {
@@ -60,7 +64,8 @@ export function withinRanges(w, ranges) {
   }
   return true;
 }
-export function rangeText(id, { min, max } = {}) {
+export function rangeText(id, { min, max, target } = {}) {
+  if (target != null) return "Target " + target + " min";
   if (min == null && max == null) return "Off";
   if (id === "minutes" && min === 180 && max == null) return "≥ 3 h";
   const fmt = (v) => (id === "ifVal" ? Number(v).toFixed(2) : String(v));

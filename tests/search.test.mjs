@@ -16,6 +16,8 @@ import {
   overrideQuery,
   selectedChips,
   recommend,
+  alternativesFor,
+  stimulusLabel,
 } from "../search.mjs";
 import { workout } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
@@ -41,15 +43,19 @@ test("Duration has a separate inactive position, 15-minute increments and inclus
     values.push(rangeText("minutes", r));
   }
   assert.equal(values.length, 12);
-  assert.deepEqual(values.slice(0, 3), ["Off", "≤ 30 min", "≤ 45 min"]);
-  assert.equal(values.at(-2), "≤ 165 min");
-  assert.equal(values.at(-1), "≥ 3 h");
+  assert.deepEqual(values.slice(0, 3), [
+    "Off",
+    "Target 30 min",
+    "Target 45 min",
+  ]);
+  assert.equal(values.at(-2), "Target 165 min");
+  assert.equal(values.at(-1), "Target 180 min");
   for (const [secs, short, long] of [
     [1800, true, false],
     [1801, false, false],
     [10799, false, false],
     [10800, false, true],
-    [12345, false, true],
+    [12345, false, false],
   ]) {
     const ride = { durationSec: secs, durationMin: Math.ceil(secs / 60) };
     for (const [pos, expected] of [
@@ -58,7 +64,9 @@ test("Duration has a separate inactive position, 15-minute increments and inclus
       [15, true],
     ])
       assert.equal(
-        withinRanges(ride, { minutes: atPosition("minutes", pos) }),
+        withinRanges(ride, {
+          minutes: atPosition("minutes", pos, pos === 30 ? "maximum" : "exact"),
+        }),
         expected,
       );
   }
@@ -81,8 +89,8 @@ test("Each slider clears its own manual bounds without touching the others", () 
 });
 test("Time phrases, ranges, inclusivity and hours", () => {
   for (const [s, n] of [
-    ["30 minutes or less", 30],
-    ["I have 45m", 45],
+    ["an hour 45 training ride", 105],
+    ["an hour and thirty", 90],
     ["an hour and a half", 90],
     ["1h30", 90],
     ["1:30", 90],
@@ -91,7 +99,16 @@ test("Time phrases, ranges, inclusivity and hours", () => {
     ["forty-five minutes", 45],
     ["half an hour", 30],
   ])
-    assert.equal(parseQuery(s).branches[0].limits.minutes?.max, n, s);
+    assert.equal(parseQuery(s).branches[0].limits.minutes?.target, n, s);
+  for (const s of [
+    "45 minutes or less",
+    "I have 45m",
+    "I only have 45 minutes",
+    "up to 45m",
+    "I only have 45 min at threshold",
+    "max 45 min",
+  ])
+    assert.equal(parseQuery(s).branches[0].limits.minutes.max, 45, s);
   assert.deepEqual(search("3 hours or longer"), ["Endurance", "Long"]);
   assert.deepEqual(search("over 3h"), ["Long"]);
   assert.deepEqual(search("under 45 minutes").sort(), ["Spot 30", "Thirty"]);
@@ -128,12 +145,10 @@ test("A short threshold session or a longer sweet spot is a real union", () => {
     "Spot 90",
     "Threshold 45",
   ]);
-  assert.deepEqual(search("threshold 45 min or sweet spot 90 min").sort(), [
-    "Spot 30",
-    "Spot 70",
-    "Spot 90",
-    "Threshold 45",
-  ]);
+  assert.deepEqual(
+    search("threshold up to 45 min or sweet spot up to 90 min").sort(),
+    ["Spot 30", "Spot 70", "Spot 90", "Threshold 45"],
+  );
   assert.deepEqual(search("sweet spot, no VO2, 60 to 75 min"), ["Spot 70"]);
   assert.deepEqual(search("threshold, no sprints, IF ≤ 1 and TSS < 80"), [
     "Threshold 45",
@@ -168,7 +183,7 @@ test("Local constraints survive provider errors and coach chip changes", () => {
     focus: "sweet",
     time: "Any",
   });
-  assert.equal(describeQuery(q), "≤ 45 min · Threshold");
+  assert.equal(describeQuery(q), "Target 45 min · Threshold");
   assert.equal(recommend(lib, q).primaryId, "Threshold 45");
 });
 test("Negated lists stay exclusions across alternatives", () => {
@@ -182,7 +197,10 @@ test("Negated lists stay exclusions across alternatives", () => {
     assert.equal(q.branches.length, 1, note);
     assert.deepEqual(q.branches[0].avoid, [7, 5, 4], note);
     assert.deepEqual(q.branches[0].terms, [], note);
-    assert.deepEqual(search(note).sort(), ["Spot 30", "Thirty"]);
+    const expected = ["Spot 30", "Thirty"];
+    if (q.branches[0].limits.minutes.target)
+      expected.push("Spot 90", "Endurance", "Long");
+    assert.deepEqual(search(note).sort(), expected.sort());
   }
   const alternatives = parseQuery("endurance or sweet spot, no sprints");
   assert.deepEqual(
@@ -217,4 +235,119 @@ test("Exact titles work even when the blocks have a different training focus", (
     searchLibrary([sample("Under 45 min", 60, 70)], parseQuery("under 45 min")),
     [],
   );
+});
+
+function threshold(id, total, work, level = 4) {
+  return workout({
+    id,
+    name: id,
+    level,
+    blocks: [
+      ["Endurance", (total - work) * 60, 65],
+      ["Work", work * 60, 100],
+    ],
+  });
+}
+
+test("Duration and sustained work rank identically via slider and text", () => {
+  const rides = [
+    threshold("brief", 90, 10),
+    threshold("near", 85, 45),
+    threshold("solid", 90, 48),
+    threshold("short", 45, 35),
+  ];
+  const ordered = [rides[2], rides[1], rides[0], rides[3]];
+  assert.deepEqual(
+    searchLibrary(rides, parseQuery("an hour thirty threshold effort")),
+    ordered,
+  );
+  assert.deepEqual(
+    searchLibrary(rides, parseQuery(""), {
+      duration: atPosition("minutes", 90),
+      zones: [4],
+    }),
+    ordered,
+  );
+  assert.deepEqual(
+    searchLibrary(rides, parseQuery("exactly 90 min threshold")),
+    [rides[2], rides[0]],
+  );
+  assert.deepEqual(
+    searchLibrary(rides, parseQuery(""), {
+      duration: atPosition("minutes", 90, "maximum"),
+    }),
+    [rides[0], rides[2], rides[1], rides[3]],
+  );
+  assert.deepEqual(searchLibrary(rides, parseQuery("I only have 85 minutes")), [
+    rides[1],
+    rides[3],
+  ]);
+  const durations = [90, 60, 106, 105, 100].map((n) =>
+    sample(String(n), n, 70),
+  );
+  assert.deepEqual(
+    searchLibrary(durations, parseQuery("an hour forty-five endurance")).map(
+      (w) => w.durationMin,
+    ),
+    [105, 106, 100, 90, 60],
+  );
+});
+test("Wall clock duration and work in zone are separate targets", () => {
+  const q = parseQuery("two hours with 30 minutes at threshold");
+  const best = threshold("ideal", 120, 30);
+  const rides = [
+    threshold("wrong dose", 120, 60),
+    threshold("short", 30, 25),
+    sample("sweet", 120, 92),
+    best,
+  ];
+  assert.deepEqual(searchLibrary(rides, q), [best, rides[0], rides[1]]);
+  assert.equal(stimulusLabel(best, q), "30 min in Threshold");
+  assert.equal(
+    recommend(rides, coachQuery("two hours with 30 minutes at threshold"))
+      .primaryId,
+    "ideal",
+  );
+  assert.deepEqual(search("easy spin, no hard efforts"), ["Thirty"]);
+});
+test("Coach respects progression and allows an explicit readiness override", () => {
+  const rides = [
+    threshold("hard", 90, 50, 9),
+    threshold("steady", 90, 48, 4),
+    lib[0],
+  ];
+  const q = coachQuery("heavy legs, an hour thirty threshold");
+  assert.equal(searchLibrary(rides, q)[0].id, "hard");
+  assert.equal(recommend(rides, q).primaryId, "Thirty");
+  const rec = recommend(rides, q, {}, [], {
+    ignoreReadiness: true,
+    levels: { threshold: 4 },
+  });
+  assert.equal(rec.primaryId, "steady");
+  assert.equal(rec.recovery, false);
+  assert.ok(rec.reason);
+});
+test("Alternatives keep focus and obey the selected direction", () => {
+  const anchor = threshold("original", 90, 40);
+  const rides = [
+    anchor,
+    sample("endurance", 90, 70),
+    threshold("less", 90, 25, 3),
+    threshold("more", 90, 50, 5),
+    threshold("short", 80, 40),
+    threshold("long", 100, 45),
+    threshold("twin", 90, 40),
+  ];
+  for (const [kind, id] of Object.entries({
+    Similar: "twin",
+    Easier: "less",
+    Harder: "more",
+    Shorter: "short",
+    Longer: "long",
+  })) {
+    const ids = alternativesFor(rides, anchor, kind).map((w) => w.id);
+    assert.equal(ids[0], id);
+    assert.ok(!ids.includes("original") && !ids.includes("endurance"));
+    if (kind !== "Similar") assert.equal(ids.length, 1);
+  }
 });

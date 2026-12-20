@@ -78,7 +78,7 @@ function normalize(text) {
       (_, n) => Number(n) * 60 + 30 + "min",
     )
     .replace(/\bhalf (?:an? )?(hour|hr)\b/g, "30min")
-    .replace(/\b(?:an?|1) (?:hour|hr)\b(?!\s*\d)/g, "60min")
+    .replace(/\ban? (?:hour|hr)\b/g, "1 hour")
     .replace(
       /\b(\d+)\s*(?:hours?|hrs?|h)\s*(?:and )?(\d{1,2})(?:\s*(?:minutes?|mins?|m))?\b/g,
       (_, h, m) => String(Number(h) * 60 + Number(m)) + "min",
@@ -228,6 +228,9 @@ function addLimit(out, key, n, op, after = "") {
   }
 }
 const asMinutes = (n, u) => +n * (u?.startsWith("h") ? 60 : 1);
+const capacity =
+  /\b(?:only|just|have|got|spare|within|can ride|time limit|window|upperbound)\s*$/;
+
 function parseClause(input) {
   const out = {
     limits: {},
@@ -268,6 +271,25 @@ function parseClause(input) {
       return " ";
     },
   );
+  // A block of work inside the ride has its own target, independent of
+  // wall-clock time. Count the actual blocks even in mixed-zone sessions.
+  text = text.replace(
+    /\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\s+(?:at|in)\s+(z[1-7]|threshold|ftp|endurance|recovery|tempo|vo2|sweetspot|anaerobic|sprint)\b/g,
+    (match, n, unit, word, pos, source) => {
+      const before = source.slice(0, pos);
+      if (capacity.test(before) || /(?:[<>=]|exactly)\s*$/.test(before))
+        return match;
+      const id = word.startsWith("z")
+        ? +word[1]
+        : focusMap.find(([, re]) => word.match(re))[0];
+      (out.zoneTimes ??= []).push({
+        id,
+        minutes: asMinutes(n, unit),
+        literal: word.startsWith("z"),
+      });
+      return " ";
+    },
+  );
   const metric = (k) =>
     k === "if" || k.startsWith("intensity") ? "ifVal" : "tss";
   text = text.replace(
@@ -287,7 +309,16 @@ function parseClause(input) {
   );
   text = text.replace(
     /(<=|>=|<|>|=|exactly\s+)?\s*(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b\s*(\+|lowerbound|upperbound)?/g,
-    (_, op, n, u, after) => {
+    (match, op, n, u, after, pos, source) => {
+      const available =
+        capacity.test(source.slice(0, pos)) ||
+        /^\s*(?:available|left|before|to ride|window|only)\b/.test(
+          source.slice(pos + match.length),
+        );
+      if (!op && !after && !available) {
+        (out.limits.minutes ??= {}).target = asMinutes(n, u);
+        return " ";
+      }
       addLimit(
         out,
         "minutes",
@@ -350,11 +381,20 @@ export function parseQuery(raw = "") {
         b.terms.length ||
         b.avoid.length ||
         b.intervals.length ||
+        b.zoneTimes ||
         b.anyTime ||
         Object.keys(b.limits).length,
     );
   if (!branches.length) branches.push(parseClause(""));
   const withTime = branches.filter((b) => b.limits.minutes);
+  // “45 minutes threshold or longer sweet spot” splits at 45 minutes.
+  if (
+    withTime.length === 1 &&
+    branches.some((b) => !b.limits.minutes && b.order === "long")
+  ) {
+    const time = withTime[0].limits.minutes;
+    if (time.target != null) withTime[0].limits.minutes = { max: time.target };
+  }
   const byMetric = Object.fromEntries(
     ["ifVal", "tss"].map((k) => [k, branches.filter((b) => b.limits[k])]),
   );
@@ -373,13 +413,14 @@ export function parseQuery(raw = "") {
       if (values.length === 1 && !b.limits[key])
         b.limits[key] = { ...values[0].limits[key] };
     }
-    if (tired && !b.focus.length) b.focus = [1];
+    if (b.avoid.includes("hard") && b.focus[0] === "easy") b.focus = [1];
   }
   const query = { branches, tired };
   if (
     !tired &&
     branches.length === 1 &&
     !branches[0].avoid.length &&
+    !branches[0].zoneTimes &&
     !Object.keys(branches[0].limits).length &&
     raw.trim()
   )
@@ -394,6 +435,8 @@ export function describeQuery(q) {
     if (b.title) tags.push("“" + b.title + "”");
     for (const [k, v] of Object.entries(b.limits)) {
       const name = k === "minutes" ? "min" : k === "tss" ? "TSS" : "IF";
+      if (v.target != null) tags.push("Target " + fmt(v.target) + " min");
+      if (v.min == null && v.max == null) continue;
       const value =
         v.min != null && v.max != null
           ? v.min === v.max
@@ -406,6 +449,10 @@ export function describeQuery(q) {
     }
     if (b.anyTime && !b.limits.minutes) tags.push("Any duration");
     if (b.focus.length) tags.push(b.focus.map((id) => labels[id]).join(" / "));
+    for (const z of b.zoneTimes || [])
+      tags.push(
+        fmt(z.minutes) + " min in " + (z.literal ? "Z" + z.id : labels[z.id]),
+      );
     for (const id of b.avoid) tags.push("No " + labels[id]);
     for (const { count, seconds } of b.intervals)
       tags.push(
@@ -484,7 +531,36 @@ function fits(n, r) {
     (r.max != null && (r.openMax ? n >= r.max : n > r.max))
   );
 }
-function evaluate(w, b) {
+function workSeconds(w, id, literal = false) {
+  if (id === "sweet") return details(w).sweet;
+  if (id === 4 && !literal) return details(w).threshold;
+  return w.zones[id];
+}
+
+function category(w) {
+  return w.isSweetSpot && details(w).sweet > details(w).threshold
+    ? "sweet"
+    : [
+        "",
+        "recovery",
+        "endurance",
+        "tempo",
+        "threshold",
+        "vo2",
+        "anaerobic",
+        "sprint",
+      ][w.zone];
+}
+
+export function stimulusLabel(w, query) {
+  const z = query?.branches.find((b) => b.zoneTimes)?.zoneTimes[0];
+  const id = z?.id ?? (category(w) === "sweet" ? "sweet" : w.zone);
+  const sec = workSeconds(w, id, z?.literal);
+  const amount = sec < 60 ? sec + " s" : fmt(sec / 60) + " min";
+  return amount + " in " + (z?.literal ? "Z" + id : labels[id]);
+}
+
+function evaluate(w, b, levels) {
   const minutes = w.durationSec == null ? w.durationMin : w.durationSec / 60;
   for (const key in b.limits)
     if (!fits(key === "minutes" ? minutes : w[key], b.limits[key])) return;
@@ -493,6 +569,11 @@ function evaluate(w, b) {
   const id = b.focus.find((id) => hasFocus(w, id));
   if (b.focus.length && !id) return;
   let score = 0;
+  for (const z of b.zoneTimes || []) {
+    const actual = workSeconds(w, z.id, z.literal) / 60;
+    if (!actual) return;
+    score -= Math.abs(actual - z.minutes) * 0.08;
+  }
   for (const target of b.intervals) {
     let count = 0;
     for (const block of w.intervals) {
@@ -511,53 +592,88 @@ function evaluate(w, b) {
     else if (words.some((t) => near(term, t))) score += 1;
     else return;
   }
-  if (id === "sweet")
-    score +=
-      details(w).sweet / (minutes * 60) +
-      Number(/sweet[ -]?spot|\bsst\b/.test(details(w).title));
-  else if (typeof id === "number") {
-    const fraction = w.zones[id] / (60 * minutes);
-    const target = [0, 0.5, 0.68, 0.78, 0.85, 0.88, 0.86, 0.8][id];
-    score +=
-      Math.min(1, fraction / [1, 0.8, 0.6, 0.35, 0.28, 0.16, 0.08, 0.02][id]) -
-      Math.abs(w.ifVal - target);
-    if (
-      details(w).title.includes(
-        [
-          "",
-          "recovery",
-          "endurance",
-          "tempo",
-          "threshold",
-          "vo2",
-          "anaerobic",
-          "sprint",
-        ][id],
-      )
-    )
-      score += 0.18;
+  // Reward sustained work in the focus zone. A little extra work can
+  // outweigh a few minutes of duration error, never a wildly different ride.
+  if (id === "sweet" || typeof id === "number") {
+    const fraction = workSeconds(w, id) / (60 * minutes);
+    const typical =
+      id === "sweet" ? 0.55 : [1, 1, 0.85, 0.6, 0.55, 0.3, 0.16, 0.04][id];
+    score += Math.min(1, fraction / typical) + fraction * 0.1;
   } else if (id === "hard") score += Math.min(1.15, w.ifVal);
-  const cap = b.limits.minutes?.max;
-  if (b.order) score += ((b.order === "long" ? 1 : -1) * minutes) / 30;
-  else if (cap) score += minutes / cap;
+
+  const level = levels?.[category(w)];
+  if (level != null) score -= Math.min(0.45, Math.abs(level - w.level) * 0.08);
+  const target = b.limits.minutes?.target;
+  if (target != null) score -= Math.abs(minutes - target) * 0.045;
   return score;
 }
-export function searchLibrary(library, q) {
+
+const isTest = (w) => /\b(?:ftp|ramp) test\b/i.test(w.name);
+
+export function alternativesFor(library, anchor, kind = "Similar") {
+  const focus = category(anchor);
+  const fraction = (w) =>
+    workSeconds(w, focus === "sweet" ? "sweet" : anchor.zone) / w.durationSec;
+  const rows = [];
+  for (const w of library) {
+    if (w.id === anchor.id || category(w) !== focus || isTest(w)) continue;
+    const seconds = w.durationSec - anchor.durationSec;
+    const level = w.level - anchor.level;
+    if (
+      (kind === "Shorter" && seconds >= 0) ||
+      (kind === "Longer" && seconds <= 0) ||
+      (kind === "Easier" && level >= 0) ||
+      (kind === "Harder" && level <= 0)
+    )
+      continue;
+    const cost =
+      Math.abs(seconds) / 600 +
+      Math.abs(level) +
+      2 * Math.abs(fraction(w) - fraction(anchor));
+    rows.push({ w, cost });
+  }
+  return rows.sort((a, b) => a.cost - b.cost).map(({ w }) => w);
+}
+
+export function searchLibrary(library, q, { duration, zones, levels } = {}) {
   // Score each alternative on its own scale and interleave by rank. Otherwise
   // a request preferring longer sessions can bury every short alternative.
-  const groups = q.branches.map((b) => {
+  const groups = q.branches.map((branch) => {
+    const b = { ...branch, limits: { ...branch.limits } };
+    // Enforce both sets of bounds. A slider target orders the remaining
+    // results even when the typed request adds a time limit.
+    if (duration?.target != null)
+      b.limits.minutes = { ...b.limits.minutes, target: duration.target };
+    else if (duration && !b.limits.minutes) b.limits.minutes = duration;
+    if (zones?.length && !b.focus.length) b.focus = zones;
     const rows = [];
     for (const w of library) {
       // The library also serves as a title lookup. A workout's proper name
       // can contain zone or time words that don't describe its actual blocks.
+      if (zones?.length && !zones.includes(w.zone)) continue;
+      if (
+        duration &&
+        duration !== b.limits.minutes &&
+        !fits(w.durationSec / 60, duration)
+      )
+        continue;
       if (q.lookup && details(w).title === q.lookup) {
         rows.push({ w, score: Infinity });
         continue;
       }
-      const score = evaluate(w, b);
+      const score = evaluate(w, b, levels);
       if (score != null) rows.push({ w, score });
     }
-    rows.sort((a, b) => b.score - a.score);
+    const time = b.limits.minutes;
+    const order =
+      b.order || (time?.max != null && time.target == null ? "long" : "");
+    rows.sort((a, b) => {
+      if (order && Number.isFinite(a.score) && Number.isFinite(b.score)) {
+        const delta = a.w.durationSec - b.w.durationSec;
+        if (delta) return order === "long" ? -delta : delta;
+      }
+      return b.score - a.score;
+    });
     return rows;
   });
   if (groups.length === 1) return groups[0].map((x) => x.w);
@@ -586,7 +702,7 @@ export function coachQuery(raw, ai = {}) {
         b.limits.minutes = { max: ai.minutes };
       else if (empty) b.limits.minutes = { max: 60 };
     }
-    if (!b.focus.length) {
+    if (!b.focus.length && !b.zoneTimes) {
       if (suggested && labels[suggested] && !b.avoid.includes(suggested))
         b.focus = [suggested];
       else if (
@@ -624,6 +740,7 @@ export function overrideQuery(source, which, value) {
       else b.limits.minutes = { max: parseInt(value) };
     } else {
       const id = focusIds[value];
+      delete b.zoneTimes;
       b.focus = id ? [id] : [];
       b.avoid = [];
     }
@@ -644,8 +761,8 @@ export function selectedChips(q) {
     time:
       !uniform || minutes?.min != null || minutes?.openMax
         ? ""
-        : minutes?.max
-          ? minutes.max + "m"
+        : minutes?.target != null || minutes?.max != null
+          ? (minutes.target ?? minutes.max) + "m"
           : "Any",
     focus: Object.keys(focusIds).find((k) => focusIds[k] === focus) ?? "",
   };
@@ -658,6 +775,7 @@ export function preferences(note, time, focus, ai = {}) {
     id = b.focus[0] || focusIds[ai.focus] || ai.zone || focusIds[focus];
   return {
     minutes:
+      b.limits.minutes?.target ??
       b.limits.minutes?.max ??
       (Number.isInteger(ai.minutes) && ai.minutes >= 1 && ai.minutes <= 720
         ? ai.minutes
@@ -666,7 +784,13 @@ export function preferences(note, time, focus, ai = {}) {
     tired: q.tired || ai.tired === true,
   };
 }
-export function recommend(library, prefs, load = {}, logs = []) {
+export function recommend(
+  library,
+  prefs,
+  load = {},
+  logs = [],
+  { ignoreReadiness, levels } = {},
+) {
   const recent = logs.some(
     (l) =>
       Date.now() >= l.start &&
@@ -684,28 +808,36 @@ export function recommend(library, prefs, load = {}, logs = []) {
           : "";
   const query = prefs.branches
     ? structuredClone(prefs)
-    : parseQuery("z" + prefs.zone + " " + prefs.minutes + "min");
+    : parseQuery("z" + prefs.zone + " up to " + prefs.minutes + "min");
   delete query.lookup;
-  if (reason)
+  const recovery = !!reason && !ignoreReadiness;
+  if (recovery)
     for (const b of query.branches) {
       b.focus = [1];
+      delete b.zoneTimes;
       delete b.title;
       b.intervals = [];
       b.terms = [];
       b.order = "";
       // A readiness suggestion may be shorter but cannot exceed available time.
       b.limits.minutes = {
-        max: Math.min(60, b.limits.minutes?.max ?? 60),
+        max: Math.min(
+          60,
+          b.limits.minutes?.max ?? 60,
+          b.limits.minutes?.target ?? 60,
+        ),
         openMax: b.limits.minutes?.openMax,
       };
       if (b.limits.ifVal) delete b.limits.ifVal.min;
       if (b.limits.tss) delete b.limits.tss.min;
     }
-  const list = searchLibrary(library, query).filter(
-    (w) => w.ifVal <= 1.05 && !/\b(?:ftp|ramp) test\b/i.test(w.name),
+  const list = searchLibrary(library, query, { levels }).filter(
+    (w) => w.ifVal <= 1.05 && !isTest(w),
   );
   const readable = describeQuery(query) || "All workouts";
   return {
+    reason,
+    recovery,
     primaryId: list[0]?.id,
     backupId: list.find((w) => w.name !== list[0]?.name)?.id,
     matches: list.map((w) => w.id),
@@ -714,7 +846,7 @@ export function recommend(library, prefs, load = {}, logs = []) {
     query,
     summary: readable,
     rationale:
-      (reason ? reason + " Consider rest or an easy spin. " : "") +
+      (recovery ? reason + " Consider rest or an easy spin. " : "") +
       readable +
       " • " +
       (list.length

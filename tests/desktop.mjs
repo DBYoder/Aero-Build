@@ -162,10 +162,13 @@ try {
   for (const el of [duration, stress, intensity])
     assert.equal(await el.getAttribute("aria-valuetext"), "Off");
   await changeRange(duration, 30);
-  await waitText("≤ 30 min");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "Target 30 min");
+  const mode = w.getByLabel("Duration mode");
+  await mode.selectOption("maximum");
   assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 30 min");
+  await mode.selectOption("exact");
   await changeRange(duration, 180);
-  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "180 min");
   await changeRange(stress, 60);
   await changeRange(intensity, 0.85);
   await w.getByText("Minimums & exact ranges").click();
@@ -173,7 +176,7 @@ try {
   await changeRange(stress, 15);
   assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
   assert.equal(await intensity.getAttribute("aria-valuetext"), "≤ 0.85");
-  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "180 min");
   await w.getByText("Minimums & exact ranges").click();
   await click("Show all");
   await w
@@ -182,6 +185,33 @@ try {
   await waitText("Longer first");
   await shot("library");
   await click("Show all");
+  if (process.env.AERO_CATALOG) {
+    await changeRange(duration, 105);
+    await mode.selectOption("exact");
+    const rideCards = w.locator("[data-workout-seconds]");
+    await rideCards.first().waitFor();
+    for (const card of await rideCards.all())
+      assert.equal(await card.getAttribute("data-workout-seconds"), "6300");
+    await click("Show all");
+    await w
+      .getByLabel("Search workouts")
+      .fill("an hour thirty threshold effort");
+    await waitText("Target 90 min · Threshold");
+    await waitText("min in Threshold");
+    await click("Alternatives");
+    for (const kind of ["Similar", "Easier", "Harder", "Shorter", "Longer"]) {
+      await click(kind);
+      assert.equal(
+        await w
+          .getByRole("button", { name: kind, exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+    }
+    await click("Back to results");
+    await waitText("Target 90 min · Threshold");
+  }
+  await click("Show all");
   await click("Today's Coach");
   await w
     .getByLabel("Coach check-in")
@@ -189,6 +219,10 @@ try {
   await click("Ask Coach");
   await waitText("You reported fatigue");
   await shot("fatigue");
+  await click("Use my request");
+  await waitText("≤ 45 min · Endurance");
+  await click("Use coach suggestion");
+  await waitText("You reported fatigue");
   await w.getByLabel("Coach check-in").fill("");
   await click("Ask Coach");
   await click("Settings");
@@ -318,7 +352,7 @@ try {
   await w.getByLabel("Coach check-in").fill("30 minutes recovery");
   await click("Ask Coach");
   await waitText("Showing local results");
-  await waitText("≤ 30 min · Recovery");
+  await waitText("Target 30 min · Recovery");
   await w.unroute("**/api/coach");
   await w.route("**/api/wellness", (r) =>
     r.fulfill({

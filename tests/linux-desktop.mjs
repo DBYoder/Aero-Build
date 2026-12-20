@@ -25,6 +25,15 @@ try {
     app = await launch(process.env.AERO_PREVIOUS);
     const prev = await app.firstWindow();
     await prev.getByText("Today's Smart Coach", { exact: true }).waitFor();
+    if (process.env.AERO_EXPECT_UPDATE) {
+      await prev.getByRole("button", { name: "Settings", exact: true }).click();
+      await prev.getByRole("button", { name: "Check for updates" }).click();
+      const message = "Available on GitHub • " + process.env.AERO_EXPECT_UPDATE;
+      await prev
+        .getByText(message, { exact: true })
+        .waitFor({ timeout: 20000 });
+      console.log("Previous build detected", process.env.AERO_EXPECT_UPDATE);
+    }
     await prev.evaluate(() => {
       const profile = JSON.parse(localStorage.getItem("aero:profile"));
       localStorage.setItem(

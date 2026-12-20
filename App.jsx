@@ -35,6 +35,7 @@ import {
 import Month from "./Month";
 import Planner from "./Planner.jsx";
 import {
+  defaultProgressionLevels,
   calculateRampTestResult,
   computeLocalLoadState,
   createRampTestWorkout,
@@ -45,6 +46,8 @@ import {
   parseQuery,
   describeQuery,
   searchLibrary,
+  alternativesFor,
+  stimulusLabel,
   coachQuery,
   selectedChips,
   overrideQuery,
@@ -193,6 +196,13 @@ function AeroTrainerApp() {
   const [libFavOnly, setLibFavOnly] = useState(false);
   const [favorites, setFavorites] = useSaved("favorites", []);
   const [ranges, setRanges] = useState({});
+  const [durationMode, setDurationMode] = useState("target");
+  const [alternativeView, setAlternativeView] = useState(null);
+  function findAlternatives(anchor, kind = "Similar") {
+    setAlternativeView({ anchor, kind });
+    setActiveTab("library");
+    window.scrollTo(0, 0);
+  }
   const [libSort, setLibSort] = useState("recommended");
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
 
@@ -482,6 +492,7 @@ function AeroTrainerApp() {
     setSyncing(false);
     return includeProfile && athlete.status === "fulfilled" ? athlete.value : null;
   }
+  const [override, setOverride] = useState(null);
   const coachRec = useMemo(
     () =>
       recommend(WORKOUT_LIBRARY, pref, loadState, [
@@ -491,8 +502,14 @@ function AeroTrainerApp() {
           rpe: a.rpe,
           ifVal: a.intensity == null ? 0 : a.intensity / 100,
         })),
-      ]),
-    [WORKOUT_LIBRARY, pref, loadState, recentLogs, activities],
+      ], {
+        ignoreReadiness: override?.pref === pref && override.loadState === loadState,
+        levels: {
+          ...defaultProgressionLevels(profile.ftp, profile.weightKg, profile.experience),
+          ...profile.progressionLevels,
+        },
+      }),
+    [WORKOUT_LIBRARY, pref, loadState, recentLogs, activities, override, profile],
   );
   const primaryWorkout = WORKOUT_LIBRARY.find(
     (w) => w.id === ((swap && coachRec.backupId) || coachRec.primaryId),
@@ -565,23 +582,29 @@ function AeroTrainerApp() {
   );
   const searchResults = useMemo(
     () =>
-      libQuery ? searchLibrary(WORKOUT_LIBRARY, libQuery) : WORKOUT_LIBRARY,
-    [libQuery, WORKOUT_LIBRARY],
+      libQuery || libZones.length || ranges.minutes
+        ? searchLibrary(WORKOUT_LIBRARY, libQuery || parseQuery(""), {
+            duration: ranges.minutes, zones: libZones,
+          })
+        : WORKOUT_LIBRARY,
+    [libQuery, libZones, ranges.minutes, WORKOUT_LIBRARY],
   );
   const filteredLibrary = useMemo(() => {
+    if (alternativeView)
+      return alternativesFor(WORKOUT_LIBRARY, alternativeView.anchor, alternativeView.kind);
     const ranks = new Map(coachRec.matches.map((id, i) => [id, i]));
+    const { minutes, ...metrics } = ranges;
     let list = searchResults.filter((w) => {
       if (onlyMatches && !ranks.has(w.id)) return false;
       if (source && w.source !== source) return false;
-      if (libZones.length > 0 && !libZones.includes(w.zone)) return false;
       if (libFavOnly && !favorites.includes(w.id)) return false;
-      return withinRanges(w, ranges);
+      return withinRanges(w, metrics);
     });
     if (libSort === "shortest")
       list = [...list].sort((a, b) => a.durationMin - b.durationMin);
     if (libSort === "tss") list = [...list].sort((a, b) => b.tss - a.tss);
     if (libSort === "if") list = [...list].sort((a, b) => b.ifVal - a.ifVal);
-    if (libSort === "recommended" && !libQuery)
+    if (libSort === "recommended" && onlyMatches && !libQuery && !libZones.length && !minutes)
       list.sort(
         (a, b) =>
           Number(b.id === primaryWorkout?.id) -
@@ -591,6 +614,8 @@ function AeroTrainerApp() {
     return list;
   }, [
     searchResults,
+    alternativeView,
+    WORKOUT_LIBRARY,
     libQuery,
     libZones,
     libFavOnly,
@@ -604,6 +629,8 @@ function AeroTrainerApp() {
   ]);
   useEffect(() => setPage(0), [filteredLibrary]);
   function clearFilters(matches = false) {
+    setAlternativeView(null);
+    setDurationMode("target");
     setRanges({});
     setLibSearch("");
     setLibZones([]);
@@ -1321,6 +1348,20 @@ function AeroTrainerApp() {
                 )}
               </div>
 
+              {coachRec.reason && (
+                <div className="flex flex-wrap gap-3 items-center text-sm text-amber-200">
+                  {coachRec.recovery ? "Recovery suggested" : coachRec.reason}
+                  <button
+                    className="action text-emerald-300"
+                    onClick={() => {
+                      setOverride(coachRec.recovery ? { pref, loadState } : null);
+                      setSwap(false);
+                    }}
+                  >
+                    {coachRec.recovery ? "Use my request" : "Use coach suggestion"}
+                  </button>
+                </div>
+              )}
               {!primaryWorkout ? (
                 <div className="glass-1 rounded-3xl p-5 text-sm">
                   {coachRec.rationale}
@@ -1363,6 +1404,7 @@ function AeroTrainerApp() {
                       <div className="flex flex-wrap items-center gap-3 text-sm text-[#A1A7B8] font-semibold tabular">
                         <span>{primaryWorkout.durationMin} min</span>
                         <span>•</span>
+                        <span>{stimulusLabel(primaryWorkout, coachRec.query)} · Level {primaryWorkout.level}</span>
                         <span>{primaryWorkout.tss} TSS</span>
                         <span>•</span>
                         <span>{primaryWorkout.ifVal.toFixed(2)} IF</span>
@@ -1401,6 +1443,12 @@ function AeroTrainerApp() {
                       className="text-emerald-300 ml-2 font-bold"
                     >
                       See matches →
+                    </button>
+                    <button
+                      className="text-cyan-300 ml-3 font-bold"
+                      onClick={() => findAlternatives(primaryWorkout)}
+                    >
+                      Alternatives
                     </button>
                     <button
                       onClick={() => setScheduleModalWorkout(primaryWorkout)}
@@ -1539,6 +1587,29 @@ function AeroTrainerApp() {
 
           {activeTab === "library" && (
             <div className="space-y-5">
+              {alternativeView ? (
+                <section className="glass-1 p-4 rounded-2xl space-y-3">
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <b>Alternatives to {alternativeView.anchor.name}</b>
+                    <span>{alternativeView.anchor.durationMin} min · Level {alternativeView.anchor.level}</span>
+                    <button className="action ml-auto" onClick={() => setAlternativeView(null)}>
+                      Back to results
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {["Similar", "Easier", "Harder", "Shorter", "Longer"].map((kind) => (
+                      <button key={kind} className={"action " + (alternativeView.kind === kind ? "text-emerald-300 bg-emerald-400/15" : "")}
+                        aria-pressed={alternativeView.kind === kind}
+                        onClick={() => findAlternatives(alternativeView.anchor, kind)}
+                      >
+                        {kind}
+                      </button>
+                    ))}
+                    <span>{filteredLibrary.length} matches across all sources</span>
+                  </div>
+                </section>
+              ) : (
+              <>
               <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs">
                 <button
                   className="action text-emerald-300"
@@ -1634,7 +1705,7 @@ function AeroTrainerApp() {
                     onChange={(e) => setLibSort(e.target.value)}
                     className="px-3.5 py-2.5 rounded-2xl bg-black/45 border border-white/15 text-xs font-bold text-white outline-none"
                   >
-                    <option value="recommended">Sort: Recommended</option>
+                    <option value="recommended">Sort: Best match</option>
                     <option value="shortest">Sort: Shortest Duration</option>
                     <option value="tss">Sort: Highest TSS</option>
                     <option value="if">Sort: Highest IF</option>
@@ -1685,7 +1756,7 @@ function AeroTrainerApp() {
                     <>
                       <span>Try</span>
                       {[
-                        "≤ 30 min, hard",
+                        "90 min threshold",
                         "3×10 threshold",
                         "Sweet Spot, no sprints",
                         "Z2, TSS under 65",
@@ -1730,7 +1801,7 @@ function AeroTrainerApp() {
                               }
                         }
                       >
-                        {z.short} • {z.name.split(" ")[0]}
+                        {z.short} • {z.id === 4 ? "Threshold" : z.name.split(" ")[0]}
                       </button>
                     );
                   })}
@@ -1752,8 +1823,10 @@ function AeroTrainerApp() {
                     {customMessage}
                   </p>
                 )}
-                <WorkoutFilters ranges={ranges} setRanges={setRanges} />
+                <WorkoutFilters ranges={ranges} setRanges={setRanges} mode={durationMode} setMode={setDurationMode} />
               </div>
+              </>
+              )}
 
               {filteredLibrary.length > 12 && (
                 <div className="flex items-center gap-3 text-xs">
@@ -1775,7 +1848,7 @@ function AeroTrainerApp() {
                 </div>
               )}
               {!filteredLibrary.length && (
-                <p>No matching workouts. Try Show all to reset the filters.</p>
+                <p>{alternativeView ? "No alternatives in that direction. Try Similar or go back to results." : "No matching workouts. Try Show all to reset the filters."}</p>
               )}
               {/* Workout Cards Grid */}
               <div className="grid md:grid-cols-2 gap-4">
@@ -1785,6 +1858,7 @@ function AeroTrainerApp() {
                   return (
                     <div
                       key={w.id}
+                      data-workout-seconds={w.durationSec}
                       className="glass-1 rounded-3xl p-4 flex flex-col justify-between space-y-3 hover:border-white/25 transition"
                     >
                       <div>
@@ -1839,6 +1913,10 @@ function AeroTrainerApp() {
                       </div>
 
                       <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span>{stimulusLabel(w, alternativeView ? null : libQuery || (onlyMatches ? coachRec.query : null))} · Level {w.level}</span>
+                          <button className="text-cyan-300 font-bold" onClick={() => findAlternatives(w)}>Alternatives</button>
+                        </div>
                         <div className="flex items-center justify-between text-xs font-bold text-[#A1A7B8] tabular pt-1">
                           <span>{w.durationMin} min</span>
                           <span>{w.tss} TSS</span>

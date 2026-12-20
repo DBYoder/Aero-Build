@@ -7,11 +7,12 @@ import {
   rangeText,
 } from "./filters.mjs";
 
-export default function WorkoutFilters({ ranges, setRanges }) {
+export default function WorkoutFilters({ ranges, setRanges, mode, setMode }) {
   function set(id, range) {
     setRanges((prev) => {
       const next = { ...prev };
-      if (range.min == null && range.max == null) delete next[id];
+      if (range.min == null && range.max == null && range.target == null)
+        delete next[id];
       else next[id] = range;
       return next;
     });
@@ -30,6 +31,25 @@ export default function WorkoutFilters({ ranges, setRanges }) {
                   {def.label}
                   {id !== "minutes" ? " (" + def.unit + ")" : ""}
                 </label>
+                {id === "minutes" && (
+                  <select
+                    aria-label="Duration mode"
+                    className="bg-slate-900 rounded px-1 py-0.5 text-slate-200"
+                    value={mode}
+                    onChange={(e) => {
+                      setMode(e.target.value);
+                      if (r)
+                        set(
+                          id,
+                          atPosition(id, sliderPosition(id, r), e.target.value),
+                        );
+                    }}
+                  >
+                    <option value="target">Target</option>
+                    <option value="maximum">Maximum</option>
+                    <option value="exact">Exact</option>
+                  </select>
+                )}
                 <output
                   htmlFor={"filter-" + id}
                   style={{ color: active ? def.color : "#94a3b8" }}
@@ -47,7 +67,7 @@ export default function WorkoutFilters({ ranges, setRanges }) {
                 value={sliderPosition(id, r)}
                 aria-valuetext={text}
                 onChange={(e) =>
-                  set(id, atPosition(id, Number(e.target.value)))
+                  set(id, atPosition(id, Number(e.target.value), mode))
                 }
                 style={{ accentColor: active ? def.color : "#94a3b8" }}
                 className="block w-full cursor-pointer"
@@ -65,8 +85,16 @@ export default function WorkoutFilters({ ranges, setRanges }) {
                 >
                   Off
                 </button>
-                <span>{rangeText(id, { max: def.first })}</span>
-                <span>{rangeText(id, atPosition(id, def.last))}</span>
+                <span>
+                  {id === "minutes"
+                    ? "30 min"
+                    : rangeText(id, { max: def.first })}
+                </span>
+                <span>
+                  {id === "minutes"
+                    ? "180 min"
+                    : rangeText(id, atPosition(id, def.last))}
+                </span>
               </div>
             </div>
           );
@@ -99,7 +127,8 @@ export default function WorkoutFilters({ ranges, setRanges }) {
                       placeholder={key === "min" ? "Min" : "Max"}
                       onChange={(e) =>
                         set(id, {
-                          ...r,
+                          min: r.min,
+                          max: r.max,
                           [key]:
                             e.target.value === ""
                               ? undefined

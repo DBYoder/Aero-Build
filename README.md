@@ -1,8 +1,16 @@
-# Aero Trainer 0.4.3
+# Aero Trainer 0.4.4
 
 Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
 ![The local coach with a 60-minute endurance workout](docs/coach.png)
+
+## Linux beta 0.4.4
+
+- **Target** ranks rides near your duration and rewards sustained time at the requested intensity. Try “an hour forty-five endurance” or “an hour thirty threshold”. Workouts may run longer than the target.
+- **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the IF and TSS limits still apply.
+- **Time in zone** is separate from total duration. Try “two hours with 30 minutes at threshold”. Both are approximate targets. Workout cards show actual work time and difficulty. Threshold counts blocks above 94% through 105% FTP, separately from Sweet Spot.
+- **Alternatives** searches all sources for a similar training focus. Compare easier, harder, shorter or longer rides and return to your filters with **Back to results**.
+- **Smart Coach** considers progression and readiness. Select **Use my request** to override a recovery suggestion for this request. Library searches work independently unless you select **Coach matches**.
 
 ## Linux beta 0.4.3
 
@@ -119,7 +127,7 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 ### Build a release
 
-Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.3/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.4/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
 From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
 
