@@ -234,12 +234,22 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         with patch(
             "aero.fetch",
             AsyncMock(
-                return_value={"ctl": 45, "sleepSecs": 26000, "comments": "private"}
+                return_value={
+                    "ctl": 45,
+                    "hrv": 60,
+                    "restingHR": 52,
+                    "sleepSecs": 26000,
+                    "comments": "private",
+                }
             ),
         ) as call:
             res = await api(req)
             self.assertEqual(res.status, 200)
-            self.assertIn('"ctl": 45', res.text)
+            wellness = json.loads(res.text)
+            self.assertEqual(wellness["ctl"], 45)
+            self.assertEqual(wellness["hrv"], 60)
+            self.assertEqual(wellness["restingHR"], 52)
+            self.assertEqual(wellness["sleepSecs"], 26000)
             self.assertNotIn("private", res.text)
             self.assertTrue(
                 call.call_args.args[2].endswith("/athlete/0/wellness/2026-12-15")

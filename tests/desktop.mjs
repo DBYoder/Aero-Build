@@ -373,7 +373,7 @@ try {
   assert.equal(await field("ftp"), "235");
   assert.equal(await field("weightKg"), "176.4");
   assert.equal(await field("maxHr"), "190");
-  assert.equal(await field("restingHr"), "47");
+  assert.equal(await field("restingHr"), "52"); // Daily wellness fills the missing profile value.
   await click("Today's Coach");
   await w.getByLabel("Intervals.icu API key", { exact: true }).fill("");
   await w
