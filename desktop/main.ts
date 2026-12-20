@@ -1,5 +1,5 @@
 import { atomicWrite, riderStore } from "./profile";
-import { checkLinuxUpdate, releasesUrl } from "./updates";
+import { checkLinuxUpdate, releasesUrl, installedRelease, managedInstall, stageRelease, updateFailure, activateRelease } from "./updates";
 import { position, restoreFullscreen } from "./display";
 import { Diagnostics } from "./diagnostics";
 import {
@@ -446,7 +446,74 @@ function handlers() {
   const rider = riderStore(store);
   ipc("readProfile", rider.read);
   ipc("savePreference", rider.save);
-  ipc("checkUpdates", () => checkLinuxUpdate(app.getVersion()));
+  const dataHome =
+    process.env.XDG_DATA_HOME || path.join(app.getPath("home"), ".local/share");
+  const installDir = path.join(testing ? store : dataHome, "aero-desktop");
+  const installed = installedRelease(
+    path.dirname(process.execPath),
+    app.getVersion(),
+  );
+  const managed = () =>
+    process.platform === "linux" &&
+    process.arch === "x64" &&
+    app.isPackaged &&
+    managedInstall(installDir, process.execPath);
+  let offered = "",
+    staged = "";
+  let download: AbortController | undefined;
+  app.once("before-quit", () => {
+    download?.abort();
+    if (staged) {
+      try {
+        fs.rmSync(staged, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+  ipc("checkUpdates", async () => {
+    if (staged || download)
+      return { latest: offered, ready: !!staged, canInstall: true };
+    const result = await checkLinuxUpdate(installed);
+    if (!download && !staged) offered = result.latest || "";
+    return { ...result, canInstall: managed() };
+  });
+  ipc("downloadUpdate", async (tag) => {
+    if (
+      !offered ||
+      offered !== tag ||
+      !managed() ||
+      quitting ||
+      download ||
+      staged
+    )
+      return { error: "Check for updates again before downloading." };
+    if (riding) return { error: "Finish your ride before updating." };
+    download = new AbortController();
+    try {
+      staged = await stageRelease(installDir, offered, download.signal);
+      return { ready: true };
+    } catch (err) {
+      return { error: updateFailure(err) + " Your installation is unchanged." };
+    } finally {
+      download = undefined;
+    }
+  });
+  ipc("installUpdate", (tag) => {
+    if (riding || quitting)
+      return { error: "Finish your ride before updating." };
+    if (!staged || tag !== offered || !managed())
+      return { error: "Installation changed. Restart Aero and check again." };
+    try {
+      activateRelease(installDir, process.execPath, staged, (execPath) => {
+        app.relaunch({ execPath, args: process.argv.slice(1) });
+      });
+    } catch {
+      return {
+        error: "Could not switch versions. Restart Aero and try again.",
+      };
+    }
+    app.quit();
+    return { restarting: true };
+  });
   ipc("openReleases", () => shell.openExternal(releasesUrl));
   ipc("diagnostics", async (action) => {
     if (action === "clear") {

@@ -1,8 +1,14 @@
-# Aero Trainer 0.4.4
+# Aero Trainer 0.4.5
 
 Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
 ![The local coach with a 60-minute endurance workout](docs/coach.png)
+
+## Linux beta 0.4.5
+
+- **In-app updates** work with the Linux x64 user launcher. Install this version once with `./install-linux.sh` from the extracted Aero folder. GitHub CLI must be signed in to an account with access to the private repository. Linux tar is required.
+- In Settings, choose **Check for updates** → **Download update**. Aero verifies the size and SHA-256 digest reported by GitHub, unpacks a separate copy, and checks the app version. Choose **Restart and update** to switch the launcher and reopen Aero. Finish your ride first. Closing Aero before that step discards the staged download.
+- The previous installation stays in the user’s `aero-desktop` directory. Rider data, credentials, and completed rides stay in their existing locations. Portable copies can still open GitHub Releases.
 
 ## Linux beta 0.4.4
 
@@ -16,7 +22,7 @@ Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, r
 
 - **Keep your keys** — Enter your Intervals.icu key under Settings and select **Save to OS vault** once. Aero uses the Linux keyring for encryption and refreshes wellness and recent activities on startup. Your FTP stays unchanged. If the keyring is unavailable, unlock it and restart Aero. **Forget keys** clears the saved credentials and the current session.
 - **Keep your profile** — Install updates under the same Linux user. The new build imports the existing profile, calendar, plan details and favorites. These remain under the user's Aero Trainer configuration directory. Ride records stay in `~/.aero`. The Linux service uses your distribution's certificate bundle for HTTPS.
-- **Check for updates** — In Settings, select **Check for updates** to compare Linux beta releases. Access to the private repository requires an authenticated GitHub CLI for automatic comparison. You can also open Releases in a browser. Downloads and installation remain manual.
+- **Check for updates** — In Settings, select **Check for updates** to compare Linux beta releases. Access to the private repository requires an authenticated GitHub CLI for automatic comparison. You can also open Releases in a browser. Versions 0.4.3 and 0.4.4 require manual installation.
 - **Interval cues** — Preview and adjust three countdown beeps in Settings or Quick settings → Workout. The last beep has a higher pitch.
 - **Optional starts** — Enable auto-start and auto-resume independently. Choose power, cadence, both, or wheel speed. The timer needs 10 seconds of continuous readings on the workout screen or 5 seconds after a voluntary pause. The minimums are 5 W, 10 rpm and 2 km/h. A spinning wheel can coast after pedaling stops. If you pause while pedaling with auto-resume enabled, the ride can restart. Use Quick settings to stay paused until you press Play. Signal loss and recovered rides also require Play.
 
@@ -127,7 +133,7 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 ### Build a release
 
-Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.4/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.5/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
 From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
 

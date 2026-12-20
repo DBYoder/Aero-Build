@@ -161,6 +161,19 @@ function AeroTrainerApp() {
     }
   }
 
+  async function applyUpdate() {
+    const { latest, ready } = update;
+    setUpdate({ ...update, busy: true, error: "" });
+    try {
+      const result = ready
+        ? await window.aero.installUpdate(latest)
+        : await window.aero.downloadUpdate(latest);
+      setUpdate({ ...update, error: "", ...result, busy: !!result.restarting });
+    } catch {
+      setUpdate({ ...update, busy: false, error: "Update interrupted. Please try again." });
+    }
+  }
+
   // Athlete Profile & Preferences
   const [profile, setProfile] = useSaved("profile", {
     name: "Rider",
@@ -2315,11 +2328,35 @@ function AeroTrainerApp() {
               </div>
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Aero {version} • Linux beta</h2>
-                <button className="action" disabled={update?.busy} onClick={checkUpdates}>{update?.busy ? "Checking…" : "Check for updates"}</button>
-                {update && !update.busy && <div role="status" className="space-y-2">
-                  <p>{update.error || (update.latest ? "Available on GitHub • "+update.latest : "You’re up to date.")}</p>
-                  <button className="action" onClick={()=>window.aero.openReleases()}>Open GitHub Releases</button>
-                </div>}
+                {!update?.ready && (
+                  <button className="action" disabled={update?.busy} onClick={checkUpdates}>
+                    {update?.busy && !update.latest ? "Checking…" : "Check for updates"}
+                  </button>
+                )}
+                {update && (!update.busy || update.latest) && (
+                  <div role="status" className="space-y-3">
+                    {update.latest ? (
+                      <>
+                        <p>{update.ready ? "Verified and ready • " : "Available on GitHub • "}{update.latest}</p>
+                        {update.canInstall ? (
+                          <button
+                            className="action bg-emerald-400/15 text-emerald-300"
+                            disabled={update.busy || !!rpeSummary || saving}
+                            onClick={applyUpdate}
+                          >
+                            {update.ready
+                              ? (update.busy ? "Restarting…" : "Restart and update")
+                              : (update.busy ? "Downloading and verifying…" : "Download update")}
+                          </button>
+                        ) : (
+                          <p>For in-app updates, install the Linux x64 package with install-linux.sh and open Aero from its launcher.</p>
+                        )}
+                      </>
+                    ) : !update.error && <p>You’re up to date.</p>}
+                    {update.error && <p className="text-amber-300">{update.error}</p>}
+                    <button className="action ml-2" onClick={()=>window.aero.openReleases()}>Open GitHub Releases</button>
+                  </div>
+                )}
               </section>
               <Diagnostics hw={hw} />
             </div>
