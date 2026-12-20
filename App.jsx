@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 
 import Month from "./Month";
-import Planner from "./Planner";
+import Planner from "./Planner.jsx";
 import {
   calculateRampTestResult,
   computeLocalLoadState,
