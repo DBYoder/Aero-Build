@@ -34,8 +34,15 @@ try {
         .waitFor({ timeout: 20000 });
       console.log("Previous build detected", process.env.AERO_EXPECT_UPDATE);
     }
-    await prev.evaluate(() => {
+    await prev.evaluate(async () => {
       const profile = JSON.parse(localStorage.getItem("aero:profile"));
+      // 0.4.3+ restores the rider file before reading browser preferences.
+      // Seed the same store that the previous version actually uses.
+      if (window.aero?.savePreference) {
+        await window.aero.savePreference("profile", { ...profile, ftp: 219 });
+        await window.aero.savePreference("plans", { "2027-02-03": "custom" });
+        return;
+      }
       localStorage.setItem(
         "aero:profile",
         JSON.stringify({ ...profile, ftp: 219 }),
