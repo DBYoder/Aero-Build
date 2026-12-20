@@ -662,7 +662,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       const targetLvl = +Math.max(1.0, Math.min(9.0, baseLvl + progStep)).toFixed(1);
       // Enforce limits on actual workouts, including all category fallbacks.
       const eligible = library.filter((w) =>
-        w.durationMin > 0 && w.durationMin <= remaining &&
+        !w.isTrainerTest && w.durationMin > 0 && w.durationMin <= remaining &&
         (!w.isKeyStress || (!prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload")),
       );
       const picked = pickWorkout(eligible, cat, dur, targetLvl, recentIds.slice(-6));

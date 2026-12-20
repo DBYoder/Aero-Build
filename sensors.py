@@ -1,6 +1,7 @@
 import struct
 import sys
 import time
+from statistics import median
 
 from bleak import BLEDevice
 from bleak.uuids import normalize_uuid_16 as uuid
@@ -91,29 +92,74 @@ class Revolutions:
 
 
 class PowerMatch:
-    """Slow, bounded offset adjustment. Never chase coasting or an interval transition."""
+    """Estimate a stable difference between two meters, never chase individual strokes.
+
+    The trainer already runs its own ERG controller. This outer loop learns only
+    a bounded bias from independent, fresh, near-simultaneous measurement pairs.
+    """
 
     def __init__(self):
         self.plan = None
         self.offset = 0
-        self.errors = []
-        self.last = 0
+        self.window = []
+        self.previous = None
+        self.cadence = None
+        self.settle = self.review = 0
+        self.phase = "settling"
 
-    def correct(self, target, trainer, meter, now):
+    def correct(self, target, trainer, meter, now, *, stamps=None, cadence=None):
         if target != self.plan or min(trainer, meter) < 30:
+            self.__init__()
             self.plan = target
-            self.errors = []
-            self.offset = 0
-            self.last = now
-        if now - self.last >= 1:
-            self.last = now
-            self.errors.append(trainer - meter)
-            if len(self.errors) >= 5:
-                avg = sum(self.errors) / len(self.errors)
-                limit = min(30, round(target * 0.12))
-                self.offset = max(
-                    -limit,
-                    min(limit, self.offset + round(max(-4, min(4, avg - self.offset)))),
-                )
-                self.errors = []
-        return max(1, min(2000, target + self.offset))
+            self.settle = now + 7
+            return target
+
+        times = stamps or (now, now)
+        if (
+            now - min(times) > 1.8
+            or abs(times[0] - times[1]) > 1.2
+            or (self.previous and any(a <= b for a, b in zip(times, self.previous)))
+        ):
+            self.phase = "holding"
+            return target + self.offset
+
+        self.previous = times
+        jump = (
+            cadence is not None
+            and self.cadence is not None
+            and abs(cadence - self.cadence) > 8
+        )
+        self.cadence = cadence
+        if jump or (cadence is not None and cadence < 40):
+            self.settle = max(self.settle, now + 5)
+            self.window.clear()
+        if now < self.settle:
+            self.phase = "settling"
+            return target + self.offset
+
+        self.window = [p for p in self.window if now - p[0] <= 15]
+        self.window.append((now, trainer - meter, trainer))
+        self.phase = "sampling"
+        if now < self.review or len(self.window) < 10 or now - self.window[0][0] < 9:
+            return target + self.offset
+
+        self.review = now + 8
+        errors = [p[1] for p in self.window]
+        bias = median(errors)
+        spread = median(abs(v - bias) for v in errors)
+        tracker = median(p[2] for p in self.window)
+        # Reject unsettled ERG, implausible discrepancies and erratic pairs.
+        if (
+            spread > max(9, target * 0.065)
+            or abs(bias) > max(40, target * 0.22)
+            or abs(tracker - target - self.offset) > max(12, target * 0.08)
+        ):
+            self.phase = "holding"
+        elif abs(bias - self.offset) <= max(2, target * 0.015):
+            self.phase = "steady"
+        else:
+            limit = min(20, round(target * 0.08))
+            step = max(-2, min(2, round((bias - self.offset) * 0.4)))
+            self.offset = max(-limit, min(limit, 2000 - target, self.offset + step))
+            self.phase = "adjusting"
+        return target + self.offset

@@ -61,6 +61,7 @@ import {
   ZONES,
 } from "./IntervalProfileChart";
 import { BUILTIN } from "./builtin.mjs";
+import { trainerTests } from "./workouts/trainer-tests.mjs";
 import { api, video, recordings, download } from "./services.mjs";
 import Devices, {
   useHardware,
@@ -250,7 +251,7 @@ function AeroTrainerApp() {
   const [source, setSource] = useState("");
   const [page, setPage] = useState(0);
   const WORKOUT_LIBRARY = useMemo(
-    () => [...BUILTIN, ...catalog.rows, ...custom].map(buildWorkout),
+    () => [...BUILTIN, ...trainerTests, ...catalog.rows, ...custom].map(buildWorkout),
     [catalog, custom],
   );
   const CALENDAR_LIBRARY = useMemo(
@@ -706,7 +707,7 @@ function AeroTrainerApp() {
         decouplingPct: decouplingPct ?? null,
         failureCauseCode: failureCause || null,
       };
-      const adaptation = workout.isRampTest || avgWatts == null
+      const adaptation = workout.isTrainerTest || workout.isRampTest || avgWatts == null
         ? null
         : evaluatePostRideAdaptation(log, workout, profile, logs);
       if (adaptation) {
@@ -1662,6 +1663,7 @@ function AeroTrainerApp() {
                   <option value="">All sources</option>
                   <option>Aero</option>
                   <option>Domestique</option>
+                  <option>Trainer tests</option>
                   <option>Local</option>
                 </select>
                 <button

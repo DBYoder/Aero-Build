@@ -608,9 +608,24 @@ function evaluate(w, b, levels) {
   return score;
 }
 
-const isTest = (w) => /\b(?:ftp|ramp) test\b/i.test(w.name);
+const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
 export function alternativesFor(library, anchor, kind = "Similar") {
+  if (anchor.isTrainerTest) {
+    return library
+      .filter((w) => w.family === anchor.family && w.id !== anchor.id)
+      .filter(
+        (w) =>
+          kind === "Similar" ||
+          (kind === "Shorter"
+            ? w.durationSec < anchor.durationSec
+            : kind === "Longer"
+              ? w.durationSec > anchor.durationSec
+              : kind === "Easier"
+                ? w.level < anchor.level
+                : w.level > anchor.level),
+      );
+  }
   const focus = category(anchor);
   const fraction = (w) =>
     workSeconds(w, focus === "sweet" ? "sweet" : anchor.zone) / w.durationSec;

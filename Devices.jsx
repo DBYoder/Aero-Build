@@ -105,7 +105,9 @@ export function useHardware(notify, active) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [found, setFound] = useState({});
-  const [last, setLast] = useState(() => saved("last", {}));
+  const [last, setLast] = useState({});
+  const scanExpiry = useRef(null);
+  useEffect(() => () => clearTimeout(scanExpiry.current), []);
   const [desktop, setDesktop] = useState({
     displays: [],
     config: {},
@@ -208,15 +210,11 @@ export function useHardware(notify, active) {
     return work(
       "Scanning " + (protocol === "ble" ? "Bluetooth" : "ANT+"),
       async () => {
+        clearTimeout(scanExpiry.current);
+        setFound({});
         const rows = await api("scan", { protocol });
-        setFound((prev) => ({
-          ...Object.fromEntries(
-            Object.entries(prev).filter(
-              ([addr]) => addr.startsWith("ant:") !== (protocol === "ant"),
-            ),
-          ),
-          ...rows,
-        }));
+        setFound(rows);
+        scanExpiry.current = setTimeout(() => setFound({}), 60000);
         if (!Object.keys(rows).length)
           setError(
             "Nothing found. Wake your devices, close other cycling apps and scan again.",
@@ -239,10 +237,14 @@ export function useHardware(notify, active) {
         update(data);
         const next = { ...last };
         if (address)
-          next[kind] = { address, name: found[address]?.name || address };
+          next[kind] = { address, name: found[address]?.name || last[kind]?.name || address };
         else delete next[kind];
         setLast(next);
-        remember("last", next);
+        if (address) setFound((rows) => {
+          const next = { ...rows };
+          delete next[address];
+          return next;
+        });
       },
     );
   }
@@ -357,12 +359,11 @@ function DeviceRow({ id, row, hw }) {
       ),
     ),
   ];
-  const previous = Object.keys(hw.last).find((k) => hw.last[k].address === id);
+
   const [picked, setPicked] = useState("");
   const isAnt = id.startsWith("ant:");
   const role =
     picked ||
-    previous ||
     [
       "trainer",
       "power",
@@ -378,36 +379,37 @@ function DeviceRow({ id, row, hw }) {
       <div className="flex-1 min-w-32">
         <div className="font-bold break-words">{row.name}</div>
         <div className="text-[11px] text-slate-400">
-          {previous ? "Saved • " : ""}
-          {row.source}
-          {!isAnt && " • " + id}
-          {row.rssi != null ? " • " + row.rssi + " dBm" : ""}
+          {isAnt ? "ANT+" : row.source === "OS connected" ? "Bluetooth · OS connected" : "Bluetooth"} ·{" "}
+          {roleNames[role] || "Unknown service"}
+          {row.rssi != null && " · " + row.rssi + " dBm"}
+          {!isAnt && " · " + id.slice(-5)}
         </div>
-        {roles.length > 0 && (
-          <div className="text-xs text-slate-300">
-            {roles.map((r) => roleNames[r]).join(" / ")}
-          </div>
-        )}
       </div>
-      {!isAnt && (
+      {!isAnt && roles.length !== 1 && (
         <select
           className="field !text-xs"
           aria-label={"Role for " + row.name}
           value={role}
           onChange={(e) => setPicked(e.target.value)}
         >
-          <option value="">Assign as…</option>
-          {Object.entries(roleNames)
-            .filter(([r]) => r !== "auto")
-            .map(([r, label]) => (
-              <option key={r} value={r}>
-                {label}
-              </option>
-            ))}
+          {!roles.length && <option value="">Assign as…</option>}
+          {(roles.length
+            ? roles
+            : Object.keys(roleNames).filter((k) => k !== "auto")
+          ).map((r) => (
+            <option key={r} value={r}>
+              {roleNames[r]}
+            </option>
+          ))}
         </select>
       )}
       <button
         className="action text-emerald-300"
+        aria-label={
+          (hw.state.wanted[role]
+            ? "Replace " + roleNames[role] + " with "
+            : "Connect ") + row.name
+        }
         disabled={!!hw.busy || !role}
         onClick={() => hw.connect(role, id)}
       >
@@ -419,13 +421,26 @@ function DeviceRow({ id, row, hw }) {
 export function SensorPanel({ hw, imperial }) {
   const { state: s, busy, route, scan, found, last } = hw;
   const [all, setAll] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [scanned, setScanned] = useState(false);
+  function discover(protocol) {
+    setAll(false);
+    setScanned(true);
+    scan(protocol);
+  }
   const available = Object.entries(found).filter(
     ([id]) => !Object.values(s.wanted).includes(id),
   );
-  const known = (id) => Object.values(last).some((v) => v.address === id);
   const sensors = available
-    .filter(([id, v]) => all || known(id) || v.roles.length)
-    .sort(([a], [b]) => Number(known(b)) - Number(known(a)));
+    .filter(
+      ([, v]) =>
+        (all || v.roles.length) &&
+        (!filter ||
+          v.roles.includes(filter) ||
+          (filter === "cadence" &&
+            v.roles.some((r) => ["power", "combined", "trainer"].includes(r)))),
+    )
+    .sort(([, a], [, b]) => (b.rssi ?? -120) - (a.rssi ?? -120));
   const r = s.route;
   const suffix = {
     watts: "W",
@@ -440,22 +455,64 @@ export function SensorPanel({ hw, imperial }) {
   return (
     <div className="space-y-4">
       <Card title="Connections" icon={Bluetooth}>
-        <div className="grid grid-cols-4 gap-2">
-          {Object.entries(telemetry).map(([k, v]) => (
-            <div key={k} className="bg-black/20 rounded-xl px-3 py-2 min-w-0">
-              <div className="text-xs text-slate-400">{v}</div>
-              <div className="text-emerald-300 font-bold mt-1 tabular-nums">
-                {reading(k, s[k])}
+        <div className="grid grid-cols-2 gap-2">
+          {Object.entries(choices).map(([k, opts]) => {
+            const source = s.sources[k];
+            const pinned = r[k] !== "auto";
+            const noPower = k === "watts" && requiredMetric(r) !== "watts";
+            const selected = source || (pinned ? r[k] : null);
+            return (
+              <div key={k} className="min-w-0 bg-black/25 p-2 rounded-xl">
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className="text-xs font-bold">{telemetry[k]}</span>
+                  <span className="text-sm font-bold tabular-nums text-emerald-300">
+                    {reading(k, s[k])}
+                  </span>
+                </div>
+                <select
+                  className="field w-full !text-xs"
+                  aria-label={telemetry[k] + " source"}
+                  value={r[k]}
+                  disabled={!!busy || (r.mode === "match" && k === "watts")}
+                  onChange={(e) => route({ [k]: e.target.value })}
+                >
+                  {opts.map((o) => (
+                    <option key={o} value={o}>
+                      {s.devices[o]
+                        ? roleNames[o] + " · " + s.devices[o]
+                        : roleNames[o]}
+                    </option>
+                  ))}
+                  {k === "watts" && r.mode === "free" && (
+                    <>
+                      <option value="rpm">Cadence only</option>
+                      <option value="kph">Speed only</option>
+                    </>
+                  )}
+                </select>
+                <div
+                  className={
+                    "mt-1 text-[11px] truncate " +
+                    (source
+                      ? "text-emerald-300"
+                      : pinned
+                        ? "text-amber-300"
+                        : "text-slate-400")
+                  }
+                >
+                  {noPower
+                    ? "No power metrics or TSS"
+                    : source
+                      ? "Live · " + (s.devices[source] || roleNames[source])
+                      : selected
+                        ? "Waiting for " +
+                          (s.devices[selected] || roleNames[selected])
+                        : "No signal"}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-        {Object.keys(s.wanted).length > 0 && (
-          <p className="text-xs text-slate-400">
-            Aero keeps sleeping sensors assigned for 20 minutes. Pedal to wake
-            them before pressing Play.
-          </p>
-        )}
         {Object.entries(s.wanted).map(([kind, id]) => (
           <div key={kind} className="sensor-row flex gap-2 items-center">
             <div className="flex-1 min-w-0">
@@ -495,6 +552,15 @@ export function SensorPanel({ hw, imperial }) {
                 </p>
               )}
             </div>
+            {!s.devices[kind] && !id.startsWith("ant:") && (
+              <button
+                className="action"
+                disabled={!!busy}
+                onClick={() => hw.connect(kind, id)}
+              >
+                Retry
+              </button>
+            )}
             <button
               className="action"
               title={"Disconnect " + roleNames[kind]}
@@ -506,9 +572,27 @@ export function SensorPanel({ hw, imperial }) {
             </button>
           </div>
         ))}
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <b>Find sensors</b>
+          <select
+            className="field !text-xs"
+            aria-label="Filter available sensors"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">All cycling devices</option>
+            {["trainer", "power", "belt", "cadence", "combined", "speed"].map(
+              (k) => (
+                <option key={k} value={k}>
+                  {roleNames[k]}
+                </option>
+              ),
+            )}
+          </select>
+        </div>
         <div className="flex gap-2 items-center flex-wrap">
           <button
-            onClick={() => scan("ble")}
+            onClick={() => discover("ble")}
             disabled={!!busy}
             className="action inline-flex gap-1 items-center"
           >
@@ -516,13 +600,13 @@ export function SensorPanel({ hw, imperial }) {
           </button>
           <button
             className="action inline-flex gap-1 items-center"
-            onClick={() => scan("ant")}
+            onClick={() => discover("ant")}
             disabled={!!busy || !s.ant}
           >
             <Radio size={14} /> Scan ANT+
           </button>
-          {Object.values(found).some((r) =>
-            r.zwiftKind || r.roles?.some((x) => x.startsWith("play")),
+          {Object.values(found).some(
+            (r) => r.zwiftKind || r.roles?.some((x) => x.startsWith("play")),
           ) && (
             <button
               onClick={() => hw.autoLinkZwift()}
@@ -570,10 +654,15 @@ export function SensorPanel({ hw, imperial }) {
               {e}
             </p>
           ))}
+        {scanned && !busy && !sensors.length && !hw.error && (
+          <p className="text-xs text-slate-300">
+            No other matching sensors found. Wake the device and scan again.
+          </p>
+        )}
         {sensors.map(([id, row]) => (
           <DeviceRow key={id} id={id} row={row} hw={hw} />
         ))}
-        {!!available.length && (
+        {available.some(([, row]) => !row.roles.length) && (
           <button
             className="text-xs text-slate-300 underline"
             onClick={() => setAll(!all)}
@@ -583,15 +672,13 @@ export function SensorPanel({ hw, imperial }) {
               : "Show all discovered devices (" + available.length + ")"}
           </button>
         )}
-        {!Object.keys(s.wanted).length && (
-          <p className="text-slate-400 text-xs leading-5">
-            Pedal to wake your equipment. Scan, then assign each device once.
-            Use the sources below to choose which readings to record. Saved
-            devices appear first on your next scan.
-          </p>
-        )}
+        <p className="text-slate-400 text-xs leading-5">
+          Connect each device once, then choose its readings above. Only
+          Automatic can switch sources. For a second recorder, try ANT+ on the
+          head unit and leave trainer control to Aero.
+        </p>
       </Card>
-      <Card title="Trainer control & sources" icon={SlidersHorizontal}>
+      <Card title="Resistance" icon={SlidersHorizontal}>
         <div className="grid grid-cols-2 gap-3">
           <Selection
             label="Trainer control"
@@ -621,22 +708,6 @@ export function SensorPanel({ hw, imperial }) {
               {notes[r.mode]}
             </div>
           )}
-          {Object.entries(choices).map(([k, opts]) => (
-            <Selection
-              key={k}
-              label={telemetry[k] + " source"}
-              options={{
-                ...Object.fromEntries(opts.map((o) => [o, roleNames[o]])),
-                ...(k === "watts" && r.mode === "free"
-                  ? {rpm:"No power meter • cadence only", kph:"No power meter • speed only"}
-                  : {}),
-              }}
-              value={r[k]}
-              change={(v) => route({ [k]: v })}
-              disabled={!!busy || (r.mode === "match" && k === "watts")}
-              extra={k === "watts" && requiredMetric(r) !== "watts" ? "No power metrics or TSS" : s.devices[s.sources[k]] || "No reading"}
-            />
-          ))}
         </div>
         <details>
           <summary className="cursor-pointer text-xs text-slate-300">

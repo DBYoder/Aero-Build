@@ -2,9 +2,8 @@
 
 import asyncio
 import struct
-import sys
 import time
-from contextlib import AsyncExitStack, suppress
+from contextlib import suppress
 
 from bleak import BleakClient, BleakScanner
 from bleak.exc import BleakError
@@ -57,6 +56,8 @@ CONTROL_MAX_AGE = 4
 class Trainer:
     def __init__(self):
         self.devices = {}
+        self.last_seen = {}
+        self.ble_lock = asyncio.Lock()
         self.listing = {}
         self.clients = {}
         self.samples = {}
@@ -91,10 +92,16 @@ class Trainer:
         self.ant_time = 0
 
     async def scan(self, protocol="ble"):
+        if self.owner:
+            raise ValueError("Pause before scanning")
+        async with self.ble_lock:
+            return await self._scan(protocol)
+
+    async def _scan(self, protocol):
         start = time.monotonic()
+        if self.owner:
+            raise ValueError("Pause before scanning")
         if protocol == "ant":
-            if self.owner:
-                raise ValueError("Pause before scanning")
             try:
                 rows = await self.radio.discover()
             except Exception as e:
@@ -103,30 +110,41 @@ class Trainer:
                 ) from e
         else:
             rows = {}
+            if self.alert.startswith(("OS device list", "Showing connected")):
+                self.alert = ""
 
-            def add(dev, uuids, source, rssi=None, mfg=None):
+            def add(dev, uuids, source, rssi=None, mfg=None, local_name=None):
+                if source not in ("Live", "OS connected"):
+                    return
                 self.devices[dev.address] = dev
+                self.last_seen[dev.address] = time.monotonic()
                 roles = sorted({ROLES[u.lower()] for u in uuids if u.lower() in ROLES})
                 previous = rows.get(dev.address, {})
-                name = dev.name or dev.address
+                name = local_name or dev.name or dev.address
                 zwift_kind = previous.get("zwiftKind", "")
                 if mfg and ZWIFT_COMPANY_ID in mfg and len(mfg[ZWIFT_COMPANY_ID]) >= 1:
                     dev_id = mfg[ZWIFT_COMPANY_ID][0]
                     if dev_id in ZWIFT_DEVICE_IDS:
                         z_label, z_role, zwift_kind = ZWIFT_DEVICE_IDS[dev_id]
-                        roles = [r if r != "play" else z_role for r in roles] or [z_role]
+                        roles = [r if r != "play" else z_role for r in roles] or [
+                            z_role
+                        ]
                         short_addr = dev.address[-5:].replace(":", "")
                         name = f"{z_label} • {short_addr}"
                 elif "zwift sf2" in name.lower() or "zwift ride" in name.lower():
-                    if "play" not in roles and "playLeft" not in roles and "playRight" not in roles:
+                    if (
+                        "play" not in roles
+                        and "playLeft" not in roles
+                        and "playRight" not in roles
+                    ):
                         roles = sorted(set(roles) | {"play"})
                     if not zwift_kind:
                         zwift_kind = "rideUnknown"
-                if not roles and not dev.name:
+                if not roles and not (dev.name or local_name):
                     return
                 rows[dev.address] = {
                     "name": name,
-                    "roles": roles or previous.get("roles", []),
+                    "roles": sorted(set(roles) | set(previous.get("roles", []))),
                     "source": source,
                     "rssi": rssi,
                     **({"zwiftKind": zwift_kind} if zwift_kind else {}),
@@ -140,14 +158,30 @@ class Trainer:
             try:
                 result = await BleakScanner.discover(timeout=6, return_adv=True)
                 for dev, ad in result.values():
-                    add(dev, ad.service_uuids, "Live", ad.rssi, getattr(ad, "manufacturer_data", None))
+                    add(
+                        dev,
+                        ad.service_uuids,
+                        "Live",
+                        ad.rssi,
+                        getattr(ad, "manufacturer_data", None),
+                        getattr(ad, "local_name", None),
+                    )
             except (BleakError, OSError) as e:
                 if not rows:
                     raise ValueError(f"Bluetooth scan: {e}") from e
-                self.alert = f"Showing known devices only: {e}"
+                self.alert = f"Showing connected devices only: {e}"
         report(
             "sensor-scan", transport=protocol, count=len(rows), elapsedMs=elapsed(start)
         )
+        # Never offer a sleeping, remembered device as a current scan result.
+        for key in list(self.listing):
+            if (
+                key.startswith("ant:") == (protocol == "ant")
+                and key not in self.wanted.values()
+            ):
+                self.listing.pop(key)
+                self.last_seen.pop(key, None)
+                self.devices.pop(key, None)
         self.listing.update(rows)
         return rows
 
@@ -219,14 +253,9 @@ class Trainer:
             choice = self.route[metric]
             if metric == "watts" and choice in ("rpm", "kph"):
                 continue
-            if choice == "auto" or (
-                metric in ("rpm", "kph")
-                and choice not in self.wanted
-                and choice not in self.clients
-            ):
-                candidates = priority
-            else:
-                candidates = [choice]
+            # Only Automatic may substitute another device. A pinned source
+            # that drops out must leave a gap instead of inventing continuity.
+            candidates = priority if choice == "auto" else [choice]
             for kind in candidates:
                 if metric in raw.get(kind, {}):
                     values[metric] = raw[kind][metric]
@@ -247,6 +276,12 @@ class Trainer:
             devices=devices,
             raw=raw,
             sources=sources,
+            powerAgeMs={
+                kind: ages[kind, "watts"]
+                for kind in ("trainer", "power")
+                if (kind, "watts") in ages
+            },
+            matchPhase=self.match.phase if self.route["mode"] == "match" else None,
             ageMs={m: ages[k, m] for m, k in sources.items()},
             route=self.route,
             features=self.features,
@@ -281,6 +316,12 @@ class Trainer:
                 continue
             if kind == "trainer" and channel:
                 self.sub_samples[(channel, key)] = (v, now)
+                # A KICKR can publish both FTMS and Cycling Power. Alternating
+                # streams can mix different reporting delays and smoothing.
+                if channel == "power" and key == "watts":
+                    ftms = self.sub_samples.get(("ftms", key))
+                    if ftms and now - ftms[1] < 1.8:
+                        continue
                 if key in ("rpm", "kph") and v == 0:
                     other_live = any(
                         ov > 0 and now - ot < SIGNAL_MAX_AGE
@@ -404,6 +445,19 @@ class Trainer:
 
         await self.notify(kind, client, char, packet)
 
+    def clear_samples(self, kind, preserve_features=False):
+        if kind == "trainer":
+            if not preserve_features:
+                self.features = {}
+            self.sub_samples.clear()
+        for key in list(self.samples):
+            if (
+                key.startswith(kind + ".")
+                or key == kind
+                or (kind == "trainer" and "." not in key and key != "belt")
+            ):
+                self.samples.pop(key, None)
+
     async def connect(self, kind, address, auto=False):
         if kind not in (
             "trainer",
@@ -422,6 +476,12 @@ class Trainer:
             raise ValueError(
                 "Device already assigned. Choose it from the source selectors instead."
             )
+        if (
+            address
+            and address.startswith("ant:")
+            and kind not in self.listing.get(address, {}).get("roles", [])
+        ):
+            raise ValueError("Choose a compatible ANT+ device")
         async with self.setup_lock:
             start = time.monotonic()
             if not auto:
@@ -441,30 +501,34 @@ class Trainer:
             self.connecting.add(kind)
             self.errors.pop(kind, None)
             client = None
+            replacing = False
+            features = self.features
             try:
-                old = self.clients.pop(kind, None)
-                if not auto:
+                # Preserve the working sensor until its BLE replacement has
+                # subscribed. Old callbacks are fenced by client identity.
+                old = self.clients.get(kind)
+                replacing = bool(
+                    old
+                    and old.is_connected
+                    and transport == "ble"
+                    and address
+                    and address != old.address
+                    and not kind.startswith("play")
+                )
+                if not replacing:
+                    self.clients.pop(kind, None)
+                if not auto and not replacing:
                     self.wanted.pop(kind, None)
-                if old:
+                if old and not replacing:
                     with suppress(Exception):
                         await old.disconnect()
                 if kind.startswith("play"):
                     self.pads.update(kind, None, set())
-                if kind == "trainer":
-                    self.features = {}
-                    self.sub_samples.clear()
-                for key in list(self.samples):
-                    if (
-                        key.startswith(kind + ".")
-                        or key == kind
-                        or (kind == "trainer" and "." not in key and key != "belt")
-                    ):
-                        self.samples.pop(key, None)
+                if not replacing:
+                    self.clear_samples(kind)
                 if not address:
                     return
                 if address.startswith("ant:"):
-                    if kind not in self.listing.get(address, {}).get("roles", []):
-                        raise ValueError("Choose a compatible ANT+ device")
                     client = await self.radio.subscribe(
                         kind,
                         address,
@@ -473,35 +537,51 @@ class Trainer:
                         ),
                     )
                 else:
-                    if address not in self.devices:
-                        raise ValueError("Scan Bluetooth again")
-                    client = BleakClient(
-                        self.devices[address],
-                        timeout=35,
-                        disconnected_callback=lambda c: self.lost(kind, c),
-                    )
-                    async with asyncio.timeout(48):
-                        # BlueZ can take several advertising cycles to resolve services.
-                        # Keep discovery alive for sleeping or previously paired devices.
-                        async with AsyncExitStack() as stack:
-                            if (
-                                sys.platform.startswith("linux")
-                                and self.listing.get(address, {}).get("source")
-                                != "OS connected"
-                            ):
-                                with suppress(BleakError, OSError):
-                                    await stack.enter_async_context(BleakScanner())
-                            await client.connect()
-                        report(
-                            "sensor-attach",
-                            role=kind,
-                            transport=transport,
-                            status="connected",
-                            elapsedMs=elapsed(start),
+                    async with self.ble_lock:
+                        if address not in self.devices:
+                            raise ValueError("Scan Bluetooth again")
+                        # Refresh old scan handles. Stop discovery before GATT
+                        # setup so radios without concurrent scanning can link.
+                        if (
+                            not auto
+                            and time.monotonic() - self.last_seen.get(address, start)
+                            > 12
+                            and self.listing.get(address, {}).get("source")
+                            != "OS connected"
+                        ):
+                            seen = await BleakScanner.find_device_by_address(
+                                address, timeout=4
+                            )
+                            if not seen:
+                                raise BleakError("No recent advertisement")
+                            self.devices[address] = seen
+                            self.last_seen[address] = time.monotonic()
+                        client = BleakClient(
+                            self.devices[address],
+                            timeout=14,
+                            disconnected_callback=lambda c: self.lost(kind, c),
                         )
-                        await self.subscribe(kind, client)
+                        async with asyncio.timeout(24):
+                            await client.connect()
+                            report(
+                                "sensor-attach",
+                                role=kind,
+                                transport="ble",
+                                status="connected",
+                                elapsedMs=elapsed(start),
+                            )
+                            if replacing and kind == "trainer":
+                                self.features = {}
+                            await self.subscribe(kind, client)
+                            if not client.is_connected:
+                                raise BleakError("Disconnected during setup")
+                if replacing:
+                    self.clear_samples(kind, preserve_features=True)
                 self.clients[kind] = client
                 self.wanted[kind] = address
+                if replacing:
+                    with suppress(Exception):
+                        await old.disconnect()
                 if client.is_connected:
                     self.waiting_since.pop(kind, None)
                 else:
@@ -517,6 +597,19 @@ class Trainer:
                 if client:
                     with suppress(Exception):
                         await client.disconnect()
+                if replacing:
+                    self.features = features
+                    report(
+                        "sensor-attach",
+                        role=kind,
+                        transport=transport,
+                        status="failed",
+                        reason=type(e).__name__,
+                        elapsedMs=elapsed(start),
+                    )
+                    raise ValueError(
+                        "Replacement unavailable. Previous assignment retained. Wake the sensor and rescan."
+                    ) from e
                 retryable = auto or (
                     not address.startswith("ant:")
                     and isinstance(e, (TimeoutError, BleakError, OSError))
@@ -529,11 +622,12 @@ class Trainer:
                     self.errors[kind] = (
                         "Waiting for ANT+ • check the USB receiver"
                         if transport == "ant"
-                        else "Waiting for Bluetooth • wake the sensor or close other cycling apps"
+                        else "Waiting for Bluetooth • wake the sensor, free its Bluetooth connection or use ANT+"
                     )
                     report(
                         "sensor-attach",
                         role=kind,
+                        transport=transport,
                         reason=type(e).__name__,
                         status="waiting",
                         elapsedMs=elapsed(start),
@@ -611,17 +705,30 @@ class Trainer:
             now = time.monotonic()
             mode = self.route["mode"]
             try:
-                metric = self.route["watts"] if self.route["watts"] in ("rpm", "kph") else "watts"
+                metric = (
+                    self.route["watts"]
+                    if self.route["watts"] in ("rpm", "kph")
+                    else "watts"
+                )
                 if motion is not None:
                     limits = {"rpm": 10, "watts": 5, "kph": 2}
                     keys = ("watts", "rpm") if motion == "both" else (motion,)
                     if (
-                        not start or self.owner or self.release_unconfirmed or self.connecting
+                        not start
+                        or self.owner
+                        or self.release_unconfirmed
+                        or self.connecting
                         or state["ageMs"].get(metric, 9999) >= 2200
-                        or any(k not in limits or state.get(k, 0) < limits[k]
-                               or state["ageMs"].get(k, 9999) >= 2200 for k in keys)
+                        or any(
+                            k not in limits
+                            or state.get(k, 0) < limits[k]
+                            or state["ageMs"].get(k, 9999) >= 2200
+                            for k in keys
+                        )
                     ):
-                        raise ValueError("Motion signal changed. Press Play to restart.")
+                        raise ValueError(
+                            "Motion signal changed. Press Play to restart."
+                        )
                 if metric != "watts" and (mode != "free" or metric not in state):
                     raise ValueError("Free ride sensor signal missing")
                 if metric == "watts" and "watts" not in state:
@@ -645,7 +752,17 @@ class Trainer:
                             raise ValueError(
                                 "PowerMatch needs both trainer and meter watts"
                             )
-                        watts = self.match.correct(watts, measured, state["watts"], now)
+                        watts = self.match.correct(
+                            watts,
+                            measured,
+                            state["watts"],
+                            now,
+                            stamps=(
+                                self.samples["watts"][1],
+                                self.samples["power.watts"][1],
+                            ),
+                            cadence=state.get("rpm"),
+                        )
                         mode = "erg"
                     value = watts if mode == "erg" else self.route["level"]
                     client = self.clients["trainer"]
@@ -748,7 +865,12 @@ class Trainer:
                 # Do not occupy the control lock for the duration of sensor sleep.
                 self.next_retry[kind] = now + 12
                 try:
-                    seen = await BleakScanner.find_device_by_address(address, timeout=3)
+                    async with self.ble_lock:
+                        if self.owner or self.setup_lock.locked():
+                            return
+                        seen = await BleakScanner.find_device_by_address(
+                            address, timeout=3
+                        )
                     if not seen:
                         async for d, _, source in known():
                             if d.address == address and source == "OS connected":
@@ -802,7 +924,9 @@ class Trainer:
             zk = info.get("zwiftKind", "")
             if zk and zk != "rideUnknown":
                 by_kind.setdefault(zk, addr)
-            elif any(r in ("play", "playLeft", "playRight") for r in info.get("roles", [])):
+            elif any(
+                r in ("play", "playLeft", "playRight") for r in info.get("roles", [])
+            ):
                 unknown_zwift.append(addr)
 
         assignments = {}

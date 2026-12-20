@@ -164,6 +164,7 @@ export function useRide({
     playing(true);
     let due = performance.now(),
       first = true,
+      applied = null,
       lastClock = Date.now();
     async function pulse() {
       if (!s.running || gen !== s.generation) return;
@@ -188,6 +189,8 @@ export function useRide({
           throw Error("Selected ride signal unavailable");
         if (Date.now() - lastClock > 2700)
           throw Error("Trainer response delayed");
+        const previous = applied;
+        applied = { desired, intensityPct, command: data.target, phase: data.matchPhase };
         if (first) {
           first = false;
           due = performance.now();
@@ -202,8 +205,20 @@ export function useRide({
             data.hr ?? null,
             data.rpm ?? null,
             data.kph ?? null,
-            desired,
-            intensityPct,
+            previous.desired,
+            previous.intensityPct,
+            // Local comparison only. FIT and TCX keep the selected raw power.
+            {
+              mode: data.route.mode,
+              command: previous.command ?? null,
+              phase: previous.phase ?? null,
+              trainer: data.raw?.trainer?.watts ?? null,
+              meter: data.raw?.power?.watts ?? null,
+              trainerAgeMs: data.powerAgeMs?.trainer ?? null,
+              meterAgeMs: data.powerAgeMs?.power ?? null,
+              powerSource: data.sources?.watts ?? null,
+              cadenceSource: data.sources?.rpm ?? null,
+            },
           ]);
           const t = s.latest.elapsedSec + 1;
           const trace = [

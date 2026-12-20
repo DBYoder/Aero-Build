@@ -395,7 +395,7 @@ export default function WorkoutHUD({
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8]">
                   Target power ({intensityPct}%){" "}
                   {hw.state.route.mode === "match" && hw.state.target != null
-                    ? " • Trainer " + hw.state.target + " W"
+                    ? " • Trainer " + hw.state.target + " W · " + (hw.state.matchPhase || "settling")
                     : ""}
                 </div>
                 <div
@@ -432,11 +432,11 @@ export default function WorkoutHUD({
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8]">
                     Cadence{" "}
-                    {hw.state.sources.rpm &&
-                      "• " +
-                        (hw.state.sources.rpm === "power"
-                          ? "Meter"
-                          : hw.state.sources.rpm)}
+                    <span className="inline-block max-w-36 truncate align-bottom">
+                      {hw.state.sources.rpm
+                        ? " • " + (hw.state.devices[hw.state.sources.rpm] || hw.state.sources.rpm)
+                        : hw.state.route.rpm !== "auto" ? " • Waiting for " + (hw.state.route.rpm === "power" ? "meter" : hw.state.route.rpm) : ""}
+                    </span>
                   </div>
                   <div className="flex items-baseline gap-1.5 mt-0.5">
                     <span className="text-[clamp(1.5rem,3.1vw,3rem)] font-bold leading-none tracking-tight text-white">

@@ -197,10 +197,10 @@ class Sources(unittest.IsolatedAsyncioTestCase):
     def test_match_bounded_offset_and_reset(self):
         m = PowerMatch()
         for step in range(105):
-            value = m.correct(200, 240, 165, step)
+            value = m.correct(200, 200 + m.offset, 175 + m.offset, step)
             if step <= 5:
                 self.assertLessEqual(value, 204)
-        self.assertEqual(value, 224)
+        self.assertEqual(value, 216)
         self.assertEqual(m.correct(180, 175, 140, 106), 180)
         self.assertEqual(m.correct(180, 170, 0, 108), 180)
 

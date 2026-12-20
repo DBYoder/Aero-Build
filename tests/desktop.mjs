@@ -147,6 +147,10 @@ try {
   await navigate("lb");
   await clickWait(w, "Save profile");
   await click("Workout Library");
+  await w.getByLabel("Workout source").selectOption("Trainer tests");
+  for (const minutes of [15, 30, 45])
+    await waitText("Trainer Check " + minutes);
+  await click("Show all");
   const slider = (name) => w.getByRole("slider", { name, exact: true });
   const duration = slider("Duration"),
     stress = slider("Training stress"),
@@ -569,6 +573,35 @@ try {
   assert.equal(calls.at(-1), null);
   await key("Q");
   await w.getByRole("dialog").waitFor();
+  await w.route("**/api/scan", (r) =>
+    r.fulfill({
+      json: {
+        spare: {
+          name: "Spare strap",
+          source: "Live",
+          roles: ["belt"],
+          rssi: -57,
+        },
+        nearby: { name: "Nearby TV", source: "Live", roles: [] },
+      },
+    }),
+  );
+  await w.route("**/api/connect", (r) => {
+    assert.equal(state.owner, false);
+    assert.deepEqual(r.request().postDataJSON(), {
+      kind: "belt",
+      address: "spare",
+    });
+    state.wanted.belt = "spare";
+    state.devices.belt = "Spare strap";
+    return r.fulfill({ json: state });
+  });
+  await click("Scan Bluetooth");
+  await waitText("Spare strap");
+  assert.ok(!(await body()).includes("Nearby TV"));
+  await click("Replace Heart rate with Spare strap");
+  await waitText("Live · Spare strap");
+  assert.equal(calls.at(-1), null);
   await w.getByLabel("Trainer control", { exact: true }).selectOption("match");
   await w.waitForFunction(
     () =>
@@ -661,6 +694,14 @@ try {
     /fixture-key|fixture-icu|Only 45 minutes|Indoor Bike/,
   );
   assert.equal(recordings.pending, null);
+  assert.ok(
+    recordings.ride.samples.every(
+      (row) =>
+        row[7].meter === 183 &&
+        row[7].trainer === 177 &&
+        row[7].cadenceSource === "power",
+    ),
+  );
   assert.deepEqual(
     [...new Set(recordings.ride.samples.map((x) => x[1]))],
     [177, 183],
