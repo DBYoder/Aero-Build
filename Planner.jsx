@@ -17,6 +17,7 @@ import {
   generateTrainingPlan,
 } from "./planner.mjs";
 import { ZONES } from "./IntervalProfileChart";
+import { addDaysStr } from "./planner.mjs";
 import { dayKey } from "./training.mjs";
 
 const GROUPS = [
@@ -32,6 +33,8 @@ export default function Planner({
   library,
   intervalsApiKey,
   onPullIntervals,
+  importedFtp,
+  syncMessage,
   pullingIcu,
   onLaunchRampTest,
   onApplyPlan,
@@ -79,7 +82,7 @@ export default function Planner({
   const [restDays, setRestDays] = useState(
     activePlanMeta?.config?.restDays || [1],
   );
-  const [replaceFuture, setReplaceFuture] = useState(true);
+  const [replaceFuture, setReplaceFuture] = useState(false);
 
   function toggleDay(list, setter, dayIdx, otherList, otherSetter) {
     if (list.includes(dayIdx)) {
@@ -98,7 +101,7 @@ export default function Planner({
       defaultProgressionLevels(ftp, weightKg, experience);
     return generateTrainingPlan(
       {
-        startDate,
+        startDate: startDate || dayKey(),
         firstWorkoutDay,
         longRideDays,
         restDays,
@@ -144,12 +147,24 @@ export default function Planner({
       return;
     }
     const pulled = await onPullIntervals();
-    if (pulled?.ftp) setFtp(pulled.ftp);
+
     if (pulled?.weightKg) setWeightKg(pulled.weightKg);
     if (pulled?.lthr) setLthr(pulled.lthr);
   }
 
+  const validFtp = Number.isInteger(ftp) && ftp >= 50 && ftp <= 600;
+  const minEvent = startDate && addDaysStr(startDate, 28);
+  const maxEvent = startDate && addDaysStr(startDate, 196);
+  const error = !startDate
+    ? "Choose a starting date."
+    : lengthMode === "event" &&
+        !(eventDate >= minEvent && eventDate <= maxEvent)
+      ? "Choose an event 4 to 28 weeks after the starting date."
+      : !Object.keys(preview.planMap).length
+        ? "Choose at least one available training day."
+        : "";
   function handleApply() {
+    if (!validFtp || error || !onApplyPlan(preview, replaceFuture)) return;
     setProfile({
       ...profile,
       ftp: Math.max(50, Math.min(600, Number(ftp) || profile.ftp)),
@@ -165,7 +180,6 @@ export default function Planner({
         defaultProgressionLevels(ftp, weightKg, experience),
       saved: true,
     });
-    onApplyPlan(preview, replaceFuture);
   }
 
   const wkg = (ftp / Math.max(35, weightKg)).toFixed(2);
@@ -284,12 +298,35 @@ export default function Planner({
           )}
           <button
             type="button"
-            onClick={() => onLaunchRampTest(createRampTestWorkout(ftp))}
+            disabled={!validFtp || pullingIcu}
+            onClick={() => onLaunchRampTest(createRampTestWorkout(ftp), ftp)}
             className="action text-amber-300 flex items-center gap-1.5"
           >
             <Play className="w-3.5 h-3.5" /> Launch Ramp Test Now
           </button>
+          {powerSource === "intervals" &&
+            importedFtp &&
+            importedFtp !== ftp && (
+              <button
+                className="action text-emerald-300"
+                onClick={() => setFtp(importedFtp)}
+              >
+                Use {importedFtp} W for this plan
+              </button>
+            )}
         </div>
+        {powerSource === "intervals" && syncMessage && (
+          <p role="status" className="text-xs text-slate-300">
+            {syncMessage}
+          </p>
+        )}
+        <p className="text-xs text-slate-300">
+          {validFtp
+            ? ftp !== profile.ftp
+              ? `Applying this plan will change your profile FTP from ${profile.ftp} to ${ftp} W.`
+              : "Your FTP stays unchanged unless you choose a new value."
+            : "Enter an FTP between 50 and 600 W."}
+        </p>
       </section>
 
       {/* 2. RIDING DISCIPLINE & BASE APPROACH */}
@@ -447,7 +484,8 @@ export default function Planner({
                 <span className="font-bold">Event / Peak Date</span>
                 <input
                   type="date"
-                  min={startDate}
+                  min={minEvent}
+                  max={maxEvent}
                   value={eventDate}
                   onChange={(e) => setEventDate(e.target.value)}
                   className="field w-48"
@@ -564,7 +602,7 @@ export default function Planner({
               checked={replaceFuture}
               onChange={(e) => setReplaceFuture(e.target.checked)}
             />
-            Replace existing scheduled workouts from start date onward
+            Replace existing workouts on dates with a new workout
           </label>
         </div>
       </section>
@@ -586,6 +624,7 @@ export default function Planner({
           </div>
           <button
             type="button"
+            disabled={!validFtp || !!error || pullingIcu}
             onClick={handleApply}
             className="px-5 py-3 rounded-2xl bg-emerald-400 text-[#090B10] font-extrabold text-sm flex items-center gap-2 hover:brightness-110 transition"
           >
@@ -593,6 +632,7 @@ export default function Planner({
           </button>
         </div>
 
+        {error && <p role="alert">{error}</p>}
         {/* Phase Allocation Bar */}
         <div className="h-3 rounded-full bg-white/10 overflow-hidden flex text-[9px] font-extrabold">
           {[

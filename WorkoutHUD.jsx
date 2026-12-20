@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Heart, Pause, Play, Settings2 } from "lucide-react";
 import { video, speed } from "./services.mjs";
+import { controlLabel } from "./shared/controls";
 import { stepAt, targetPower } from "./training.mjs";
 import { readiness, modes } from "./Devices";
 import { QuickSettings, useRide } from "./Ride";
@@ -45,6 +46,7 @@ const playTone = (
 export default function WorkoutHUD({
   workout,
   initialScale,
+  sessionFtp,
   hw,
   resume,
   setProfile,
@@ -71,7 +73,7 @@ export default function WorkoutHUD({
     () => stepAt(intervals, elapsedSec),
     [intervals, elapsedSec],
   );
-  const ftp = resume?.ftp ?? profile.ftp;
+  const ftp = resume?.ftp ?? sessionFtp ?? profile.ftp;
   const targetWatts = targetPower(currentBlock, ftp, intensityPct);
   const ride = useRide({
     hw,
@@ -290,9 +292,7 @@ export default function WorkoutHUD({
                 }
               >
                 {hw.desktop.open
-                  ? hw.desktop.mediaFocus
-                    ? "Plex control"
-                    : "Workout control"
+                  ? controlLabel(hw.desktop.mediaFocus)
                   : "Open Plex"}
               </button>
             )}

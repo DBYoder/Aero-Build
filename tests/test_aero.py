@@ -1,12 +1,13 @@
 import asyncio
 import io
+import json
 import struct
 import time
 import unittest
 import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from aero import HOST, URL, api, local_only
+from aero import HOST, URL, api, athlete_profile, local_only
 from catalog import parse_zwo, read_archive
 from trainer import CONTROL, Trainer, bike_data
 
@@ -153,6 +154,62 @@ class TrainerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_athlete_import_uses_indoor_cycling_and_only_profile_fields(self):
+        req = MagicMock(
+            match_info={"op": "athlete"},
+            json=AsyncMock(return_value={"key": "sample"}),
+        )
+        data = {
+            "name": " Test Rider ",
+            "email": "private",
+            "icu_weight": 80.25,
+            "icu_resting_hr": 52,
+            "sportSettings": [
+                {"types": ["Run"], "ftp": 330, "max_hr": 194},
+                {"types": ["Ride"], "ftp": 260, "max_hr": 183},
+                {"types": ["VirtualRide"], "ftp": 250, "indoor_ftp": 245},
+            ],
+        }
+        with patch("aero.fetch", AsyncMock(return_value=data)) as call:
+            res = await api(req)
+        self.assertEqual(
+            call.call_args.args[1:], ("GET", "https://intervals.icu/api/v1/athlete/0")
+        )
+        self.assertEqual(res.status, 200)
+        self.assertEqual(
+            json.loads(res.text),
+            {
+                "name": "Test Rider",
+                "ftp": 245,
+                "maxHr": 183,
+                "weightKg": 80.25,
+                "restingHr": 52,
+            },
+        )
+
+    def test_invalid_or_missing_profile_fields_are_skipped(self):
+        data = {
+            "name": "  ",
+            "icu_weight": 0,
+            "icu_resting_hr": "n/a",
+            "sportSettings": [
+                None,
+                {"types": ["Run"], "ftp": 280, "max_hr": 175},
+                {
+                    "types": ["Ride", "VirtualRide"],
+                    "indoor_ftp": 900,
+                    "ftp": 224,
+                    "max_hr": 300,
+                },
+            ],
+        }
+        self.assertEqual(athlete_profile(data), {"ftp": 224})
+        self.assertEqual(athlete_profile({"sportSettings": None}), {})
+        self.assertEqual(
+            athlete_profile({"firstname": "Jo", "lastname": "Li", "weight": 72}),
+            {"name": "Jo Li", "weightKg": 72},
+        )
+
     async def test_boundaries(self):
         from aiohttp.web import HTTPForbidden
 

@@ -1,6 +1,7 @@
 """Unit tests for Zwift Ride/Play/Click, Xbox left joystick, KICKR CORE cadence, FIT naming & 4K HTPC."""
 
 import configparser
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -24,6 +25,7 @@ from inputs import (
     ride_buttons,
     stick_directions,
 )
+from trainer import BIKE, CONTROL, CSC, POWER, SIGNAL_MAX_AGE, ZWIFT_COMPANY_ID, Trainer
 
 
 def _encode_varint(n):
@@ -45,10 +47,78 @@ def _ride_status_payload(pressed_mask):
 
 class ZwiftRidePlayAndXboxTests(unittest.IsolatedAsyncioTestCase):
     def test_zwift_play_shifter_paddles_and_side_buttons(self):
-        right_paddle = bytes([0x08, 0x00, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x01, 0x38, 0x00])
-        right_on = bytes([0x08, 0x00, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x00, 0x38, 0x01])
-        left_paddle = bytes([0x08, 0x01, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x01, 0x38, 0x00])
-        left_on = bytes([0x08, 0x01, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x00, 0x38, 0x01])
+        right_paddle = bytes(
+            [
+                0x08,
+                0x00,
+                0x10,
+                0x01,
+                0x18,
+                0x01,
+                0x20,
+                0x01,
+                0x28,
+                0x01,
+                0x30,
+                0x01,
+                0x38,
+                0x00,
+            ]
+        )
+        right_on = bytes(
+            [
+                0x08,
+                0x00,
+                0x10,
+                0x01,
+                0x18,
+                0x01,
+                0x20,
+                0x01,
+                0x28,
+                0x01,
+                0x30,
+                0x00,
+                0x38,
+                0x01,
+            ]
+        )
+        left_paddle = bytes(
+            [
+                0x08,
+                0x01,
+                0x10,
+                0x01,
+                0x18,
+                0x01,
+                0x20,
+                0x01,
+                0x28,
+                0x01,
+                0x30,
+                0x01,
+                0x38,
+                0x00,
+            ]
+        )
+        left_on = bytes(
+            [
+                0x08,
+                0x01,
+                0x10,
+                0x01,
+                0x18,
+                0x01,
+                0x20,
+                0x01,
+                0x28,
+                0x01,
+                0x30,
+                0x00,
+                0x38,
+                0x01,
+            ]
+        )
         self.assertEqual(play_buttons(right_paddle), {"rb"})
         self.assertEqual(play_buttons(right_on), {"menu"})
         self.assertEqual(play_buttons(left_paddle), {"lb"})
@@ -64,8 +134,12 @@ class ZwiftRidePlayAndXboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ride_buttons(_ride_status_payload(0x00020)), {"b"})
         self.assertEqual(ride_buttons(_ride_status_payload(0x00040)), {"y"})
         self.assertEqual(ride_buttons(_ride_status_payload(0x00100)), {"x"})
-        self.assertEqual(ride_buttons(_ride_status_payload(0x00200 | 0x02000)), {"lb", "rb"})
-        self.assertEqual(ride_buttons(_ride_status_payload(0x00400 | 0x04000)), {"lb", "rb"})
+        self.assertEqual(
+            ride_buttons(_ride_status_payload(0x00200 | 0x02000)), {"lb", "rb"}
+        )
+        self.assertEqual(
+            ride_buttons(_ride_status_payload(0x00400 | 0x04000)), {"lb", "rb"}
+        )
         self.assertEqual(ride_buttons(_ride_status_payload(0x01000)), {"back"})
         self.assertEqual(ride_buttons(_ride_status_payload(0x20000)), {"menu"})
 
@@ -82,11 +156,15 @@ class ZwiftRidePlayAndXboxTests(unittest.IsolatedAsyncioTestCase):
 
         client.start_notify = AsyncMock(side_effect=start_notify)
         async_ch = SimpleNamespace(uuid=ZWIFT_ASYNC_CHAR, properties=["notify"])
-        rx_ch = SimpleNamespace(uuid=ZWIFT_SYNC_RX_CHAR, properties=["write-without-response"])
+        rx_ch = SimpleNamespace(
+            uuid=ZWIFT_SYNC_RX_CHAR, properties=["write-without-response"]
+        )
         tx_ch = SimpleNamespace(uuid=ZWIFT_SYNC_TX_CHAR, properties=["indicate"])
         char_map = {c.uuid: c for c in (async_ch, rx_ch, tx_ch)}
         client.services.get_characteristic.side_effect = lambda u: char_map.get(u)
-        client.services.get_service.side_effect = lambda u: object() if u == ZWIFT_RIDE_SVC else None
+        client.services.get_service.side_effect = lambda u: (
+            object() if u == ZWIFT_RIDE_SVC else None
+        )
 
         sent_handshakes = []
 
@@ -100,7 +178,9 @@ class ZwiftRidePlayAndXboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent_handshakes, [b"RideOn"])
         self.assertEqual(controllers.names["playLeft"], "Zwift Ride (Left + Right)")
 
-        callbacks[ZWIFT_ASYNC_CHAR](None, b"\x23" + _ride_status_payload(0x00200 | 0x02000))
+        callbacks[ZWIFT_ASYNC_CHAR](
+            None, b"\x23" + _ride_status_payload(0x00200 | 0x02000)
+        )
         self.assertEqual(controllers.states["playLeft"], {"lb", "rb"})
 
     def test_xbox_left_joystick_maps_to_dpad_directions(self):
@@ -112,7 +192,9 @@ class ZwiftRidePlayAndXboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stick_directions(22000, 0, y_up_positive=True), {"right"})
         self.assertEqual(stick_directions(0, -22000, y_up_positive=False), {"up"})
         self.assertEqual(stick_directions(0, 22000, y_up_positive=False), {"down"})
-        self.assertEqual(stick_directions(-22000, 22000, y_up_positive=False), {"left", "down"})
+        self.assertEqual(
+            stick_directions(-22000, 22000, y_up_positive=False), {"left", "down"}
+        )
 
     def test_sdl3_and_xinput_tables_complete(self):
         self.assertEqual(BUTTONS[0], "a")
@@ -133,13 +215,19 @@ class KickrCadenceAndFitFileTests(unittest.TestCase):
             storage.fit_filename("2026-12-19", "Over/Under: 4x10 (FTP)"),
             "2026-12-19_Over_Under_4x10_FTP.fit",
         )
-        with TemporaryDirectory() as tmp:
-            with patch("storage.fit_bytes", return_value=b"FITDATA"):
-                first = storage.save_fit_file([[1000, 200, 140, 88]], "2026-12-19", "Zone 2 Base", directory=tmp)
-                second = storage.save_fit_file([[1000, 200, 140, 88]], "2026-12-19", "Zone 2 Base", directory=tmp)
-                self.assertEqual(first["filename"], "2026-12-19_Zone_2_Base.fit")
-                self.assertEqual(second["filename"], "2026-12-19_Zone_2_Base_2.fit")
-                self.assertEqual(Path(first["path"]).read_bytes(), b"FITDATA")
+        with (
+            TemporaryDirectory() as tmp,
+            patch("storage.fit_bytes", return_value=b"FITDATA"),
+        ):
+            first = storage.save_fit_file(
+                [[1000, 200, 140, 88]], "2026-12-19", "Zone 2 Base", directory=tmp
+            )
+            second = storage.save_fit_file(
+                [[1000, 200, 140, 88]], "2026-12-19", "Zone 2 Base", directory=tmp
+            )
+            self.assertEqual(first["filename"], "2026-12-19_Zone_2_Base.fit")
+            self.assertEqual(second["filename"], "2026-12-19_Zone_2_Base_2.fit")
+            self.assertEqual(Path(first["path"]).read_bytes(), b"FITDATA")
 
 
 class FourKHTPCTests(unittest.TestCase):
@@ -147,7 +235,10 @@ class FourKHTPCTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             ini_dir = Path(tmp)
             ini_path = ini_dir / "plex.ini"
-            ini_path.write_text("[auth]\ntoken=keep-me\n[layout]\nwindowWidth=1920\nwindowHeight=1200\n", encoding="utf8")
+            ini_path.write_text(
+                "[auth]\ntoken=keep-me\n[layout]\nwindowWidth=1920\nwindowHeight=1200\n",
+                encoding="utf8",
+            )
             htpc.seed_plex_ini(ini_dir, (3840, 2160))
             cfg = configparser.RawConfigParser()
             cfg.optionxform = str
@@ -169,3 +260,77 @@ class FourKHTPCTests(unittest.TestCase):
             ini = (profile / "data/plex.ini").read_text(encoding="utf8")
             self.assertIn("windowWidth=3840", ini)
             self.assertIn("windowHeight=2160", ini)
+
+
+class HardwareRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_kickr_cadence_fallback_and_expiry(self):
+        t = Trainer()
+        callbacks = {}
+        client = MagicMock(address="trainer", is_connected=True, maker="")
+        client.services.get_characteristic.side_effect = (
+            BIKE,
+            CONTROL,
+            CSC,
+            POWER,
+        ).__contains__
+        client.start_notify = AsyncMock(side_effect=callbacks.__setitem__)
+        t.clients["trainer"] = client
+        await t.subscribe("trainer", client)
+        ftms = struct.pack("<HHHh", 68, 2100, 0, 175)
+        with patch("trainer.time", monotonic=MagicMock(return_value=100)) as clock:
+            callbacks[BIKE](None, ftms)
+            self.assertEqual(t.status()["rpm"], 0)
+            callbacks[CSC](None, struct.pack("<BHH", 2, 10, 100))
+            callbacks[CSC](None, struct.pack("<BHH", 2, 13, 2148))
+            callbacks[BIKE](None, ftms)
+            status = t.status()
+            self.assertEqual(
+                (status["watts"], status["rpm"], status["kph"]), (175, 90, 21)
+            )
+            clock.monotonic.return_value += SIGNAL_MAX_AGE
+            self.assertNotIn("rpm", t.status())
+            callbacks[BIKE](None, ftms)
+            self.assertEqual(t.status()["rpm"], 0)
+
+    async def test_zwift_discovery_pairing_and_retry(self):
+        t = Trainer()
+
+        async def empty():
+            for item in []:
+                yield item
+
+        def device(key, code):
+            return (
+                SimpleNamespace(name="Zwift SF2", address=key),
+                SimpleNamespace(
+                    service_uuids=[],
+                    rssi=-60,
+                    manufacturer_data={ZWIFT_COMPANY_ID: bytes([code])} if code else {},
+                ),
+            )
+
+        async def connect(role, addr):
+            t.wanted[role] = addr
+            t.clients[role] = SimpleNamespace(is_connected=True)
+
+        t.connect = AsyncMock(side_effect=connect)
+        devices = {k: device(k, code) for k, code in zip("abcdef", [8, 7, 3, 2, 9, 0])}
+        with (
+            patch("trainer.known", empty),
+            patch("trainer.BleakScanner.discover", AsyncMock(return_value=devices)),
+        ):
+            rows = await t.scan()
+        self.assertEqual(rows["a"]["roles"], ["playLeft"])
+        self.assertEqual(rows["f"]["zwiftKind"], "rideUnknown")
+        await t.auto_link_zwift()
+        self.assertEqual(t.wanted, {"playLeft": "a"})
+        t.clients["playLeft"].is_connected = False
+        self.assertIn("waiting", (await t.auto_link_zwift())[0])
+        self.assertEqual(t.connect.await_count, 1)
+        del t.listing["a"]
+        await t.auto_link_zwift()
+        self.assertEqual(t.wanted, {"playLeft": "c", "playRight": "d"})
+        t.listing = {"f": rows["f"]}
+        t.wanted.clear()
+        await t.auto_link_zwift()
+        self.assertEqual(t.wanted, {"playLeft": "f"})

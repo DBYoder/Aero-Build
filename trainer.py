@@ -214,7 +214,7 @@ class Trainer:
             if choice == "auto" or (
                 metric in ("rpm", "kph")
                 and choice not in self.wanted
-                and choice not in devices
+                and choice not in self.clients
             ):
                 candidates = priority
             else:
@@ -778,36 +778,36 @@ class Trainer:
             if addr.startswith("ant:"):
                 continue
             zk = info.get("zwiftKind", "")
-            if zk:
+            if zk and zk != "rideUnknown":
                 by_kind.setdefault(zk, addr)
             elif any(r in ("play", "playLeft", "playRight") for r in info.get("roles", [])):
                 unknown_zwift.append(addr)
 
-        linked = []
+        assignments = {}
         if "rideLeft" in by_kind:
-            addr = by_kind["rideLeft"]
-            if self.wanted.get("playLeft") != addr:
-                await self.connect("playLeft", addr)
-            linked.append("Zwift Ride (Left + Right linked)")
-            return linked
+            assignments["playLeft"] = (by_kind["rideLeft"], "Zwift Ride (Left + Right)")
+        else:
+            for zk, role, label in (
+                ("playLeft", "playLeft", "Zwift Play (Left)"),
+                ("playRight", "playRight", "Zwift Play (Right)"),
+                ("rideRight", "playRight", "Zwift Ride (Right)"),
+                ("click", "playRight", "Zwift Click"),
+            ):
+                if zk in by_kind:
+                    assignments.setdefault(role, (by_kind[zk], label))
+            for addr in unknown_zwift:
+                for role in ("playLeft", "playRight"):
+                    if role not in assignments and self.wanted.get(role, addr) == addr:
+                        assignments[role] = (addr, "Zwift controller (" + role + ")")
+                        break
 
-        for zk, role, label in (
-            ("playLeft", "playLeft", "Zwift Play (Left)"),
-            ("playRight", "playRight", "Zwift Play (Right)"),
-            ("rideRight", "playRight", "Zwift Ride (Right)"),
-            ("click", "playRight", "Zwift Click"),
-        ):
-            if zk in by_kind:
-                addr = by_kind[zk]
-                if self.wanted.get(role) != addr:
-                    await self.connect(role, addr)
-                linked.append(label)
-
-        if not linked and unknown_zwift:
-            for role, addr in zip(("playLeft", "playRight"), unknown_zwift[:2]):
-                if self.wanted.get(role) != addr:
-                    await self.connect(role, addr)
-                linked.append(role)
+        linked = []
+        for role, (addr, label) in assignments.items():
+            if self.wanted.get(role) != addr:
+                await self.connect(role, addr)
+            if not getattr(self.clients.get(role), "is_connected", False):
+                label += " (waiting for connection)"
+            linked.append(label)
 
         if not linked:
             raise ValueError(

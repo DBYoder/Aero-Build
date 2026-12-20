@@ -16,7 +16,14 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import fs from "node:fs";
 import path from "node:path";
-import { Pads, loadControls, accelerator, Layout } from "../shared/controls";
+import {
+  Pads,
+  loadControls,
+  accelerator,
+  controlLabel,
+  padEvent,
+  Layout,
+} from "../shared/controls";
 import { resolveDisplays, uniqueSize } from "../shared/displays";
 import { HTPC, playerPath, serviceCommand } from "./htpc";
 import { createPlayer, badge, control } from "./plex";
@@ -72,30 +79,9 @@ const send = (data: object) => {
 const pads = new Pads((key) => {
   diagnostic.log("controller", { action: key });
   send({ type: "button", key });
-  if (key === "switch") {
-    toggle();
-    return;
-  }
-  if (!riding && !mediaFocus) return;
-  if (settings) {
-    // Keep dialog navigation independent of custom workout actions.
-    route(
-      (
-        {
-          a: "playPause",
-          b: "back",
-          back: "back",
-          menu: "pause",
-          up: "up",
-          down: "down",
-          left: "left",
-          right: "right",
-        } as Record<string, string>
-      )[key],
-    );
-    return;
-  }
-  route(config[`${layout()}Map`][key]);
+  const event = padEvent(key, config, layout(), riding, settings);
+  if (event.type === "action") route(event.action);
+  else if (settings || main?.isFocused() || player?.isFocused()) send(event);
 }, config.padCombo.split("+"));
 function toggle() {
   if (settings) return;
@@ -108,7 +94,7 @@ function toggle() {
 function setFocus(next: boolean) {
   mediaFocus = next;
   diagnostic.log("control-focus", { role: next ? "media" : "workout" });
-  const text = mediaFocus ? "Media controls" : "Workout controls";
+  const text = controlLabel(mediaFocus);
   if (player) badge(player, text);
   if ((riding || native) && !quitting && main && !main.isDestroyed())
     main.focus();
@@ -141,7 +127,6 @@ function route(action: string) {
   }
   if (action === "pause" || action === "settings")
     send({ type: "ride", action });
-  else if (settings) send({ type: "quick", action });
   else if (mediaFocus) void media(action);
   else if (riding) send({ type: "ride", action });
 }

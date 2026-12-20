@@ -66,6 +66,56 @@ async def fetch(session, method, url, **kw):
         return await response.json(content_type=None)
 
 
+def athlete_profile(data):
+    """Return only fields used by Aero, in the profile form's units and ranges."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid athlete profile")  # noqa: TRY004 - invalid provider response
+    profile = {}
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        name = " ".join(
+            part.strip()
+            for part in (data.get("firstname"), data.get("lastname"))
+            if isinstance(part, str) and part.strip()
+        )
+    if name:
+        profile["name"] = name.strip()[:40]
+
+    def add(field, value, low, high):
+        if field in profile:
+            return
+        if type(value) not in (int, float) or not low <= value <= high:
+            return
+        if field == "weightKg":
+            profile[field] = value
+        elif int(value) == value:
+            profile[field] = int(value)
+
+    add("weightKg", data.get("icu_weight"), 20, 300)
+    add("weightKg", data.get("weight"), 20, 300)
+    add("restingHr", data.get("icu_resting_hr"), 25, 160)
+    # Virtual rides can have their own settings, or share the Ride profile.
+    sports = data.get("sportSettings")
+    if isinstance(sports, list):
+        for kind in ("VirtualRide", "Ride", "GravelRide", "MountainBikeRide"):
+            for sport in sports:
+                if not isinstance(sport, dict):
+                    continue
+                types = sport.get("types")
+                if not isinstance(types, list) or kind not in types:
+                    continue
+                add("ftp", sport.get("indoor_ftp"), 50, 600)
+                add("ftp", sport.get("ftp"), 50, 600)
+                add("maxHr", sport.get("max_hr"), 90, 240)
+                add("lthr", sport.get("lthr"), 60, 230)
+                model = sport.get("mmp_model")
+                if isinstance(model, dict):
+                    add("eFtp", model.get("ftp"), 50, 600)
+                    add("wPrime", model.get("wPrime"), 1, 200000)
+    add("ftp", data.get("icu_ftp"), 50, 600)
+    return profile
+
+
 async def import_library(session, source):
     async with session.get(SOURCES[source]) as response:
         response.raise_for_status()
@@ -193,41 +243,7 @@ async def api(req):
                 headers = {"Authorization": encode_basic_auth("API_KEY", key)}
                 if op == "athlete":
                     data = await fetch(session, "GET", ICU, headers=headers)
-                    if not isinstance(data, dict):
-                        raise ValueError("No athlete profile returned")
-                    settings = data.get("sportSettings") or []
-                    ride_cfg = next(
-                        (
-                            s
-                            for s in settings
-                            if any(
-                                t in ("Ride", "VirtualRide", "GravelRide", "MountainBikeRide")
-                                for t in (s.get("types") or [])
-                            )
-                        ),
-                        settings[0] if settings else {},
-                    )
-                    mmp = ride_cfg.get("mmp_model") or {}
-                    ftp = (
-                        ride_cfg.get("ftp")
-                        or ride_cfg.get("indoor_ftp")
-                        or data.get("icu_ftp")
-                    )
-                    return web.json_response(
-                        {
-                            "ftp": round(ftp) if ftp else None,
-                            "eFtp": round(mmp["ftp"]) if mmp.get("ftp") else None,
-                            "wPrime": round(mmp["wPrime"]) if mmp.get("wPrime") else None,
-                            "lthr": round(ride_cfg["lthr"]) if ride_cfg.get("lthr") else None,
-                            "maxHr": round(ride_cfg["max_hr"]) if ride_cfg.get("max_hr") else None,
-                            "restingHr": round(data["icu_resting_hr"])
-                            if data.get("icu_resting_hr")
-                            else None,
-                            "weightKg": round(float(data["icu_weight"]), 1)
-                            if data.get("icu_weight")
-                            else None,
-                        }
-                    )
+                    return web.json_response(athlete_profile(data))
                 if op == "activities":
                     recent = await fetch(
                         session,
@@ -270,6 +286,7 @@ async def api(req):
                                 "ctl",
                                 "atl",
                                 "restingHR",
+                                "weight",
                                 "hrv",
                                 "sleepSecs",
                                 "rampRate",

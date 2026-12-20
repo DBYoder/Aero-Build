@@ -53,9 +53,13 @@ def exercise(port, secret):
     ride["log"] = {"id": "test", "start": 1710000000000, "ftp": 215}
     assert request("/api/record", {"id": "test", "action": "finish", "data": ride})
     assert request("/api/record", {"id": "pending", "action": "get"}) is None
-    assert request("/api/record", {"action": "logs"}) == [ride["log"]]
+    log, = request("/api/record", {"action": "logs"})
+    assert all(log.get(k) == v for k, v in ride["log"].items())
+    assert log["fitFilename"].endswith(".fit")
     data = base64.b64decode(request("/api/fit", {"id": "test"})["fit"])
+    assert Path(log["fitFilename"]).name == log["fitFilename"]
     assert data[8:12] == b".FIT" and len(data) > 100
+    return log["fitFilename"], data
 
 
 def check(folder, wine):
@@ -75,6 +79,7 @@ def check(folder, wine):
             **os.environ,
             "AERO_TEST": data,
             "AERO_DATA": data,
+            "AERO_FIT_DIR": "",
             "AERO_PORT": str(port),
             "AERO_SECRET": secret,
         }
@@ -95,7 +100,8 @@ def check(folder, wine):
                         if time.monotonic() > deadline:
                             raise TimeoutError("Service startup timed out") from None
                         time.sleep(0.15)
-                exercise(port, secret)
+                filename, fit = exercise(port, secret)
+                assert (Path(profile) / "rides" / filename).read_bytes() == fit
                 assert (Path(profile) / "rides.sqlite3").is_file()
             finally:
                 try:

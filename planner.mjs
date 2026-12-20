@@ -214,16 +214,19 @@ export function createRampTestWorkout(estimatedFtp = 200) {
 
 export function calculateRampTestResult(samples, ftpToMapRatio = 0.75) {
   if (!samples || samples.length < 60) return null;
-  const startIdx = samples.length > 360 ? 240 : 0;
+  const startIdx = samples.length >= 360 ? 300 : 0;
   const watts = samples.slice(startIdx).map((s) => Number(s[1]) || 0);
   if (watts.length < 60) return null;
 
   let windowSum = 0;
   let best60Sum = 0;
+  let measured = 0;
   for (let i = 0; i < watts.length; i++) {
     windowSum += watts[i];
+    const power = samples[startIdx + i][1];
+    measured = Number.isFinite(power) && power >= 0 ? measured + 1 : 0;
     if (i >= 60) windowSum -= watts[i - 60];
-    if (i >= 59 && windowSum > best60Sum) best60Sum = windowSum;
+    if (measured >= 60 && windowSum > best60Sum) best60Sum = windowSum;
   }
   const mapWatts = Math.round(best60Sum / 60);
   const ratio = Math.max(0.68, Math.min(0.8, Number(ftpToMapRatio) || 0.75));
@@ -238,7 +241,7 @@ export function calculateRampTestResult(samples, ftpToMapRatio = 0.75) {
     calculatedFtp,
     peakHr,
     completedSteps,
-    sufficientData: samples.length >= 420,
+    sufficientData: samples.length >= 420 && mapWatts > 0,
   };
 }
 
@@ -259,7 +262,7 @@ export function defaultProgressionLevels(ftp = 200, weightKg = 75, experience = 
 // ============================================================================
 // 4. OFFLINE NORMALIZED LOAD (CTL / ATL / RATIO) & TRAFFIC LIGHT READINESS
 // ============================================================================
-function addDaysStr(isoDate, deltaDays) {
+export function addDaysStr(isoDate, deltaDays) {
   const d = new Date(isoDate + "T12:00:00");
   d.setDate(d.getDate() + deltaDays);
   return dayKey(0, d.getTime());
@@ -428,7 +431,7 @@ function pickWorkout(library, category, targetMin, targetLevel, recentIds) {
     recovery: ["recovery", "endurance"],
   }[category] || [category, "endurance"];
 
-  for (const cat of fallbacks) {
+  for (const cat of new Set([...fallbacks, "endurance", "recovery"])) {
     let pool = library.filter(
       (w) => workoutMatchesCategory(w, cat) && w.durationMin <= maxMin && w.durationMin >= minMin,
     );
@@ -451,7 +454,7 @@ function pickWorkout(library, category, targetMin, targetLevel, recentIds) {
     });
     return pool[0];
   }
-  return library[0] || null;
+  return null;
 }
 
 export function generateTrainingPlan(config, library, progressionLevels = null) {
@@ -497,6 +500,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   const openDays = weekOrder.filter((d) => !restSet.has(d));
   const rideCount = Math.min(openDays.length || 1, desiredRides);
 
+  const firstOffset = (openDays[0] - new Date(startDate + "T12:00:00").getDay() + 7) % 7;
   const chosenDays = [];
   if (openDays.length) chosenDays.push(openDays[0]);
   for (const d of weekOrder) {
@@ -605,19 +609,23 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       keyFocus = ["threshold", "recovery", "endurance"];
     }
 
+    let remaining = totalMinBudget;
+    let hardDays = 0;
     const weekDays = [];
     for (let offset = 0; offset < 7; offset++) {
       const dk = addDaysStr(startDate, wk * 7 + offset);
       const dow = new Date(dk + "T12:00:00").getDay();
-      if (!chosenSet.has(dow)) {
+      if (!chosenSet.has(dow) || (wk === 0 && offset < firstOffset) || (eventDate && dk >= eventDate)) {
         prevDayWasKey = false;
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
         continue;
       }
 
       const role = slotRoles.get(dow) || "ENDURANCE";
-      if (includeRampTest && !rampScheduled && wk === 0) {
+      if (includeRampTest && !rampScheduled && wk === 0 && rampWorkout.durationMin <= remaining) {
         rampScheduled = true;
+        hardDays++;
+        remaining -= rampWorkout.durationMin;
         prevDayWasKey = true;
         planMap[dk] = rampWorkout.id;
         dayMeta[dk] = { phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", targetLevel: 5.0, isRampTest: true };
@@ -646,14 +654,22 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
 
       // Hard cross-day spacing guardrail: never place two key-stress rides back to back
       const wantsKey = ["sweet", "threshold", "vo2", "anaerobic", "sprint"].includes(cat);
-      if (prevDayWasKey && wantsKey) {
+      if ((prevDayWasKey || hardDays >= maxKeySessions) && wantsKey) {
         cat = "endurance";
       }
 
       const baseLvl = levels[cat] ?? levels.endurance ?? 3.0;
       const targetLvl = +Math.max(1.0, Math.min(9.0, baseLvl + progStep)).toFixed(1);
-      const picked = pickWorkout(library, cat, dur, targetLvl, recentIds.slice(-6));
+      // Enforce limits on actual workouts, including all category fallbacks.
+      const eligible = library.filter((w) =>
+        w.durationMin > 0 && w.durationMin <= remaining &&
+        (!w.isKeyStress || (!prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload")),
+      );
+      const picked = pickWorkout(eligible, cat, dur, targetLvl, recentIds.slice(-6));
       if (picked) {
+        remaining -= picked.durationMin;
+        if (picked.isKeyStress) hardDays++;
+        if (picked.zone <= 2) cat = picked.zone === 1 ? "recovery" : "endurance";
         recentIds.push(picked.id);
         planMap[dk] = picked.id;
         prevDayWasKey = Boolean(picked.isKeyStress);
@@ -669,6 +685,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: picked, slot: slotLabel });
       } else {
         prevDayWasKey = false;
+        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
       }
     }
 
@@ -687,6 +704,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   return {
     config: {
       ...config,
+      startDate,
       totalWeeks,
       disciplineName: discipline.name,
       mesocycle: isMastersOrBeginner ? "2:1 Masters/Recovery" : "3:1 Standard",
@@ -769,4 +787,16 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
       ? `${note} 3 of your last 5 rides felt very hard — consider a -4% FTP calibration (${suggestedFtp}W).`
       : note,
   };
+}
+
+export function mergeSchedule(plans, preview, replace = false) {
+  const next = { ...plans };
+  const dayMeta = {};
+  for (const [date, id] of Object.entries(preview.planMap)) {
+    if (replace || !next[date]) {
+      next[date] = id;
+      dayMeta[date] = preview.dayMeta[date];
+    }
+  }
+  return { next, dayMeta };
 }

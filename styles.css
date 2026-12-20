@@ -80,3 +80,11 @@ select:focus-visible {
   background: #020409b8;
   backdrop-filter: blur(8px);
 }
+body[data-pad] :focus {
+  outline: 3px solid #6ee7b7 !important;
+  outline-offset: 3px;
+  scroll-margin-block: 12px;
+}
+body[data-pad] main [data-pad-content] :focus {
+  scroll-margin-top: 100px;
+}

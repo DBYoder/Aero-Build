@@ -148,11 +148,11 @@ def fit_bytes(samples):
                 event=Event.TIMER,
                 event_type=EventType.START,
             )
-        cad = int(round(rpm)) if rpm is not None and 0 <= rpm < 255 else None
+        cad = round(rpm) if rpm is not None and 0 <= rpm < 255 else None
         if watts is not None and watts >= 0:
-            valid_watts.append(int(round(watts)))
+            valid_watts.append(round(watts))
         if hr is not None and 0 < hr < 255:
-            valid_hr.append(int(round(hr)))
+            valid_hr.append(round(hr))
         if cad is not None and cad > 0:
             valid_cad.append(cad)
         add(

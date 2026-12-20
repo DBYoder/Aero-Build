@@ -9,6 +9,7 @@ import {
   computeLocalLoadState,
   evaluateReadiness,
   generateTrainingPlan,
+  mergeSchedule,
   evaluatePostRideAdaptation,
 } from "../planner.mjs";
 
@@ -61,8 +62,13 @@ test("Plan Builder honors startDate, firstWorkoutDay, longRideDays, restDays and
   assert.equal(plan.planMap["2026-12-22"], "aero-ramp-test");
   // Zero consecutive key-stress rides across entire 12-week plan
   for (let i = 1; i < allDays.length; i++) {
-    if (allDays[i - 1].workout?.isKeyStress && allDays[i].workout?.isKeyStress) {
-      assert.fail(`Consecutive key rides on ${allDays[i - 1].date} and ${allDays[i].date}`);
+    if (
+      allDays[i - 1].workout?.isKeyStress &&
+      allDays[i].workout?.isKeyStress
+    ) {
+      assert.fail(
+        `Consecutive key rides on ${allDays[i - 1].date} and ${allDays[i].date}`,
+      );
     }
   }
   // Week 4 is a Deload week with lower TSS than Week 3
@@ -97,8 +103,18 @@ test("Offline normalized ATL/CTL ratio triggers YELLOW/RED on a hard-week spike"
   for (let off = -55; off <= -6; off += 2) {
     const d = new Date(d0);
     d.setDate(d.getDate() + off);
-    const dk = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-    logs.push({ dateLabel: dk, start: d.getTime(), tss: 45, rpe: 5, ifVal: 0.72 });
+    const dk = [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
+    logs.push({
+      dateLabel: dk,
+      start: d.getTime(),
+      tss: 45,
+      rpe: 5,
+      ifVal: 0.72,
+    });
   }
   const steady = computeLocalLoadState(logs, [], today, null);
   assert.equal(evaluateReadiness(steady, [], false).state, "GREEN");
@@ -107,8 +123,18 @@ test("Offline normalized ATL/CTL ratio triggers YELLOW/RED on a hard-week spike"
   for (let off = -4; off <= 0; off++) {
     const d = new Date(d0);
     d.setDate(d.getDate() + off);
-    const dk = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-    logs.push({ dateLabel: dk, start: d.getTime(), tss: 95, rpe: 8, ifVal: 0.92 });
+    const dk = [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
+    logs.push({
+      dateLabel: dk,
+      start: d.getTime(),
+      tss: 95,
+      rpe: 8,
+      ifVal: 0.92,
+    });
   }
   const spiked = computeLocalLoadState(logs, [], today, null);
   assert.ok(spiked.loadRatio > 1.4, `Expected >1.4, got ${spiked.loadRatio}`);
@@ -118,7 +144,12 @@ test("Offline normalized ATL/CTL ratio triggers YELLOW/RED on a hard-week spike"
 
 test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rides, freezes on illness", () => {
   const w = library.find((x) => x.id === "w-ss-3x12");
-  const profile = { ftp: 250, weightKg: 75, experience: "intermediate", ftpToMapRatio: 0.75 };
+  const profile = {
+    ftp: 250,
+    weightKg: 75,
+    experience: "intermediate",
+    ftpToMapRatio: 0.75,
+  };
 
   // External cause (illness) freezes level and does NOT count toward FTP overestimate
   const ill = evaluatePostRideAdaptation(
@@ -150,4 +181,72 @@ test("Aerobic decoupling computes positive Pa:Hr drift when HR rises at constant
   ];
   const drift = computeAerobicDecoupling(samples);
   assert.ok(drift > 8 && drift < 10, `Unexpected drift: ${drift}`);
+});
+
+test("Weekly budgets, first available day, hard-day spacing and Masters cap across disciplines", () => {
+  for (let i = 0; i < 120; i++) {
+    const config = {
+      startDate: "2027-01-04",
+      weeklyHours: [2, 3, 4, 6, 9, 12, 8, 5][i % 8],
+      totalWeeks: 4 + (i % 24),
+      firstWorkoutDay: i % 7,
+      disciplineId: DISCIPLINES[i % DISCIPLINES.length].id,
+      mastersMode: !!(i % 3),
+      restDays: [5],
+      longRideDays: [6],
+      includeRampTest: !!(i % 2),
+    };
+    const plan = generateTrainingPlan(config, library);
+    const first = plan.weeks[0].days.find((d) => d.workout);
+    assert.equal(first.dow, i % 7 === 5 ? 6 : i % 7);
+    assert.equal(!!first.workout.isRampTest, config.includeRampTest);
+    let hard = false;
+    for (const week of plan.weeks) {
+      assert.equal(week.days.length, 7);
+      assert.ok(week.totalMin <= config.weeklyHours * 60);
+      const keys = week.days.filter((d) => d.workout?.isKeyStress);
+      assert.ok(
+        keys.length <= (config.mastersMode || config.weeklyHours <= 4 ? 2 : 3),
+      );
+      for (const day of week.days) {
+        assert.ok(!(hard && day.workout?.isKeyStress));
+        hard = !!day.workout?.isKeyStress;
+        if (day.dow === 5) assert.equal(day.workout, null);
+      }
+    }
+  }
+});
+
+test("Event day and unrelated calendar entries stay untouched when applying a plan", () => {
+  const eventDate = "2027-02-03";
+  const plan = generateTrainingPlan(
+    { startDate: "2027-01-04", eventDate },
+    library,
+  );
+  const days = Object.keys(plan.planMap);
+  assert.ok(days.length && days.every((day) => day < eventDate));
+  const old = {
+    [days[0]]: "custom",
+    [eventDate]: "event",
+    "2028-01-01": "future",
+  };
+  const keep = mergeSchedule(old, plan);
+  assert.equal(keep.next[days[0]], "custom");
+  assert.equal(keep.dayMeta[days[0]], undefined);
+  const replace = mergeSchedule(old, plan, true);
+  assert.equal(replace.next[days[0]], plan.planMap[days[0]]);
+  for (const { next } of [keep, replace]) {
+    assert.equal(next[eventDate], "event");
+    assert.equal(next["2028-01-01"], "future");
+  }
+});
+
+test("Missing power and warmup spikes cannot supply a ramp FTP", () => {
+  const samples = Array.from({ length: 420 }, (_, i) => [
+    i * 1000,
+    i < 300 ? 500 : null,
+  ]);
+  assert.equal(calculateRampTestResult(samples).sufficientData, false);
+  for (const sample of samples.slice(-60)) sample[1] = 280;
+  assert.equal(calculateRampTestResult(samples).calculatedFtp, 210);
 });

@@ -1,3 +1,4 @@
+import { mergeSchedule } from "./planner.mjs";
 import React, {
   useState,
   useEffect,
@@ -6,6 +7,8 @@ import React, {
   useCallback,
 } from "react";
 import { version } from "./package.json";
+import { controlLabel } from "./shared/controls";
+import { usePadNavigation } from "./usePadNavigation";
 import {
   Bluetooth,
   Calendar as CalendarIcon,
@@ -187,8 +190,11 @@ function AeroTrainerApp() {
   const [rpeSummary, setRpeSummary] = useState(null);
   const [selectedRpe, setSelectedRpe] = useState(6);
   const [failureCause, setFailureCause] = useState("");
-  const [applyRampFtp, setApplyRampFtp] = useState(true);
-  const [pullingIcu, setPullingIcu] = useState(false);
+  const [applyRampFtp, setApplyRampFtp] = useState(false);
+  const [importedFtp, setImportedFtp] = useState(null);
+  usePadNavigation(!activeWorkoutSession, {
+    onBack: scheduleModalWorkout ? () => setScheduleModalWorkout(null) : null,
+  });
 
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type, id: Date.now() });
@@ -196,7 +202,7 @@ function AeroTrainerApp() {
   }, []);
 
   const provider = useProviders(showToast);
-  const intervalsApiKey = provider.data.intervals;
+  const intervalsApiKey = provider.data.intervals?.trim() || "";
   const [catalog, setCatalog] = useState({ rows: [] });
   const [importing, setImporting] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -338,6 +344,13 @@ function AeroTrainerApp() {
     }
     if (session.layout === "dual") video(showToast);
     cancelRequest();
+    // A late profile refresh must never change power targets during a ride.
+    if (syncRequest.current) {
+      syncRequest.current.abort();
+      syncRequest.current = null;
+      setSyncing(false);
+      setSyncMessage("Refresh cancelled when the workout opened");
+    }
     setToast(null);
     setActiveWorkoutSession(session);
   }
@@ -359,59 +372,32 @@ function AeroTrainerApp() {
     () => (plans[today] ? CALENDAR_LIBRARY.find((w) => w.id === plans[today]) : null),
     [plans, today, CALENDAR_LIBRARY],
   );
-  async function pullIntervalsProfile() {
-    if (!intervalsApiKey || pullingIcu) return null;
-    setPullingIcu(true);
-    try {
-      const data = await api("athlete", { key: intervalsApiKey });
-      setProfile((prev) => ({
-        ...prev,
-        ftp: data.ftp || prev.ftp,
-        weightKg: data.weightKg || prev.weightKg,
-        lthr: data.lthr || prev.lthr,
-        maxHr: data.maxHr || prev.maxHr,
-        restingHr: data.restingHr || prev.restingHr,
-        saved: true,
-      }));
-      showToast(
-        `Pulled Intervals.icu profile${data.ftp ? " • FTP " + data.ftp + "W" : ""}`,
-      );
-      return data;
-    } catch (e) {
-      showToast("Intervals.icu pull failed • " + e.message);
-      return null;
-    } finally {
-      setPullingIcu(false);
+  function applyGeneratedPlan(preview, replaceFuture = false) {
+    const { next, dayMeta } = mergeSchedule(plans, preview, replaceFuture);
+    const count = Object.keys(dayMeta).length;
+    if (!count) {
+      showToast("All planned days already have workouts. Choose another date or enable replacement.");
+      return false;
     }
-  }
-  function applyGeneratedPlan(preview, replaceFuture = true) {
-    setPlans((prev) => {
-      const next = replaceFuture
-        ? Object.fromEntries(
-            Object.entries(prev).filter(([dk]) => dk < preview.config.startDate),
-          )
-        : { ...prev };
-      for (const [dk, wId] of Object.entries(preview.planMap)) {
-        if (replaceFuture || !next[dk]) next[dk] = wId;
-      }
-      return next;
-    });
+    setPlans(next);
     setPlanMeta({
       config: preview.config,
       phases: preview.phases,
-      dayMeta: preview.dayMeta,
+      dayMeta,
       createdAt: preview.createdAt,
     });
     setActiveTab("calendar");
     setMonthly(true);
     showToast(
-      `Applied ${Object.keys(preview.planMap).length} workouts (${preview.config.disciplineName}) to Calendar`,
+      `Applied ${count} workouts (${preview.config.disciplineName}) to Calendar`,
     );
+    return true;
   }
   const syncRequest = useRef(null);
   useEffect(() => {
     setSyncing(false);
     setSyncMessage("");
+    setImportedFtp(null);
     setActivities([]);
     setWellness(null);
     return () => {
@@ -419,13 +405,13 @@ function AeroTrainerApp() {
       syncRequest.current = null;
     };
   }, [intervalsApiKey]);
-  async function sync() {
+  async function sync(includeProfile) {
     if (syncRequest.current) return;
     const req = new AbortController();
     syncRequest.current = req;
     setSyncing(true);
     setSyncMessage("");
-    const [daily, past] = await Promise.allSettled([
+    const [daily, past, athlete] = await Promise.allSettled([
       api("wellness", { key: intervalsApiKey, day: today }, req.signal),
       api(
         "activities",
@@ -436,6 +422,7 @@ function AeroTrainerApp() {
         },
         req.signal,
       ),
+      includeProfile && api("athlete", { key: intervalsApiKey }, req.signal),
     ]);
     if (req !== syncRequest.current) return;
     syncRequest.current = null;
@@ -444,17 +431,40 @@ function AeroTrainerApp() {
       setSwap(false);
     }
     if (past.status === "fulfilled") setActivities(past.value);
+    let profileMessage = "";
+    if (includeProfile && athlete.status === "fulfilled") {
+      const { ftp, ...fields } = athlete.value;
+      setImportedFtp(ftp ?? null);
+      const { weight, restingHR } = daily.value || {};
+      if (typeof weight === "number" && weight >= 20 && weight <= 300)
+        fields.weightKg ??= weight;
+      if (Number.isInteger(restingHR) && restingHR >= 25 && restingHR <= 160)
+        fields.restingHr ??= restingHR;
+      if (Object.keys(fields).length) {
+        setProfile((prev) => ({
+          ...prev,
+          ...fields,
+          ftp: prev.ftp,
+        }));
+        profileMessage = "Profile updated • FTP unchanged";
+      } else profileMessage = "No usable profile fields found";
+      if (ftp) profileMessage = `FTP unchanged • ${ftp} W available in Athlete Profile`;
+    } else if (includeProfile) profileMessage = athlete.reason.message;
     setSyncMessage(
       [
+        profileMessage,
         daily.status === "fulfilled"
           ? "Wellness refreshed"
           : daily.reason.message,
         past.status === "fulfilled"
           ? past.value.length + " activity summaries loaded"
           : past.reason.message,
-      ].join(" • "),
+      ]
+        .filter(Boolean)
+        .join(" • "),
     );
     setSyncing(false);
+    return includeProfile && athlete.status === "fulfilled" ? athlete.value : null;
   }
   const coachRec = useMemo(
     () =>
@@ -678,14 +688,10 @@ function AeroTrainerApp() {
         }
       }
       setLogs((prev) => [savedLog, ...prev]);
-      if (rampResult && applyRampFtp) {
+      if (rampResult?.sufficientData && applyRampFtp) {
         setProfile((prev) => ({
           ...prev,
           ftp: rampResult.calculatedFtp,
-          maxHr:
-            rampResult.peakHr && rampResult.peakHr > prev.maxHr
-              ? rampResult.peakHr
-              : prev.maxHr,
           saved: true,
         }));
         setFtpRescueBanner(null);
@@ -696,6 +702,7 @@ function AeroTrainerApp() {
         }));
         if (adaptation.ftpRescueSuggested) {
           setFtpRescueBanner({
+            originalFtp: profile.ftp,
             suggestedFtp: adaptation.suggestedFtp,
             suggestedMapRatio: adaptation.suggestedMapRatio,
             summary: adaptation.summary,
@@ -708,10 +715,10 @@ function AeroTrainerApp() {
       setHistory(false);
       setSelectedRpe(6);
       setFailureCause("");
-      setApplyRampFtp(true);
-      const fitNote = savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : "";
+      setApplyRampFtp(false);
+      const fitNote = savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • FIT archive unavailable. Use Export FIT to save a copy.";
       showToast(
-        (rampResult && applyRampFtp
+        (rampResult?.sufficientData && applyRampFtp
           ? `Ramp Test saved • FTP updated to ${rampResult.calculatedFtp}W (MAP ${rampResult.mapWatts}W)`
           : adaptation?.summary || "Saved locally") +
           syncNote +
@@ -798,7 +805,7 @@ function AeroTrainerApp() {
         <WorkoutHUD
           workout={activeWorkoutSession.workout}
           initialScale={activeWorkoutSession.scale}
-
+          sessionFtp={activeWorkoutSession.ftp}
           profile={profile}
           hw={hw}
           resume={activeWorkoutSession.resume}
@@ -864,6 +871,8 @@ function AeroTrainerApp() {
               return (
                 <button
                   key={item.id}
+                  data-pad-page={item.id}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${
                     active
@@ -936,6 +945,7 @@ function AeroTrainerApp() {
 
           <div className="flex items-center gap-2">
             <button
+              title={hw.desktop.open ? "Switch controls • " + hw.desktop.config.combo : "Open Plex"}
               onClick={() => {
                 if (hw.desktop.config?.plexEnabled === false && !hw.desktop.open) {
                   setActiveTab("settings");
@@ -955,9 +965,7 @@ function AeroTrainerApp() {
             >
               <Tv className="w-3.5 h-3.5" />
               {hw.desktop.open
-                ? hw.desktop.mediaFocus
-                  ? "Plex control"
-                  : "Workout control"
+                ? controlLabel(hw.desktop.mediaFocus)
                 : hw.desktop.config?.plexEnabled === false
                   ? "Plex off"
                   : "Open Plex"}
@@ -984,6 +992,7 @@ function AeroTrainerApp() {
         </header>
 
         <div
+          data-pad-content
           className={
             "max-w-6xl mx-auto p-4 sm:p-6 space-y-6 " +
             (activeTab === "today" ? "today" : "")
@@ -1190,7 +1199,7 @@ function AeroTrainerApp() {
                   </div>
                 </div>
 
-                {ftpRescueBanner && (
+                {ftpRescueBanner?.originalFtp === profile.ftp && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 text-xs text-amber-100">
                     <span>{ftpRescueBanner.summary}</span>
                     <div className="flex gap-2">
@@ -1499,10 +1508,12 @@ function AeroTrainerApp() {
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}
               intervalsApiKey={intervalsApiKey}
-              onPullIntervals={pullIntervalsProfile}
-              pullingIcu={pullingIcu}
-              onLaunchRampTest={(ramp) =>
-                launch({ workout: ramp, scale: 100, layout: "single" })
+              onPullIntervals={() => sync(true)}
+              pullingIcu={syncing}
+              importedFtp={importedFtp}
+              syncMessage={syncMessage}
+              onLaunchRampTest={(ramp, ftp) =>
+                launch({ workout: ramp, ftp, scale: 100, layout: "single" })
               }
               onApplyPlan={applyGeneratedPlan}
               activePlanMeta={planMeta}
@@ -2253,8 +2264,36 @@ function AeroTrainerApp() {
                 </span>
                 {!profile.saved && (
                   <span className="text-amber-300">
-                    Starting values • set your own FTP and profile before
-                    riding.
+                    Check your FTP and profile before riding.
+                  </span>
+                )}
+                <button
+                  className="action text-cyan-300"
+                  disabled={syncing}
+                  onClick={() => {
+                    if (intervalsApiKey) return sync(true);
+                    setActiveTab("today");
+                    setShowApiPanel(true);
+                  }}
+                >
+                  {syncing
+                    ? "Refreshing…"
+                    : intervalsApiKey
+                      ? "Import profile from Intervals.icu"
+                      : "Connect Intervals.icu"}
+                </button>
+                {importedFtp && importedFtp !== profile.ftp && (
+                  <button className="action text-emerald-300" disabled={syncing}
+                    onClick={() => {
+                      setProfile(prev => ({...prev, ftp: importedFtp, saved: true}));
+                      setSyncMessage("Using Intervals.icu FTP • " + importedFtp + " W");
+                    }}>
+                    Use Intervals.icu FTP ({importedFtp} W)
+                  </button>
+                )}
+                {syncMessage && (
+                  <span role="status" className="text-cyan-200">
+                    {syncMessage}
                   </span>
                 )}
               </div>
@@ -2294,7 +2333,12 @@ function AeroTrainerApp() {
                   ["restingHr", "Resting HR", 25, 160],
                 ].map(([key, label, min, max]) => (
                   <label
-                    key={key === "weightKg" ? key + imperial : key}
+                    key={
+                      key +
+                      ":" +
+                      profile[key] +
+                      (key === "weightKg" ? imperial : "")
+                    }
                     className="grid gap-1"
                   >
                     {label}
@@ -2303,6 +2347,7 @@ function AeroTrainerApp() {
                       type={min ? "number" : "text"}
                       ref={key === "ftp" ? ftpInput : null}
                       name={key}
+                      disabled={syncing}
                       defaultValue={
                         key === "weightKg" ? displayWeight : profile[key]
                       }
@@ -2322,7 +2367,7 @@ function AeroTrainerApp() {
                   />{" "}
                   Audio cues
                 </label>
-                <button className="action text-emerald-300">
+                <button className="action text-emerald-300" disabled={syncing}>
                   Save profile
                 </button>
               </form>
@@ -2353,6 +2398,7 @@ function AeroTrainerApp() {
                   </div>
                   <div className="flex items-center justify-between mt-1">
                     <button
+                      disabled={syncing}
                       onClick={() => stepFtp(-5)}
                       className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold text-sm"
                     >
@@ -2363,6 +2409,7 @@ function AeroTrainerApp() {
                       <span className="text-xs text-emerald-400">W</span>
                     </div>
                     <button
+                      disabled={syncing}
                       onClick={() => stepFtp(5)}
                       className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold text-sm"
                     >
@@ -2665,6 +2712,8 @@ function AeroTrainerApp() {
           return (
             <button
               key={item.id}
+              data-pad-page={item.id}
+              aria-current={active ? "page" : undefined}
               onClick={() => setActiveTab(item.id)}
               className={`flex flex-col items-center py-1.5 px-1.5 rounded-xl transition ${active ? "bg-white/12 text-emerald-400" : "text-[#A1A7B8]"}`}
             >
@@ -2677,7 +2726,12 @@ function AeroTrainerApp() {
 
       {/* SCHEDULE TO CALENDAR MODAL */}
       {scheduleModalWorkout && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Schedule workout"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-white/20 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-base">
@@ -2754,7 +2808,12 @@ function AeroTrainerApp() {
 
       {/* POST-RIDE RPE SUMMARY MODAL */}
       {rpeSummary && (
-        <div className="fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ride complete"
+          className="fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-emerald-400/40 space-y-5 text-center">
             <div className="w-12 h-12 rounded-2xl bg-emerald-400/20 text-emerald-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-7 h-7" />
@@ -2817,7 +2876,7 @@ function AeroTrainerApp() {
                   rpeSummary.samples,
                   profile.ftpToMapRatio,
                 );
-                if (!res) return null;
+                if (!res?.sufficientData) return <p>Ramp test incomplete. Your FTP will stay unchanged.</p>;
                 return (
                   <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 p-3 text-left text-xs space-y-2">
                     <div className="font-extrabold text-amber-300">
@@ -2889,6 +2948,8 @@ function AeroTrainerApp() {
                   recordings("delete", "pending")
                     .then(() => {
                       setPending(null);
+                      setApplyRampFtp(false);
+                      setFailureCause("");
                       setRpeSummary(null);
                     })
                     .catch((e) => showToast(e.message));
