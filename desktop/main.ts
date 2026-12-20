@@ -26,6 +26,7 @@ import {
 } from "../shared/controls";
 import { resolveDisplays, uniqueSize } from "../shared/displays";
 import { HTPC, playerPath, serviceCommand } from "./htpc";
+import { serviceTrustStore } from "./certificates";
 import { createPlayer, badge, control } from "./plex";
 
 const testing = !!process.env.AERO_TEST;
@@ -597,6 +598,7 @@ async function backend() {
     windowsHide: true,
     env: {
       ...process.env,
+      ...(app.isPackaged ? serviceTrustStore() : {}),
       ...(testing ? { AERO_DATA: store } : {}),
       AERO_PORT: String(port),
       AERO_SECRET: secret,

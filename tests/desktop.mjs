@@ -321,7 +321,9 @@ try {
   await waitText("≤ 30 min · Recovery");
   await w.unroute("**/api/coach");
   await w.route("**/api/wellness", (r) =>
-    r.fulfill({ json: { ctl: 40, atl: 61, hrv: 60, sleepSecs: 25200 } }),
+    r.fulfill({
+      json: { ctl: 40, atl: 61, hrv: 60, restingHR: 52, sleepSecs: 25200 },
+    }),
   );
   await w.route("**/api/activities", (r) => r.fulfill({ json: [] }));
   let athleteCalls = 0;
@@ -338,6 +340,8 @@ try {
   await updateProfile.uncheck();
   await click("Refresh Intervals.icu");
   await waitText("Wellness refreshed");
+  await waitText("60ms / 52");
+  await waitText("7h");
   assert.equal(athleteCalls, 0);
   await updateProfile.check();
   await click("Refresh Intervals.icu");
