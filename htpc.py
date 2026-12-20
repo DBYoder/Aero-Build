@@ -4,6 +4,7 @@ Never send keys to the foreground window or take over an existing Plex process.
 The helper accepts a small action vocabulary, not raw keystrokes, PIDs or URLs.
 """
 
+import configparser
 import ctypes
 import json
 import os
@@ -40,7 +41,35 @@ KEYS = {
 }
 
 
-def player_environment(exe, profile):
+def seed_plex_ini(ini_dir, target_size):
+    """Pre-seed Plex HTPC's plex.ini window dimensions to match target TV aspect/resolution.
+
+    Prevents Plex HTPC from opening at the laptop's 16:10 viewport and pillarboxing on a 4K 16:9 TV.
+    Preserves all existing user settings and authentication sections.
+    """
+    if not target_size:
+        return
+    width, height = target_size
+    if not (320 <= width <= 16384 and 200 <= height <= 16384):
+        return
+    ini_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ini_path = ini_dir / "plex.ini"
+    cfg = configparser.RawConfigParser()
+    cfg.optionxform = str  # preserve exact camelCase Qt keys
+    if ini_path.is_file():
+        with suppress(Exception):
+            cfg.read(ini_path, encoding="utf8")
+    if not cfg.has_section("layout"):
+        cfg.add_section("layout")
+    cfg.set("layout", "windowWidth", str(width))
+    cfg.set("layout", "windowHeight", str(height))
+    tmp = ini_path.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf8") as f:
+        cfg.write(f, space_around_delimiters=False)
+    tmp.replace(ini_path)
+
+
+def player_environment(exe, profile, target_size=None):
     env = os.environ.copy()
     for k in (
         "AERO_SECRET",
@@ -60,6 +89,10 @@ def player_environment(exe, profile):
         # Do not make Qt load the frozen service's DLLs.
         if getattr(sys, "frozen", False):
             ctypes.windll.kernel32.SetDllDirectoryW(None)
+        if target_size:
+            local_app = os.environ.get("LOCALAPPDATA")
+            if local_app:
+                seed_plex_ini(Path(local_app) / "Plex HTPC", target_size)
         return env
     base = exe.parent.parent
     data = profile / "data"
@@ -68,11 +101,16 @@ def player_environment(exe, profile):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Equivalent to Plex.sh, using a dedicated, local HTPC profile and the
     # exact executable PID. XWayland provides window-specific key delivery.
+    if target_size:
+        seed_plex_ini(data, target_size)
     env.update(
         LD_LIBRARY_PATH=f"{base}/lib:{base}",
         LC_ALL="C.UTF-8",
         QT_QPA_PLATFORM="xcb",
         DISABLE_WAYLAND="1",
+        QT_AUTO_SCREEN_SCALE_FACTOR="0",
+        QT_ENABLE_HIGHDPI_SCALING="0",
+        QT_SCALE_FACTOR="1",
         QML_IMPORT_PATH=str(base / "qml"),
         QML2_IMPORT_PATH=str(base / "qml"),
         QT_PLUGIN_PATH=str(base / "plugins"),
@@ -152,14 +190,18 @@ class XWindow:
         self._message(
             "_NET_WM_STATE", [0, self.atom("_NET_WM_STATE_FULLSCREEN"), 0, 1, 0], True
         )
+        self.d.sync()
+        time.sleep(0.08)
         self.window.configure(x=x, y=y, width=width, height=height)
         self.d.sync()
         if fullscreen:
+            time.sleep(0.08)
             self._message(
                 "_NET_WM_STATE",
                 [1, self.atom("_NET_WM_STATE_FULLSCREEN"), 0, 1, 0],
                 True,
             )
+            self.d.sync()
 
     def key(self, action):
         from Xlib import XK, X, protocol
@@ -246,9 +288,21 @@ class WindowsWindow:
     def place(self, bounds, fullscreen):
         if not self.owned(self.window):
             return
+        # If Plex HTPC is already borderless/fullscreen on another display, exit
+        # fullscreen first so Qt recalculates DPI and aspect ratio on the target TV.
+        style = self.user.GetWindowLongW(self.w.HWND(self.window), -16)
+        was_fullscreen = not bool(style & 0x00C00000)
+        if was_fullscreen:
+            self.key("fullscreen")
+            time.sleep(0.15)
+        # First SetWindowPos moves the window to the target monitor (triggering WM_DPICHANGED);
+        # second SetWindowPos enforces the exact physical 4K bounds after Qt rescales.
         if not self.user.SetWindowPos(self.window, None, *bounds, 0x0014):
             raise OSError("Could not position Plex")
-        # Avoid toggling an already fullscreen HTPC session.
+        time.sleep(0.12)
+        if not self.user.SetWindowPos(self.window, None, *bounds, 0x0014):
+            raise OSError("Could not position Plex")
+        time.sleep(0.08)
         style = self.user.GetWindowLongW(self.w.HWND(self.window), -16)
         if fullscreen == bool(style & 0x00C00000):
             self.key("fullscreen")
@@ -272,7 +326,17 @@ class WindowsWindow:
             self.user.PostMessageW(self.window, 0x10, 0, 0)
 
 
-def supervise(exe, profile):
+def parse_target_size(spec):
+    if not spec or "x" not in spec:
+        return None
+    try:
+        w, h = spec.lower().split("x", 1)
+        return (int(w), int(h))
+    except ValueError:
+        return None
+
+
+def supervise(exe, profile, target_size=None):
     messages = queue.Queue()
 
     def read():
@@ -287,7 +351,7 @@ def supervise(exe, profile):
     child = subprocess.Popen(
         [str(exe)],
         cwd=exe.parent,
-        env=player_environment(exe, profile),
+        env=player_environment(exe, profile, target_size=parse_target_size(target_size) if isinstance(target_size, str) else target_size),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -337,4 +401,4 @@ def supervise(exe, profile):
 
 
 if __name__ == "__main__":
-    supervise(Path(sys.argv[1]), Path(sys.argv[2]))
+    supervise(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)

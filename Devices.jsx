@@ -43,8 +43,8 @@ const roleNames = {
   combined: "Speed + cadence",
   cadence: "Cadence",
   speed: "Speed",
-  playLeft: "Zwift Play • Left",
-  playRight: "Zwift Play • Right",
+  playLeft: "Zwift Ride / Play • Left",
+  playRight: "Zwift Ride / Play • Right",
   auto: "Automatic",
 };
 const notes = {
@@ -250,6 +250,14 @@ export function useHardware(notify, active) {
       notify(e.message);
     }
   }
+  function autoLinkZwift() {
+    return work("Linking Zwift controllers", async () => {
+      const data = await api("connect-zwift", {});
+      update(data);
+      if (data.linked?.length)
+        notify("Linked • " + data.linked.join(" + "));
+    });
+  }
   return {
     state,
     busy,
@@ -257,6 +265,7 @@ export function useHardware(notify, active) {
     scan,
     route,
     connect,
+    autoLinkZwift,
     found,
     last,
     desktop,
@@ -507,6 +516,17 @@ export function SensorPanel({ hw, imperial }) {
           >
             <Radio size={14} /> Scan ANT+
           </button>
+          {Object.values(found).some((r) =>
+            r.zwiftKind || r.roles?.some((x) => x.startsWith("play")),
+          ) && (
+            <button
+              onClick={() => hw.autoLinkZwift()}
+              disabled={!!busy}
+              className="action text-cyan-300 inline-flex gap-1 items-center"
+            >
+              <Gamepad2 size={14} /> Auto-link Zwift Ride / Play
+            </button>
+          )}
           <span
             className={
               "text-xs " +
@@ -671,6 +691,7 @@ const mediaCommands = {
 export function MediaPanel({ hw }) {
   const { desktop: d, configure } = hw;
   const c = d.config;
+  const plexEnabled = c.plexEnabled !== false;
   const tv = d.playerKind === "htpc";
   const displayList = Object.fromEntries(
     d.displays.map((m, i) => [
@@ -701,13 +722,25 @@ export function MediaPanel({ hw }) {
   }
   return (
     <Card title="Displays & Plex" icon={Monitor}>
+      <label className="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-3.5 py-2.5 text-xs cursor-pointer">
+        <span className="font-bold text-slate-200">
+          Enable secondary Plex screen
+        </span>
+        <input
+          type="checkbox"
+          aria-label="Enable secondary Plex screen"
+          checked={plexEnabled}
+          onChange={(e) => configure({ plexEnabled: e.target.checked })}
+        />
+      </label>
       <div className="flex justify-between gap-2 flex-wrap items-center">
         <div className="flex gap-2 items-center">
-          <Tv size={16} className="text-amber-300" />
-          <span>{d.mediaStatus || "Closed"}</span>
+          <Tv size={16} className={plexEnabled ? "text-amber-300" : "text-slate-500"} />
+          <span>{plexEnabled ? d.mediaStatus || "Closed" : "Disabled"}</span>
         </div>
         <button
           className="action text-amber-300"
+          disabled={!plexEnabled && !d.open}
           onClick={() => (d.open ? window.aero.closeMedia() : video(hw.notify))}
         >
           {d.open ? "Close Plex" : "Open Plex"}
@@ -805,7 +838,7 @@ export function MediaPanel({ hw }) {
               onClick={() => window.aero.toggle()}
             >
               <ArrowLeftRight size={14} />
-              {d.mediaFocus ? "Control workout" : "Control Plex"}
+              {d.mediaFocus ? "Plex control" : "Workout control"}
             </button>
           )}
           {(tv
@@ -1074,8 +1107,7 @@ export function InputPanel({ hw, compact = false }) {
         </div>
         <p className="text-slate-400 leading-5 text-xs">
           Press both buttons together. Single presses on these buttons act on
-          release. Xbox and Zwift Play share the layout. The two Play paddles
-          use LB and RB.
+          release. Xbox (D-pad + left joystick), Zwift Ride, and Zwift Play share the layout. The left and right shifter paddles use LB and RB.
         </p>
       </div>
       <div className="flex items-center gap-2 flex-wrap justify-between">

@@ -5,7 +5,7 @@ import time
 from bleak import BLEDevice
 from bleak.uuids import normalize_uuid_16 as uuid
 
-from inputs import ZAP
+from inputs import ZAP, ZWIFT_RIDE_SVC
 
 POWER = uuid(0x2A63)
 CSC = uuid(0x2A5B)
@@ -15,6 +15,7 @@ ROLES = {
     uuid(0x180D): "belt",
     uuid(0x1816): "combined",
     ZAP: "play",
+    ZWIFT_RIDE_SVC: "play",
 }
 
 
@@ -77,11 +78,11 @@ class Revolutions:
             last = self.previous.get(key)
             if last and now - last[2] < 60:
                 delta = (event - last[1]) & 65535
-                if not delta:
+                change = (turns - last[0]) % (1 << (size * 8))
+                if not delta or not change:
                     if now - last[2] >= 3:
                         result[key] = 0
                     continue
-                change = (turns - last[0]) % (1 << (size * 8))
                 rate = change * ticks / delta * (60 if bit == 2 else wheel * 3.6)
                 if rate <= (260 if bit == 2 else 160):
                     result[key] = round(rate, 1) if bit == 1 else round(rate)

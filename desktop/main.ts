@@ -9,6 +9,7 @@ import {
   safeStorage,
   screen,
   session,
+  shell,
 } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -41,6 +42,7 @@ let config = {
   player: "auto",
   ...loadControls(),
   syncPause: false,
+  plexEnabled: true,
   fullscreen: true,
   autoOpen: false,
   diagnostics: true,
@@ -329,6 +331,15 @@ function closeMedia() {
   }
 }
 function openPlayer() {
+  if (config.plexEnabled === false) {
+    mediaStatus = "Secondary Plex screen disabled";
+    send({
+      type: "notice",
+      text: "Secondary Plex screen is off. Re-enable it in Settings or Quick settings.",
+    });
+    changed();
+    return;
+  }
   if (native) {
     void placeNative();
     return;
@@ -344,6 +355,9 @@ function openPlayer() {
   }
   mediaStatus = "Starting Plex HTPC";
   diagnostic.log("media-window", { status: "loading", kind: "htpc" });
+  const tv = target(true);
+  const tvScale = tv.scaleFactor || 1;
+  const tvPhys = `${Math.round(tv.size.width * tvScale)}x${Math.round(tv.size.height * tvScale)}`;
   const instance = new HTPC(
     root,
     exe,
@@ -372,6 +386,7 @@ function openPlayer() {
       changed();
       if (failed && config.player === "auto") openWeb();
     },
+    tvPhys,
   );
   native = instance;
   changed();
@@ -456,6 +471,21 @@ function handlers() {
     );
     return true;
   });
+  ipc("openRidesFolder", async () => {
+    const home = app.getPath("home");
+    const docs = path.join(home, "Documents");
+    const targetDir = process.env.AERO_FIT_DIR
+      ? process.env.AERO_FIT_DIR
+      : testing
+        ? path.join(store, "rides")
+        : fs.existsSync(docs)
+          ? path.join(docs, "Aero Rides")
+          : path.join(home, "Aero Rides");
+    fs.mkdirSync(targetDir, { recursive: true });
+    const err = await shell.openPath(targetDir);
+    if (err) throw Error(err);
+    return targetDir;
+  });
   ipc("ui-error", (line, column) =>
     diagnostic.log("ui-error", { line: Number(line), column: Number(column) }),
   );
@@ -475,7 +505,7 @@ function handlers() {
     settings = quick;
     diagnostic.log("window", { active, quick });
     if ((!active || quick || starting) && mediaFocus) setFocus(false);
-    if (starting && config.autoOpen && !hasPlayer()) openPlayer();
+    if (starting && config.plexEnabled !== false && config.autoOpen && !hasPlayer()) openPlayer();
   });
   ipc("displays", snapshot);
   ipc("configure", (next) => {
@@ -501,11 +531,19 @@ function handlers() {
         next[size] = uniqueSize(outputs, output);
       }
     }
+    const turnedOffPlex = config.plexEnabled !== false && next.plexEnabled === false;
     config = { ...next, ...loadControls(next) };
     if (config.padCombo !== pads.combo.join("+")) pads.clear();
     pads.combo = config.padCombo.split("+");
     fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
-    if (move) rearrange();
+    if (turnedOffPlex) {
+      closeMedia();
+      if (mediaFocus) setFocus(false);
+      mediaStatus = "Disabled";
+      if (!main.isDestroyed() && main.isFullScreen()) main.setFullScreen(false);
+    } else if (move) {
+      rearrange();
+    }
     changed();
   });
   ipc("identify", () => {

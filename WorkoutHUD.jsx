@@ -202,7 +202,7 @@ export default function WorkoutHUD({
     setHoldProgress(0);
   };
 
-  const diffW = currentWatts - targetWatts;
+  const diffW = currentWatts == null ? 0 : currentWatts - targetWatts;
   const diffPct = targetWatts > 0 ? Math.abs(diffW) / targetWatts : 0;
   const lockColor =
     currentWatts == null
@@ -270,28 +270,32 @@ export default function WorkoutHUD({
             >
               {aspectLock ? "16:9 Lock" : "Fill"}
             </button>
-            <button
-              className={
-                "action " +
-                (hw.desktop.mediaFocus
-                  ? "!bg-amber-400 !text-slate-900"
-                  : "text-amber-300")
-              }
-              onClick={() =>
-                hw.desktop.open ? window.aero.toggle() : video(showToast)
-              }
-              title={
-                hw.desktop.open
-                  ? "Switch controls • " + hw.desktop.config.combo
-                  : "Open Plex"
-              }
-            >
-              {hw.desktop.open
-                ? hw.desktop.mediaFocus
-                  ? "Plex controls"
-                  : "Ride controls"
-                : "Open Plex"}
-            </button>
+            {(hw.desktop.config?.plexEnabled !== false || hw.desktop.open) && (
+              <button
+                className={
+                  "action " +
+                  (hw.desktop.mediaFocus
+                    ? "!bg-amber-400 !text-slate-900"
+                    : hw.desktop.open
+                      ? "text-emerald-300"
+                      : "text-amber-300")
+                }
+                onClick={() =>
+                  hw.desktop.open ? window.aero.toggle() : video(showToast)
+                }
+                title={
+                  hw.desktop.open
+                    ? "Switch controls • " + hw.desktop.config.combo
+                    : "Open Plex"
+                }
+              >
+                {hw.desktop.open
+                  ? hw.desktop.mediaFocus
+                    ? "Plex control"
+                    : "Workout control"
+                  : "Open Plex"}
+              </button>
+            )}
             <button
               className="action inline-flex items-center gap-1.5"
               onClick={ride.settings}

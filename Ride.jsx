@@ -38,6 +38,8 @@ export function useRide({
     command: Promise.resolve(),
     file: Promise.resolve(),
     points: resume?.samples || [],
+    minIntensityPct: resume?.minIntensityPct ?? (intensityPct || 100),
+    ergBailoutCount: resume?.ergBailoutCount ?? 0,
   });
   const s = runtime.current;
   s.latest = {
@@ -71,6 +73,8 @@ export function useRide({
       elapsedSec: latest.elapsedSec,
       trace: latest.tracePoints,
       ftp: latest.profile.ftp,
+      minIntensityPct: s.minIntensityPct,
+      ergBailoutCount: s.ergBailoutCount,
     };
     s.file = s.file
       .then(() => recordings("put", "pending", record))
@@ -80,6 +84,14 @@ export function useRide({
   function release() {
     if (s.stopping) return s.stopping;
     const active = s.running;
+    if (active && !s.ending && s.latest.elapsedSec > 0) {
+      try {
+        const cur = stepAt(s.latest.intervals, s.latest.elapsedSec).currentBlock;
+        if (cur && cur.pctFtp >= 85 && s.latest.elapsedSec < s.latest.totalSec - 15) {
+          s.ergBailoutCount += 1;
+        }
+      } catch {}
+    }
     s.running = false;
     s.generation++;
     clearTimeout(s.timer);
@@ -119,6 +131,8 @@ export function useRide({
         intervals: s.latest.intervals,
         samples,
         ftp: profile.ftp,
+        minIntensityPct: s.minIntensityPct,
+        ergBailoutCount: s.ergBailoutCount,
       }),
     );
   }
@@ -167,12 +181,15 @@ export function useRide({
           const now = Date.now();
           if (samples.length && now <= samples.at(-1)[0])
             throw Error("System clock changed");
+          s.minIntensityPct = Math.min(s.minIntensityPct, intensityPct);
           samples.push([
             now,
             data.watts,
             data.hr ?? null,
             data.rpm ?? null,
             data.kph ?? null,
+            desired,
+            intensityPct,
           ]);
           const t = s.latest.elapsedSec + 1;
           const trace = [

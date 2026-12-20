@@ -208,3 +208,33 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("false", res.text)
             self.assertTrue(post.call_args.args[0].endswith("/activities"))
             self.assertTrue(post.call_args.kwargs["data"].is_multipart)
+
+    async def test_athlete(self):
+        req = MagicMock(
+            match_info={"op": "athlete"},
+            json=AsyncMock(return_value={"key": "sample"}),
+        )
+        with patch(
+            "aero.fetch",
+            AsyncMock(
+                return_value={
+                    "icu_weight": 74.2,
+                    "icu_resting_hr": 48,
+                    "sportSettings": [
+                        {
+                            "types": ["Ride", "VirtualRide"],
+                            "ftp": 265,
+                            "lthr": 171,
+                            "max_hr": 189,
+                            "mmp_model": {"ftp": 268, "wPrime": 18500},
+                        }
+                    ],
+                }
+            ),
+        ) as call:
+            res = await api(req)
+            self.assertEqual(res.status, 200)
+            self.assertIn('"ftp": 265', res.text)
+            self.assertIn('"lthr": 171', res.text)
+            self.assertIn('"weightKg": 74.2', res.text)
+            self.assertTrue(call.call_args.args[2].endswith("/athlete/0"))

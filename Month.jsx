@@ -11,12 +11,17 @@ const dateKey = (d) =>
 export default function Month({
   today,
   plans,
+  planMeta,
   logs,
   activities,
   library,
   launch,
   setPlans,
   add,
+  openPlanner,
+  exportRide,
+  sending,
+  onUploadUnsynced,
 }) {
   const [selection, select] = useState(today);
   const date = new Date(selection + "T12:00:00");
@@ -31,6 +36,7 @@ export default function Month({
     return {
       key,
       plan: list.get(plans[key]),
+      meta: planMeta?.dayMeta?.[key] || null,
       rides: logs.filter((l) => l.dateLabel === key),
       external: activities.filter((l) => l.day === key),
     };
@@ -61,7 +67,21 @@ export default function Month({
             </span>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          {onUploadUnsynced && logs.some((l) => !l.uploaded) && (
+            <button
+              className="action text-cyan-300"
+              disabled={!!sending}
+              onClick={onUploadUnsynced}
+            >
+              Upload previous rides ({logs.filter((l) => !l.uploaded).length})
+            </button>
+          )}
+          {openPlanner && (
+            <button className="action text-emerald-300" onClick={openPlanner}>
+              Plan Builder
+            </button>
+          )}
           <button
             aria-label="Previous month"
             className="action"
@@ -87,7 +107,7 @@ export default function Month({
             {d}
           </b>
         ))}
-        {days.map(({ key, plan, rides, external }, i) => (
+        {days.map(({ key, plan, meta, rides, external }, i) => (
           <button
             key={key}
             className={
@@ -102,11 +122,16 @@ export default function Month({
             aria-pressed={key === selection}
           >
             <b className={key === today ? "text-amber-300" : ""}>{i + 1}</b>
+            {meta && (
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 truncate w-full">
+                {meta.phase} W{meta.week}
+              </span>
+            )}
             {plan && (
               <span
                 className="truncate w-full"
                 title={plan.name}
-                style={{ color: ZONES[plan.zone].color }}
+                style={{ color: ZONES[plan.zone]?.color || "#34d399" }}
               >
                 {plan.name}
               </span>
@@ -142,7 +167,8 @@ export default function Month({
         {current.plan && (
           <div className="flex flex-wrap gap-3 items-center">
             <b className="text-slate-300 mr-auto">
-              Planned • {current.plan.name} • {current.plan.durationMin} min •{" "}
+              {current.meta ? `${current.meta.phase} W${current.meta.week} (${current.meta.slot}) • ` : "Planned • "}
+              {current.plan.name} • {current.plan.durationMin} min •{" "}
               {current.plan.tss} TSS
             </b>
             <button
@@ -162,9 +188,38 @@ export default function Month({
           </div>
         )}
         {current.rides.map((r) => (
-          <div key={r.id} className="text-emerald-300">
-            Aero • {r.name} • {formatTime(r.seconds)} • {r.tss} TSS • RPE{" "}
-            {r.rpe}
+          <div
+            key={r.id}
+            className="flex flex-wrap items-center gap-2 text-emerald-300"
+          >
+            <span className="mr-auto">
+              Aero • {r.name} • {formatTime(r.seconds)} • {r.tss} TSS • RPE{" "}
+              {r.rpe}
+            </span>
+            {exportRide && (
+              <>
+                <button
+                  className="action text-slate-200"
+                  disabled={!!sending}
+                  onClick={() => exportRide(r, false, "fit")}
+                >
+                  Save FIT
+                </button>
+                {r.uploaded ? (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                    ✓ Intervals.icu
+                  </span>
+                ) : (
+                  <button
+                    className="action text-cyan-300"
+                    disabled={!!sending}
+                    onClick={() => exportRide(r, true)}
+                  >
+                    {r.queued ? "Retry Intervals.icu" : "Upload to Intervals.icu"}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         ))}
         {current.external.map((r) => (

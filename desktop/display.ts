@@ -8,8 +8,57 @@ const hypr = !!process.env.HYPRLAND_INSTANCE_SIGNATURE;
 const sway = !hypr && !!process.env.SWAYSOCK;
 const pending = new WeakMap<BrowserWindow, number>();
 const edge = (a: number, b: number) => Math.abs(a - b) <= 2;
-const match = (m: any, d: Electron.Display) =>
-  m.name === d.label || (edge(m.x, d.bounds.x) && edge(m.y, d.bounds.y));
+const match = (m: any, d: Electron.Display) => {
+  if (m.name && d.label && (m.name === d.label || d.label.includes(m.name)))
+    return true;
+  const sf = d.scaleFactor || 1;
+  const ms = m.scale || 1;
+  return (
+    (edge(m.x, d.bounds.x) && edge(m.y, d.bounds.y)) ||
+    (edge(m.x, Math.round(d.bounds.x * sf)) &&
+      edge(m.y, Math.round(d.bounds.y * sf))) ||
+    (edge(Math.round(m.x / ms), d.bounds.x) &&
+      edge(Math.round(m.y / ms), d.bounds.y))
+  );
+};
+
+async function hyprMove(address: string, workspaceId: number) {
+  const lua =
+    'hl.dsp.window.move({ workspace = "' +
+    workspaceId +
+    '", follow = false, window = "address:' +
+    address +
+    '" })';
+  try {
+    await run("hyprctl", ["dispatch", lua]);
+  } catch {
+    // Fallback for Hyprland <0.55 classic dispatchers
+    await run("hyprctl", [
+      "dispatch",
+      "movetoworkspacesilent",
+      `${workspaceId},address:${address}`,
+    ]);
+  }
+}
+
+async function hyprFullscreen(address: string, enabled: boolean, currentMode: number) {
+  const lua =
+    'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "' +
+    (enabled ? "set" : "unset") +
+    '", window = "address:' +
+    address +
+    '" })';
+  try {
+    await run("hyprctl", ["dispatch", lua]);
+  } catch {
+    // Fallback for Hyprland <0.55: focus address briefly or toggle if state differs
+    const isFull = (currentMode & 2) !== 0;
+    if (isFull !== enabled) {
+      await run("hyprctl", ["dispatch", "focuswindow", `address:${address}`]);
+      await run("hyprctl", ["dispatch", "fullscreen", "0"]);
+    }
+  }
+}
 async function swayOutput(dest: Electron.Display) {
   const outputs = JSON.parse(
     (await run("swaymsg", ["-t", "get_outputs", "-r"])).stdout,
@@ -85,13 +134,7 @@ async function assign(win: BrowserWindow, dest: Electron.Display) {
     );
     if (!client || !/^0x[0-9a-f]+$/.test(client.address)) return false;
     if (client.monitor !== output.id) {
-      const code =
-        'hl.dsp.window.move({ workspace = "' +
-        output.activeWorkspace.id +
-        '", follow = false, window = "address:' +
-        client.address +
-        '" })';
-      await run("hyprctl", ["dispatch", code]);
+      await hyprMove(client.address, output.activeWorkspace.id);
       return false;
     }
     return true;
@@ -178,29 +221,17 @@ export async function placeExternal(
       const client = rows.find((c: any) => c.pid === pid && c.mapped);
       if (stale()) return false;
       if (client && /^0x[0-9a-f]+$/.test(client.address)) {
-        const selector = 'window = "address:' + client.address + '"';
-        const full = (enabled: boolean) =>
-          run("hyprctl", [
-            "dispatch",
-            'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "' +
-              (enabled ? "set" : "unset") +
-              '", ' +
-              selector +
-              " })",
-          ]);
+        const isFull = (Number(client.fullscreen) & 2) !== 0;
         if (client.monitor !== output.id) {
-          if (client.fullscreen) await full(false);
+          if (isFull || client.fullscreen)
+            await hyprFullscreen(client.address, false, Number(client.fullscreen) || 0);
           if (stale()) return false;
-          await run("hyprctl", [
-            "dispatch",
-            'hl.dsp.window.move({ workspace = "' +
-              output.activeWorkspace.id +
-              '", follow = false, ' +
-              selector +
-              " })",
-          ]);
-        } else if ((client.fullscreen === 2) === fullscreen) return true;
-        else await full(fullscreen);
+          await hyprMove(client.address, output.activeWorkspace.id);
+        } else if (isFull === fullscreen) {
+          return true;
+        } else {
+          await hyprFullscreen(client.address, fullscreen, Number(client.fullscreen) || 0);
+        }
       }
     }
     if (sway) {
