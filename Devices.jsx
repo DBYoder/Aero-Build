@@ -694,7 +694,11 @@ export function SensorPanel({ hw, imperial }) {
               (s.ant && !s.antError ? "text-emerald-300" : "text-slate-400")
             }
           >
-            {s.ant ? "USB receiver detected" : "No ANT+ receiver"}
+            {s.ant
+              ? "USB receiver detected"
+              : android
+                ? "Plug in a USB ANT+ stick with a USB OTG adapter to use ANT+"
+                : "No ANT+ receiver"}
           </span>
         </div>
         {busy && (

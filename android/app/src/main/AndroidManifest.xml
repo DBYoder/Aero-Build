@@ -23,6 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Android can offer Aero when an ANT+ stick is plugged in. singleTask keeps a running ride. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/ant_sticks" />
+
         </activity>
 
         <provider
@@ -46,4 +54,5 @@
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="s" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 </manifest>

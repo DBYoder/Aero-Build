@@ -1,5 +1,5 @@
-// Bluetooth-only port of trainer.py: source routing, sensor setup and trainer
-// control with the same safety rules. ANT+ and Zwift controllers are not here.
+// Port of trainer.py: source routing, sensor setup and trainer control with the
+// same safety rules. Zwift controllers are not here.
 import {
   PROFILES,
   PowerBuffer,
@@ -50,6 +50,43 @@ export interface Radio {
   connect(address: string, lost: () => void): Promise<Link>;
 }
 
+/** One ANT+ sensor. The radio reads its pages, so it has no characteristics. */
+export interface AntLink {
+  readonly address: string;
+  readonly isConnected: boolean;
+  /** Known after the first identification page. */
+  maker: string;
+  /** What an FE-C trainer reports, and whether it was asked. */
+  capabilities: Record<string, boolean> | null;
+  probed: boolean;
+  /** Send an FE-C target and wait until the trainer confirms it. */
+  send(mode: string, value: number): Promise<void>;
+  requestPage(page: number): Promise<void>;
+  disconnect(): Promise<void>;
+}
+
+/** An ANT+ stick in the phone's USB port. */
+export interface AntRadio {
+  present: boolean;
+  /** Whether Android lets Aero use it. */
+  allowed: boolean;
+  error: string;
+  links: Record<string, AntLink>;
+  discover(): Promise<Record<string, Record<string, unknown>>>;
+  /** `ask` may show Android's permission question. */
+  subscribe(
+    kind: string,
+    address: string,
+    wheel: () => number,
+    receive: (link: AntLink, values: Readings) => void,
+    ask: boolean,
+  ): Promise<AntLink>;
+  maintain(busy: boolean): Promise<void>;
+}
+
+const isAnt = (link: Link | AntLink | undefined): link is AntLink =>
+  link !== undefined && "requestPage" in link;
+
 /** A message for the rider, like ValueError in the Python service. */
 export class Refusal extends Error {
   name = "Refusal";
@@ -68,7 +105,7 @@ const ROLE_KINDS = [
   "speed",
 ];
 
-class Mutex {
+export class Mutex {
   locked = false;
   tail: Promise<unknown> = Promise.resolve();
   run<T>(fn: () => Promise<T>): Promise<T> {
@@ -115,8 +152,9 @@ export type PowerFrame = Record<string, RoleFrame | number>;
 
 export class Trainer {
   radio: Radio;
+  ant: AntRadio | null = null;
   clock: () => number;
-  clients: Record<string, Link> = {};
+  clients: Record<string, Link | AntLink> = {};
   listing: Record<string, Record<string, unknown>> = {};
   samples: Record<string, [number, number]> = {};
   powerBuffers: Record<string, PowerBuffer> = {};
@@ -155,6 +193,7 @@ export class Trainer {
   nextRetry: Record<string, number> = {};
   waitingSince: Record<string, number> = {};
   sent: number | null = null;
+  antTime = 0;
 
   constructor(radio: Radio, clock: () => number = () => performance.now() / 1000) {
     this.radio = radio;
@@ -163,10 +202,12 @@ export class Trainer {
 
   async scan(protocol = "ble") {
     if (this.owner) throw new Refusal("Pause before scanning");
-    if (protocol === "ant")
-      throw new Refusal("ANT+ is not available on Android yet. Use Bluetooth.");
-    const rows: Record<string, Record<string, unknown>> = {};
-    for (const advert of await this.radio.scan(6)) {
+    const ant = protocol === "ant";
+    if (ant && !this.ant) throw new Refusal("ANT+ needs the Android app");
+    const rows: Record<string, Record<string, unknown>> = ant
+      ? await this.ant!.discover()
+      : {};
+    for (const advert of ant ? [] : await this.radio.scan(6)) {
       const roles = [
         ...new Set(
           advert.uuids.map((u) => ROLES[u.toLowerCase()]).filter(Boolean),
@@ -184,7 +225,8 @@ export class Trainer {
     // Never offer a sleeping, remembered device as a current scan result.
     const assigned = new Set(Object.values(this.wanted));
     for (const key of Object.keys(this.listing))
-      if (!(key in rows) && !assigned.has(key)) delete this.listing[key];
+      if (key.startsWith("ant:") === ant && !(key in rows) && !assigned.has(key))
+        delete this.listing[key];
     Object.assign(this.listing, rows);
     return rows;
   }
@@ -233,12 +275,17 @@ export class Trainer {
     this.wheel = r.wheel / 1000;
   }
 
+  deviceName(link: Link | AntLink): string {
+    const name = (this.listing[link.address]?.name as string) ?? link.address;
+    const maker = isAnt(link) ? link.maker : "";
+    return maker && !name.startsWith(maker) ? `${maker} • ${name}` : name;
+  }
+
   status(): Status {
     const now = this.clock();
     const devices: Record<string, string> = {};
     for (const [k, c] of Object.entries(this.clients))
-      if (c.isConnected)
-        devices[k] = (this.listing[c.address]?.name as string) ?? c.address;
+      if (c.isConnected) devices[k] = this.deviceName(c);
     const raw: Record<string, Readings> = {};
     const ages: Record<string, number> = {};
     for (const [key, [v, t]] of Object.entries(this.samples)) {
@@ -285,6 +332,8 @@ export class Trainer {
       if (`${kind}|watts` in ages) powerAgeMs[kind] = ages[`${kind}|watts`];
     const ageMs: Record<string, number> = {};
     for (const [m, k] of Object.entries(sources)) ageMs[m] = ages[`${k}|${m}`];
+    const { trainer } = this.clients;
+    if (isAnt(trainer) && trainer.capabilities) this.features = trainer.capabilities;
     return {
       ...values,
       waiting,
@@ -300,8 +349,8 @@ export class Trainer {
       features: this.features,
       target: this.target,
       owner: Boolean(this.owner),
-      ant: false,
-      antError: "",
+      ant: this.ant?.present ?? false,
+      antError: this.ant?.error ?? "",
       controllers: [],
       inputError: "",
       alert: this.releaseUnconfirmed
@@ -371,7 +420,7 @@ export class Trainer {
     }
   }
 
-  lost(kind: string, link: Link) {
+  lost(kind: string, link: Link | AntLink) {
     if (this.clients[kind] !== link) return;
     this.waitingSince[kind] ??= this.clock();
     this.errors[kind] = "Signal lost • reconnecting";
@@ -472,6 +521,9 @@ export class Trainer {
       throw new Refusal(
         "Device already assigned. Choose it from the source selectors instead.",
       );
+    const ant = address.startsWith("ant:") ? this.ant : null;
+    if (ant && !(this.listing[address]?.roles as string[])?.includes(sensorProfile(kind)))
+      throw new Refusal("Choose a compatible ANT+ device");
     return this.setup.run(async () => {
       const start = this.clock();
       if (!auto) {
@@ -481,7 +533,7 @@ export class Trainer {
       }
       this.connecting.add(kind);
       delete this.errors[kind];
-      let link: Link | null = null;
+      let link: Link | AntLink | null = null;
       try {
         const old = this.clients[kind];
         delete this.clients[kind];
@@ -493,13 +545,26 @@ export class Trainer {
           if (matched) this.resetMatch();
           return;
         }
-        if (!(address in this.listing)) throw new Refusal("Scan Bluetooth again");
-        link = await within(
-          48000,
-          this.radio.connect(address, () => link && this.lost(kind, link)),
-        );
-        await this.subscribe(kind, link);
-        if (!link.isConnected) throw Error("Disconnected during setup");
+        if (ant)
+          link = await ant.subscribe(
+            kind,
+            address,
+            () => this.wheel,
+            (source, values) => {
+              if (this.clients[kind] === source) this.store(kind, values);
+            },
+            !auto,
+          );
+        else {
+          if (!(address in this.listing)) throw new Refusal("Scan Bluetooth again");
+          const device = await within(
+            48000,
+            this.radio.connect(address, () => link && this.lost(kind, link)),
+          );
+          link = device;
+          await this.subscribe(kind, device);
+          if (!link.isConnected) throw Error("Disconnected during setup");
+        }
         // The same devices keep their learned bias across a reconnect.
         if (
           matched &&
@@ -510,11 +575,13 @@ export class Trainer {
         this.failedSetup.delete(kind);
         this.clients[kind] = link;
         this.wanted[kind] = address;
-        delete this.waitingSince[kind];
+        // An ANT+ channel is open before its sensor has been heard.
+        if (link.isConnected) delete this.waitingSince[kind];
+        else this.waitingSince[kind] ??= start;
       } catch (e) {
         if (link) await link.disconnect().catch(() => {});
         const err = e as Error;
-        if (auto || !(err instanceof Refusal)) {
+        if (auto || !(ant || err instanceof Refusal)) {
           // Allow one automatic retry of a failed initial setup.
           this.wanted[kind] = address;
           this.waitingSince[kind] ??= start;
@@ -523,9 +590,11 @@ export class Trainer {
           this.nextRetry[kind] = exhausted
             ? Infinity
             : this.clock() + (auto ? 30 : 15);
-          this.errors[kind] = exhausted
-            ? "Bluetooth setup failed twice • choose Retry or disconnect"
-            : "Waiting for Bluetooth • wake the sensor and free its Bluetooth connection";
+          this.errors[kind] = ant
+            ? "Waiting for ANT+ • check the USB receiver"
+            : exhausted
+              ? "Bluetooth setup failed twice • choose Retry or disconnect"
+              : "Waiting for Bluetooth • wake the sensor and free its Bluetooth connection";
           return;
         }
         this.errors[kind] = err.message;
@@ -538,10 +607,20 @@ export class Trainer {
 
   /** Reconnect assigned sensors that dropped out. Call every few seconds. */
   async maintain() {
+    await this.ant?.maintain(this.owner !== null || this.lock.locked);
     const now = this.clock();
     for (const [kind, address] of Object.entries(this.wanted)) {
       if (this.owner || this.lock.locked || this.setup.locked) return;
-      if (this.clients[kind]?.isConnected) {
+      const link = this.clients[kind];
+      if (link?.isConnected) {
+        if (isAnt(link) && kind === "trainer" && !link.capabilities && !link.probed) {
+          // Read-only, requested once after finding a real trainer. Older FE-C
+          // devices may not answer. Lack of this optional information must
+          // never fail or release a ride.
+          link.probed = true;
+          await link.requestPage(54).catch(() => {});
+          if (this.clients[kind] !== link || this.owner) return;
+        }
         if (kind in this.waitingSince) {
           delete this.waitingSince[kind];
           delete this.errors[kind];
@@ -555,6 +634,15 @@ export class Trainer {
         continue;
       }
       if (now < (this.nextRetry[kind] ?? 0)) continue;
+      if (this.ant && address.startsWith("ant:")) {
+        // A full tracking channel with infinite search handles sensor sleep.
+        // Rebind only if the USB receiver itself has disappeared and returned.
+        if (!this.ant.present || kind in this.ant.links) continue;
+        if (!this.ant.allowed) {
+          this.errors[kind] = "Tap Scan ANT+ to let Aero use the USB receiver again";
+          continue;
+        }
+      }
       this.nextRetry[kind] = now + 15;
       await this.connect(kind, address, true).catch(() => {});
     }
@@ -562,7 +650,8 @@ export class Trainer {
 
   async command(op: number, data: Uint8Array) {
     const link = this.clients.trainer;
-    if (!link) throw new Refusal("Trainer signal missing. Check Connections.");
+    if (!link || isAnt(link))
+      throw new Refusal("Trainer signal missing. Check Connections.");
     this.op = op;
     const acknowledged = new Promise<number>((resolve) => (this.pending = resolve));
     const result = await within(
@@ -576,7 +665,9 @@ export class Trainer {
   async stop({ pause = false } = {}) {
     try {
       if (this.owner && this.route.mode !== "free") {
-        await this.command(8, frame.stop());
+        const link = this.clients.trainer;
+        if (isAnt(link)) await link.send("resistance", 0);
+        else await this.command(8, frame.stop());
         this.releaseUnconfirmed = false;
       }
     } catch (e) {
@@ -722,12 +813,20 @@ export class Trainer {
             mode = "erg";
           }
           if (mode !== "erg") value = this.route.level;
-          if (!this.owner) {
+          const link = this.clients.trainer;
+          if (isAnt(link)) {
+            this.owner = owner;
+            // Repeat the target every 2 seconds, as the desktop does.
+            if (this.sent !== value || now - this.antTime >= 2) {
+              await link.send(mode, value);
+              this.antTime = now;
+            }
+          } else if (!this.owner) {
             await this.command(0, frame.request());
             this.owner = owner;
             await this.command(7, frame.start());
           }
-          if (this.sent !== value) {
+          if (!isAnt(link) && this.sent !== value) {
             if (mode === "grade") await this.command(17, frame.grade(value));
             else if (mode === "resistance")
               await this.command(4, frame.resistance(value));

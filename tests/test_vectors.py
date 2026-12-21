@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import catalog  # noqa: E402
 from aero import athlete_profile  # noqa: E402
+from ant_vectors import ant_vectors  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
 
@@ -475,6 +476,7 @@ def import_vectors():
 
 def build():
     return {
+        "ant.json": ant_vectors(),
         "catalog.json": {
             "zwo": zwo_vectors(),
             "courses": course_vectors(),

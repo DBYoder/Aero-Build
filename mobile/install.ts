@@ -2,6 +2,8 @@
 // HTTP service with the in-app service before the UI starts.
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { UsbAntRadio } from "./ant.ts";
+import { usbPort, type AntUsb } from "./ant-usb.ts";
 import { installBridge, type Device, type KeyVault } from "./bridge.ts";
 import { CapacitorRadio } from "./capacitor-radio.ts";
 import { createCatalog } from "./catalog.ts";
@@ -29,6 +31,7 @@ setInterval(() => void trainer.maintain(), 5000);
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.__aeroService = service;
 const android = Capacitor.getPlatform() === "android";
+if (android) trainer.ant = new UsbAntRadio(usbPort(registerPlugin<AntUsb>("AntUsb")));
 installBridge(
   scope,
   android ? registerPlugin<KeyVault>("KeyVault") : null,
