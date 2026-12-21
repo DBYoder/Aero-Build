@@ -1,7 +1,9 @@
 import struct
 import sys
 import time
-from statistics import median
+from collections import deque
+from statistics import mean, median
+from typing import ClassVar
 
 from bleak import BLEDevice
 from bleak.uuids import normalize_uuid_16 as uuid
@@ -99,64 +101,115 @@ class Revolutions:
         return result
 
 
-class PowerMatch:
-    """Estimate a stable difference between two meters, never chase individual strokes.
-
-    The trainer already runs its own ERG controller. This outer loop learns only
-    a bounded bias from independent, fresh, near-simultaneous measurement pairs.
-
-    Meter disagreement belongs to the equipment, not to one interval, so the
-    learned bias is kept as a fraction of the target. A new target, a coast or a
-    pause starts from that correction instead of from zero. Learning still waits
-    for a settled, steady segment. Create a new instance when the devices change.
-    """
+class PowerBuffer:
+    """Power at monotonic receipt times, independent of the UI heartbeat."""
 
     def __init__(self):
+        self.points = deque(maxlen=256)
+
+    def add(self, stamp, watts):
+        while self.points and stamp - self.points[0][0] > 8:
+            self.points.popleft()
+        self.points.append((stamp, watts))
+
+    def average(self, start, end):
+        # A notification represents the period since the previous one.
+        # Clip at both boundaries. Hold only a short unfinished tail.
+        if not self.points or end <= start or self.points[0][0] > start:
+            return None
+        previous = self.points[0][0]
+        total = 0
+        for stamp, watts in self.points:
+            if stamp > start:
+                if stamp - previous > 1.8:
+                    return None
+                total += (min(end, stamp) - max(start, previous)) * watts
+                if stamp >= end:
+                    return total / (end - start)
+            previous = stamp
+        if end - previous > 1.8:
+            return None
+        return (total + (end - max(start, previous)) * self.points[-1][1]) / (
+            end - start
+        )
+
+    def frame(self, start, end):
+        value = self.average(start, end)
+        return {
+            "mean": None if value is None else round(value, 1),
+            "events": [
+                [round((t - end) * 1000), w] for t, w in self.points if start < t <= end
+            ],
+        }
+
+
+class PowerMatch:
+    """Adjust the ERG setpoint. Only repeated, settled discrepancies qualify."""
+
+    # Seconds to settle, fast observations, slow horizon, review spacing, max step.
+    profiles: ClassVar = {
+        "smooth": (7, 5, 25, 5, 1),
+        "balanced": (5, 5, 20, 4, 2),
+        "responsive": (4, 4, 15, 3, 3),
+    }
+
+    def __init__(self, profile="balanced"):
+        self.delay, self.fast, self.horizon, self.period, self.step = self.profiles[
+            profile
+        ]
         self.ratio = 0.0
+        self.last_active = None
+        self.learned = None
         self.pause()
 
     def pause(self):
-        """Forget the current segment and keep the learned ratio."""
-        self.plan = None
+        """Release segment state. The trainer scopes the ratio to one ride and pair."""
+        self.plan = self.previous = self.cadence = None
         self.offset = 0
         self.window = []
-        self.previous = None
-        self.cadence = None
         self.settle = self.review = 0
         self.phase = "settling"
 
     @staticmethod
-    def limit(target):
-        return min(20, round(target * 0.08))
+    def bounded(target, value):
+        limit = min(20, round(target * 0.08))
+        return max(-limit, min(limit, 2000 - target, value))
 
-    def carried(self, target):
-        limit = self.limit(target)
-        return max(-limit, min(limit, 2000 - target, round(self.ratio * target)))
+    def hold(self):
+        self.phase = "holding"
+        return self.plan + self.offset
 
-    def correct(self, target, trainer, meter, now, *, stamps=None, cadence=None):
+    def correct(
+        self, target, trainer, meter, now, *, stamps=None, cadence=None, aligned=True
+    ):
+        if self.last_active is not None and now - self.last_active > 120:
+            self.ratio = 0.0
+            self.learned = self.last_active = None
+            self.pause()
+        coasting = min(trainer, meter) < 30
+        if not coasting:
+            self.last_active = now
         if target != self.plan:
             self.pause()
             self.plan = target
-            self.offset = self.carried(target)
-            self.settle = now + 7
+            self.offset = self.bounded(target, round(self.ratio * target))
+            self.settle = self.review = now + self.delay
             return target + self.offset
-        if min(trainer, meter) < 30:
-            # Coasting or a dropout: stop sampling, keep the learned correction.
+        if coasting:
             self.window.clear()
-            self.previous = None
-            self.settle = max(self.settle, now + 7)
+            self.previous = self.cadence = None
+            self.settle = now + self.delay
             self.phase = "settling"
             return target + self.offset
 
         times = stamps or (now, now)
         if (
-            now - min(times) > 1.8
+            not aligned
+            or now - min(times) > 1.8
             or abs(times[0] - times[1]) > 1.2
             or (self.previous and any(a <= b for a, b in zip(times, self.previous)))
         ):
-            if now >= self.settle:
-                self.phase = "holding"
-            return target + self.offset
+            return self.hold()
 
         self.previous = times
         jump = (
@@ -166,47 +219,101 @@ class PowerMatch:
         )
         self.cadence = cadence
         if jump or (cadence is not None and cadence < 40):
-            self.settle = max(self.settle, now + 5)
+            self.settle = now + 5
             self.window.clear()
         if now < self.settle:
             self.phase = "settling"
             return target + self.offset
 
-        self.window = [p for p in self.window if now - p[0] <= 15]
-        self.window.append((now, trainer - meter, trainer))
+        if self.window and now - self.window[-1][0] > 2.5:
+            self.window.clear()
+        self.window = [p for p in self.window if now - p[0] < self.horizon]
+        self.window.append(
+            (now, trainer - meter, trainer - target - self.offset, cadence)
+        )
         self.phase = "sampling"
-        if now < self.review or len(self.window) < 10 or now - self.window[0][0] < 9:
+        if now < self.review or len(self.window) < self.fast:
             return target + self.offset
 
-        self.review = now + 8
-        errors = [p[1] for p in self.window]
-        bias = median(errors)
-        spread = median(abs(v - bias) for v in errors)
-        tracker = median(p[2] for p in self.window)
-        # A burst of high or low strokes can skew a whole review. Require
-        # sustained error in both halves before moving the ERG setpoint.
-        middle = len(errors) // 2
-        deadband = max(2, target * 0.015)
-        direction = 1 if bias > self.offset else -1
-        agrees = all(
-            (median(half) - self.offset) * direction > deadband
-            for half in (errors[:middle], errors[middle:])
-        )
-        # Reject unsettled ERG, implausible discrepancies and erratic pairs.
-        if (
-            spread > max(9, target * 0.065)
-            or abs(bias) > max(40, target * 0.22)
-            or abs(tracker - target - self.offset) > max(12, target * 0.08)
+        recent = self.window[-self.fast :]
+        rpm = [p[3] for p in recent if p[3] is not None]
+        if now - recent[0][0] > self.fast + 0.5:
+            return self.hold()
+        if (rpm and max(rpm) - min(rpm) > 5) or any(
+            abs(p[2]) > max(12, target * 0.08) for p in recent
         ):
-            self.phase = "holding"
-        elif abs(bias - self.offset) <= deadband:
-            self.phase = "steady"
-        elif not agrees:
-            self.phase = "holding"
-        else:
-            limit = self.limit(target)
-            step = max(-2, min(2, round((bias - self.offset) * 0.4)))
-            self.offset = max(-limit, min(limit, 2000 - target, self.offset + step))
-            self.ratio = self.offset / target
-            self.phase = "adjusting"
-        return target + self.offset
+            return self.hold()
+
+        # Fast path requires consistent evidence on every sample. A previously
+        # verified offset may lower the threshold, never bypass verification.
+        deadband = max(2, target * 0.015)
+        fast = [p[1] for p in recent]
+        bias = mean(fast)
+        known = False
+        if self.learned:
+            plan, estimate, when = self.learned
+            known = (
+                now - when <= 120
+                and abs(plan - target) <= plan * 0.3
+                and abs(estimate - bias) <= max(3, target * 0.02)
+            )
+        threshold = deadband if known else max(14, target * 0.07)
+        direction = 1 if bias > self.offset else -1
+        quick = (
+            now - recent[0][0] >= self.fast - 1.5
+            and max(fast) - min(fast) <= max(8, target * 0.05)
+            and all((v - self.offset) * direction > threshold for v in fast)
+        )
+        if not quick:
+            if len(self.window) < 12 or now - self.window[0][0] < 11:
+                return target + self.offset
+            # Clip isolated spikes around the median before comparing halves.
+            errors = [p[1] for p in self.window]
+            center = median(errors)
+            spread = max(9, target * 0.065)
+            if sum(abs(v - center) <= spread for v in errors) * 3 < len(errors) * 2:
+                # Uneven pedal strokes can mask a persistent bias. Require three
+                # independent five-sample averages to agree before adjusting.
+                if (
+                    len(errors) < 15
+                    or mean(abs(v - center) for v in errors) > target * 0.15
+                ):
+                    return self.hold()
+                tail = errors[-15:]
+                checks = [mean(tail[i : i + 5]) for i in (0, 5, 10)]
+                if max(checks) - min(checks) > spread:
+                    return self.hold()
+                bias = mean(checks)
+            else:
+                clipped = [
+                    max(center - spread, min(center + spread, v)) for v in errors
+                ]
+                mid = len(clipped) // 2
+                checks = [mean(clipped[:mid]), mean(clipped[mid:]), mean(fast)]
+                bias = mean(clipped)
+            if abs(bias - self.offset) <= deadband:
+                if all(abs(v - bias) <= deadband for v in checks):
+                    self.learned = (target, bias, now)
+                self.phase = "steady"
+                return target + self.offset
+            direction = 1 if bias > self.offset else -1
+            if any((v - self.offset) * direction <= deadband for v in checks):
+                return self.hold()
+
+        if abs(bias) > max(40, target * 0.22):
+            return self.hold()
+        if (
+            len(self.window) >= 12
+            and abs(median(p[1] for p in self.window) - bias) <= deadband
+        ):
+            self.learned = (target, bias, now)
+        self.review = now + self.period
+        step = max(-self.step, min(self.step, round((bias - self.offset) * 0.5)))
+        offset = self.bounded(target, self.offset + step)
+        self.phase = "adjusting" if offset != self.offset else "holding"
+        if offset != self.offset:
+            # Only a real adjustment updates the ratio. Repeated rounding at
+            # short targets must not accumulate error across a ramp.
+            self.ratio = offset / target
+        self.offset = offset
+        return target + offset

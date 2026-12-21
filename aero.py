@@ -232,9 +232,10 @@ async def api(req):
         elif op == "route":
             trainer.configure(body)
         elif op == "control":
-            await trainer.control(
+            frame = await trainer.control(
                 body["owner"], body["watts"], start=body.get("start") is True, motion=body.get("motion")
             )
+            return web.json_response({**trainer.status(), "powerFrame": frame, "fitDir": str(fit_dir())})
         elif op in ("athlete", "wellness", "upload", "activities"):
             key = body["key"].strip()
             if not key:

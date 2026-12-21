@@ -4,6 +4,8 @@ import {
   availableMeter,
   powerSnapshot,
   sensorCsv,
+  recordedPower,
+  ergReport,
   powerWindow,
 } from "../meters.mjs";
 import { tcx } from "../training.mjs";
@@ -84,4 +86,82 @@ test("rolling averages stop at pauses, gaps and target changes", () => {
   assert.equal(powerWindow(seq, 0, 200).count, 0);
   seq[8][1] = null;
   assert.equal(powerWindow(seq, 0, 150).count, 2);
+});
+
+test("primary watts use the selected time-weighted mean and preserve raw arrivals", () => {
+  const data = {
+    route: { mode: "match", sensitivity: "smooth", watts: "powerB" },
+    sources: { watts: "powerB" },
+    watts: 225,
+    raw: { powerB: { watts: 225 }, trainer: { watts: 200 } },
+    powerAgeMs: { trainer: 800, powerB: 15 },
+    powerFrame: {
+      durationMs: 1001,
+      powerB: {
+        mean: 188.6,
+        events: [
+          [-500, 150],
+          [-15, 225],
+        ],
+      },
+      trainer: { mean: 200, events: [[-800, 200]] },
+    },
+  };
+  const d = powerSnapshot(
+    data,
+    { command: 198, phase: "adjusting", pair: [200, 211, 900] },
+    true,
+  );
+  assert.equal(recordedPower(data), 189);
+  assert.equal(d.meter, 225);
+  assert.equal(d.segmentStart, true);
+  const csv = sensorCsv([[1000, 189, null, 93, null, 200, 100, d]]);
+  assert.match(csv, /meter_b_mean_w,meter_b_events_ms_w/);
+  assert.match(
+    csv,
+    /"smooth",1,-2,-785,1001,200,211,900,200,"\[\[-800,200\]\]",188.6,"\[\[-500,150\],\[-15,225\]\]"/,
+  );
+  assert.equal(recordedPower({ ...data, watts: null }), null);
+  assert.equal(recordedPower({ ...data, powerFrame: null }), 225);
+  data.powerFrame.powerB.mean = 0;
+  assert.equal(recordedPower(data), 0);
+});
+
+test("ERG report separates pauses, skips transitions, counts corrections and excludes gaps", () => {
+  const samples = Array.from({ length: 40 }, (_, i) => [
+    i * 1000,
+    i === 27 ? null : i < 6 ? 300 : i < 16 ? 210 : 180,
+    null,
+    i === 8 ? 101 : 90,
+    null,
+    200,
+    100,
+    {
+      mode: "match",
+      sensitivity: "balanced",
+      powerSource: "power",
+      trainerAgeMs: 700,
+      meterAgeMs: 400,
+      command: i < 10 ? 200 : 198,
+      segmentStart: i === 16,
+    },
+  ]);
+  const [header, first, second] = ergReport(samples).trim().split("\r\n");
+  assert.equal(header.split(",").length, 19);
+  assert.equal(
+    first,
+    '1,16,"match","balanced","power",200,11,10,210,100,10,10,10,100,1,2,300,2,0',
+  );
+  assert.equal(
+    second,
+    '17,24,"match","balanced","power",200,,17,180,0,20,20,20,0,0,2,300,0,1',
+  );
+  samples[32][7].powerSource = "powerB";
+  assert.equal(ergReport(samples).trim().split("\r\n").length, 5);
+  assert.equal(
+    ergReport([[0, 77]])
+      .trim()
+      .split("\r\n").length,
+    1,
+  );
 });

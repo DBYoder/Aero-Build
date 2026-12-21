@@ -620,6 +620,16 @@ try {
     document.querySelector('[aria-label="Power source"]').value === "powerB"
   );
   await shot("comparison");
+  const response = w.getByLabel("PowerMatch response", { exact: true });
+  assert.equal(await response.inputValue(), "balanced");
+  for (const mode of ["smooth", "responsive", "balanced"]) {
+    await response.selectOption(mode);
+    await w.waitForFunction(
+      (m) => JSON.parse(localStorage.getItem("aero:route"))?.sensitivity === m,
+      mode,
+    );
+    assert.equal(state.route.watts, "powerB");
+  }
   await w.getByLabel("Power source", {exact:true}).selectOption("power");
   await w.waitForFunction(
     () =>
