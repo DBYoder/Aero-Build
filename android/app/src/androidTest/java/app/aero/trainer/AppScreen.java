@@ -77,10 +77,9 @@ final class AppScreen implements AutoCloseable {
         run(TRAINER);
     }
 
-    /** From any tab, with a simulated trainer. */
+    /** From any tab. */
     void startRide() throws Exception {
         String button = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('%s'))";
-        if (!"true".equals(run("window.sameApp"))) simulateTrainer();
         run(String.format(button, "Library") + ".click()");
         waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
         run(String.format(button, "Ride Now") + ".click()");

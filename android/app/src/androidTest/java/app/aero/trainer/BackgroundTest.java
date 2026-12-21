@@ -34,6 +34,7 @@ public class BackgroundTest {
     @Test
     public void aRideGoesOnBehindOtherApps() throws Exception {
         try (AppScreen app = new AppScreen()) {
+            app.simulateTrainer();
             app.startRide();
             AppScreen.shell("input keyevent KEYCODE_HOME");
             app.waitFor("document.visibilityState", "\"hidden\"");
