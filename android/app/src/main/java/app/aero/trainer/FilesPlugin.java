@@ -33,6 +33,7 @@ public class FilesPlugin extends Plugin {
 
     /** An app that receives a file may read it some time after the share sheet closes. */
     private static final long KEEP_MS = 60 * 60 * 1000;
+    private static final String BINARY = "application/octet-stream";
 
     @Override
     public void load() {
@@ -66,7 +67,8 @@ public class FilesPlugin extends Plugin {
         File file = file(call);
         Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
         Intent send = new Intent(Intent.ACTION_SEND)
-            .setType(type(file))
+            // Android takes .fit for an astronomy picture, and would offer photo apps.
+            .setType(file.getName().endsWith(".fit") ? BINARY : type(file))
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         // The permission to read covers the clip data, not the extras.
@@ -133,11 +135,11 @@ public class FilesPlugin extends Plugin {
         return new File(folder(), name.isEmpty() || name.startsWith(".") ? "Aero" : name);
     }
 
-    /** What a file manager would say, because apps accept shared files by type. */
+    /** The phone's own type for the name, so that a second copy is "Ride (1).fit" and not "Ride.fit (1)". */
     private static String type(File file) {
         String name = file.getName();
         String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1));
-        return type == null ? "application/octet-stream" : type;
+        return type == null ? BINARY : type;
     }
 
     private void clean() {
