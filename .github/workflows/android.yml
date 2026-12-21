@@ -78,7 +78,7 @@ jobs:
       # Gradle hides why a test failed, and also passes when no test ran. grep fails if none are listed.
       - name: List device tests
         if: always()
-        run: find android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | grep -A3 -E '<(testsuite|testcase|failure)[ >]' | grep -vE '</|^--|androidx?\.test|org\.junit|java\.lang\.reflect'
+        run: find android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | grep -A3 -E '<(testsuite|testcase|failure)[ >]' | grep -vE '</|^--|^\s+at (androidx?\.|org\.|java\.)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
