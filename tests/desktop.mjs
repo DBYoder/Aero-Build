@@ -165,14 +165,12 @@ try {
     }, n);
   for (const el of [duration, stress, intensity])
     assert.equal(await el.getAttribute("aria-valuetext"), "Off");
-  await changeRange(duration, 30);
-  assert.equal(await duration.getAttribute("aria-valuetext"), "Target 30 min");
-  const mode = w.getByLabel("Duration mode");
-  await mode.selectOption("maximum");
-  assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 30 min");
-  await mode.selectOption("exact");
+  await changeRange(duration, 15);
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 15 min");
+  await changeRange(duration, 60);
+  assert.equal(await duration.getAttribute("aria-valuetext"), "60 ± 15 min");
   await changeRange(duration, 180);
-  assert.equal(await duration.getAttribute("aria-valuetext"), "180 min");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await changeRange(stress, 60);
   await changeRange(intensity, 0.85);
   await w.getByText("Minimums & exact ranges").click();
@@ -180,7 +178,7 @@ try {
   await changeRange(stress, 15);
   assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
   assert.equal(await intensity.getAttribute("aria-valuetext"), "≤ 0.85");
-  assert.equal(await duration.getAttribute("aria-valuetext"), "180 min");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await w.getByText("Minimums & exact ranges").click();
   await click("Show all");
   await w
@@ -191,7 +189,6 @@ try {
   await click("Show all");
   if (process.env.AERO_CATALOG) {
     await changeRange(duration, 105);
-    await mode.selectOption("exact");
     const rideCards = w.locator("[data-workout-seconds]");
     await rideCards.first().waitFor();
     for (const card of await rideCards.all())

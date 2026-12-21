@@ -655,8 +655,9 @@ export function searchLibrary(library, q, { duration, zones, levels } = {}) {
   // a request preferring longer sessions can bury every short alternative.
   const groups = q.branches.map((branch) => {
     const b = { ...branch, limits: { ...branch.limits } };
-    // Enforce both sets of bounds. A slider target orders the remaining
-    // results even when the typed request adds a time limit.
+    // Enforce both sets of bounds. The slider's target orders the remaining
+    // results even when the typed request adds a time limit: rides of exactly
+    // that length, as the cards show it, then the best of the others.
     if (duration?.target != null)
       b.limits.minutes = { ...b.limits.minutes, target: duration.target };
     else if (duration && !b.limits.minutes) b.limits.minutes = duration;
@@ -683,9 +684,12 @@ export function searchLibrary(library, q, { duration, zones, levels } = {}) {
     const order =
       b.order || (time?.max != null && time.target == null ? "long" : "");
     rows.sort((a, b) => {
-      if (order && Number.isFinite(a.score) && Number.isFinite(b.score)) {
-        const delta = a.w.durationSec - b.w.durationSec;
-        if (delta) return order === "long" ? -delta : delta;
+      // A workout found by its title has an infinite score and stays first.
+      if (Number.isFinite(a.score) && Number.isFinite(b.score)) {
+        const longer = a.w.durationSec - b.w.durationSec;
+        if (order && longer) return order === "long" ? -longer : longer;
+        const exact = ({ w }) => w.durationMin === duration?.target;
+        if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
       }
       return b.score - a.score;
     });

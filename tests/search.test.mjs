@@ -42,34 +42,63 @@ test("Duration has a separate inactive position, 15-minute increments and inclus
     assert.equal(sliderPosition("minutes", r), n);
     values.push(rangeText("minutes", r));
   }
-  assert.equal(values.length, 12);
-  assert.deepEqual(values.slice(0, 3), [
+  assert.equal(values.length, 13);
+  assert.deepEqual(values.slice(0, 4), [
     "Off",
-    "Target 30 min",
-    "Target 45 min",
+    "≤ 15 min",
+    "30 ± 15 min",
+    "45 ± 15 min",
   ]);
-  assert.equal(values.at(-2), "Target 165 min");
-  assert.equal(values.at(-1), "Target 180 min");
-  for (const [secs, short, long] of [
-    [1800, true, false],
-    [1801, false, false],
-    [10799, false, false],
-    [10800, false, true],
-    [12345, false, false],
+  assert.equal(values.at(-2), "165 ± 15 min");
+  assert.equal(values.at(-1), "≥ 3 h");
+  for (const [secs, ...positions] of [
+    [600, 0, 15],
+    [900, 0, 15, 30],
+    [901, 0, 30],
+    [2700, 0, 30, 45, 60],
+    [3600, 0, 45, 60, 75],
+    [4500, 0, 60, 75, 90],
+    [4501, 0, 75, 90],
+    [10799, 0, 165],
+    [10800, 0, 165, 180],
+    [36000, 0, 180],
   ]) {
     const ride = { durationSec: secs, durationMin: Math.ceil(secs / 60) };
-    for (const [pos, expected] of [
-      [30, short],
-      [180, long],
-      [15, true],
-    ])
-      assert.equal(
-        withinRanges(ride, {
-          minutes: atPosition("minutes", pos, pos === 30 ? "maximum" : "exact"),
-        }),
-        expected,
-      );
+    const found = [];
+    for (let n = 0; n <= 180; n += 15)
+      if (withinRanges(ride, { minutes: atPosition("minutes", n) })) found.push(n);
+    assert.deepEqual(found, positions, secs + " s");
   }
+});
+test("The duration slider lists exact lengths first, then the 15-minute buffer", () => {
+  const rides = [75, 44, 61, 60, 45, 76, 60, 52].map((n, i) =>
+    sample(n + (i === 6 ? " again" : ""), n, 60),
+  );
+  const at = (n, q = "", options) =>
+    searchLibrary(rides, parseQuery(q), {
+      duration: atPosition("minutes", n),
+      ...options,
+    }).map((w) => w.id);
+  assert.deepEqual(at(60), ["60", "60 again", "61", "52", "75", "45"]);
+  assert.deepEqual(at(180), []);
+  assert.deepEqual(at(15), []);
+  // Exact length wins over a better workout inside the buffer.
+  const poor = threshold("exact", 60, 9);
+  const good = threshold("near", 62, 32);
+  assert.deepEqual(
+    searchLibrary([good, poor], parseQuery("threshold"), {
+      duration: atPosition("minutes", 60),
+    }),
+    [poor, good],
+  );
+  // The ends are open, nearest first.
+  const ends = [5, 15, 10, 200, 180, 300, 90].map((n) => sample(String(n), n, 60));
+  const end = (n) =>
+    searchLibrary(ends, parseQuery(""), { duration: atPosition("minutes", n) }).map(
+      (w) => w.id,
+    );
+  assert.deepEqual(end(15), ["15", "10", "5"]);
+  assert.deepEqual(end(180), ["180", "200", "300"]);
 });
 test("Each slider clears its own manual bounds without touching the others", () => {
   const w = sample("Long workout", 210, 105);
@@ -249,7 +278,7 @@ function threshold(id, total, work, level = 4) {
   });
 }
 
-test("Duration and sustained work rank identically via slider and text", () => {
+test("Duration and sustained work rank results from the slider and text", () => {
   const rides = [
     threshold("brief", 90, 10),
     threshold("near", 85, 45),
@@ -266,7 +295,7 @@ test("Duration and sustained work rank identically via slider and text", () => {
       duration: atPosition("minutes", 90),
       zones: [4],
     }),
-    ordered,
+    [rides[2], rides[0], rides[1]],
   );
   assert.deepEqual(
     searchLibrary(rides, parseQuery("exactly 90 min threshold")),
@@ -274,7 +303,7 @@ test("Duration and sustained work rank identically via slider and text", () => {
   );
   assert.deepEqual(
     searchLibrary(rides, parseQuery(""), {
-      duration: atPosition("minutes", 90, "maximum"),
+      duration: { max: 90 },
     }),
     [rides[0], rides[2], rides[1], rides[3]],
   );

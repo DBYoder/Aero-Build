@@ -4,7 +4,7 @@ export const sliders = {
   minutes: {
     label: "Duration",
     unit: "min",
-    first: 30,
+    first: 15,
     last: 180,
     step: 15,
     limit: 720,
@@ -34,14 +34,15 @@ export const sliders = {
 };
 export const offPosition = (id) =>
   +(sliders[id].first - sliders[id].step).toFixed(2);
-export function atPosition(id, value, mode = "target") {
-  const { first } = sliders[id];
+// A duration also accepts rides up to one step shorter or longer. The search
+// lists the exact length first. The end positions are open: ≤ 15 min and ≥ 3 h.
+export function atPosition(id, value) {
+  const { first, last, step } = sliders[id];
   if (value < first) return {};
-  if (id === "minutes") {
-    if (mode === "target") return { target: value };
-    if (mode === "exact") return { min: value, max: value };
-  }
-  return { max: value };
+  if (id !== "minutes") return { max: value };
+  if (value <= first) return { target: value, max: value };
+  if (value >= last) return { target: value, min: value };
+  return { target: value, min: value - step, max: value + step };
 }
 export function sliderPosition(id, range = {}) {
   const value = range.target ?? range.max ?? range.min;
@@ -65,7 +66,8 @@ export function withinRanges(w, ranges) {
   return true;
 }
 export function rangeText(id, { min, max, target } = {}) {
-  if (target != null) return "Target " + target + " min";
+  if (target != null && min != null && max != null)
+    return target + " ± " + sliders[id].step + " min";
   if (min == null && max == null) return "Off";
   if (id === "minutes" && min === 180 && max == null) return "≥ 3 h";
   const fmt = (v) => (id === "ifVal" ? Number(v).toFixed(2) : String(v));

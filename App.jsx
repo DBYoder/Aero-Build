@@ -211,7 +211,6 @@ function AeroTrainerApp() {
   const [libFavOnly, setLibFavOnly] = useState(false);
   const [favorites, setFavorites] = useSaved("favorites", []);
   const [ranges, setRanges] = useState({});
-  const [durationMode, setDurationMode] = useState("target");
   const [alternativeView, setAlternativeView] = useState(null);
   function findAlternatives(anchor, kind = "Similar") {
     setAlternativeView({ anchor, kind });
@@ -647,7 +646,6 @@ function AeroTrainerApp() {
   useEffect(() => setPage(0), [filteredLibrary]);
   function clearFilters(matches = false) {
     setAlternativeView(null);
-    setDurationMode("target");
     setRanges({});
     setLibSearch("");
     setLibZones([]);
@@ -1852,7 +1850,7 @@ function AeroTrainerApp() {
                     {customMessage}
                   </p>
                 )}
-                <WorkoutFilters ranges={ranges} setRanges={setRanges} mode={durationMode} setMode={setDurationMode} />
+                <WorkoutFilters ranges={ranges} setRanges={setRanges} />
               </div>
               </>
               )}
