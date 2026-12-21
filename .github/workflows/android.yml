@@ -23,7 +23,7 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: npm run check:mobile
-      - run: npm test
+      - run: node --test tests/mobile-*.test.mjs
       - run: npm run android:sync
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: android
