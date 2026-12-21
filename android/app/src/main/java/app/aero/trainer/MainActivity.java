@@ -1,19 +1,27 @@
 package app.aero.trainer;
 
+import android.graphics.Color;
 import android.os.Bundle;
-import android.view.WindowManager;
+import android.os.SystemClock;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
+import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    volatile boolean ready;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
         registerPlugin(KeyVaultPlugin.class);
+        registerPlugin(DevicePlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-        // Trainer control runs in the WebView. If the screen sleeps, timers slow
-        // and the 4-second watchdog releases the trainer, so keep it on.
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
+        EdgeToEdge.enable(this, dark, dark);
+        // Until the first screen is drawn, but never forever if the web app fails.
+        long limit = SystemClock.uptimeMillis() + 5000;
+        splash.setKeepOnScreenCondition(() -> !ready && SystemClock.uptimeMillis() < limit);
     }
 }

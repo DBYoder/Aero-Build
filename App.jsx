@@ -53,6 +53,9 @@ import {
   selectedChips,
   overrideQuery,
 } from "./search.mjs";
+import { AppBar, FilterPanel, MoreOnScroll, NavBar } from "./AndroidShell";
+import { useBack } from "./back.mjs";
+import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
 import { withinRanges } from "./filters.mjs";
 import WorkoutHUD from "./WorkoutHUD";
@@ -149,9 +152,34 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 function AeroTrainerApp() {
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'library' | 'calendar' | 'devices' | 'profile'
+  // On Android each tab keeps its scroll position, and tapping the open tab
+  // returns to the top.
+  const scrolls = useRef({});
+  const profileFrom = useRef("today");
+  function openTab(id) {
+    if (id === activeTab) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    scrolls.current[activeTab] = window.scrollY;
+    if (id === "profile" && activeTab !== "settings") profileFrom.current = activeTab;
+    setActiveTab(id);
+  }
+  const goUp = () =>
+    openTab(
+      activeTab === "settings"
+        ? "profile"
+        : activeTab === "profile"
+          ? profileFrom.current
+          : "today",
+    );
+  useBack(android && activeTab !== "today", goUp);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo(0, (android && scrolls.current[activeTab]) || 0);
   }, [activeTab]);
+  useEffect(() => {
+    if (android) window.aero.ready();
+  }, []);
   const [toast, setToast] = useState(null);
   const [update, setUpdate] = useState(null);
   async function checkUpdates() {
@@ -205,6 +233,7 @@ function AeroTrainerApp() {
   const displayWeight = +(profile.weightKg * (imperial ? lbs : 1)).toFixed(1);
 
   const [showApiPanel, setShowApiPanel] = useState(false);
+  useBack(showApiPanel && activeTab === "today", () => setShowApiPanel(false));
 
   const [libSearch, setLibSearch] = useState("");
   const [libZones, setLibZones] = useState([]);
@@ -218,11 +247,15 @@ function AeroTrainerApp() {
     window.scrollTo(0, 0);
   }
   const [libSort, setLibSort] = useState("recommended");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  useBack(!!alternativeView && activeTab === "library", () => setAlternativeView(null));
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
+  useBack(!!scheduleModalWorkout, () => setScheduleModalWorkout(null));
 
   // Active Live Workout Session & Post-Ride RPE Modal
   const [activeWorkoutSession, setActiveWorkoutSession] = useState(null);
   const [rpeSummary, setRpeSummary] = useState(null);
+  useBack(!!rpeSummary, () => showToast("Save or discard the ride first"));
   const [selectedRpe, setSelectedRpe] = useState(6);
   const [failureCause, setFailureCause] = useState("");
   const [applyRampFtp, setApplyRampFtp] = useState(false);
@@ -273,6 +306,7 @@ function AeroTrainerApp() {
       });
       setCustom(data.rows);
       if (selected.length) {
+        setFiltersOpen(false);
         clearFilters();
         setSource("Local");
         setCustomMessage(
@@ -862,6 +896,11 @@ function AeroTrainerApp() {
     }
   }
 
+  const filterCount =
+    Object.keys(ranges).length +
+    libZones.length +
+    [source, libFavOnly, onlyMatches, libSort !== "recommended"].filter(Boolean).length;
+
   if (activeWorkoutSession) {
     return (
       <>
@@ -886,7 +925,7 @@ function AeroTrainerApp() {
           showToast={showToast}
         />
         {toast && (
-          <div className="fixed top-14 right-4 z-[60] glass-2 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl border border-emerald-400/40">
+          <div className={android ? "app-toast" : "fixed top-14 right-4 z-[60] glass-2 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl border border-emerald-400/40"} role="status">
             {toast.msg}
           </div>
         )}
@@ -903,6 +942,7 @@ function AeroTrainerApp() {
       `}</style>
 
       {/* DESKTOP LEFT FROSTED RAIL */}
+      {!android && (
       <aside className="hidden md:flex flex-col w-60 shrink-0 glass-1 border-r border-white/10 p-4 justify-between sticky top-0 h-screen">
         <div className="space-y-6">
           <div className="flex items-center gap-3 px-2 pt-1">
@@ -984,10 +1024,27 @@ function AeroTrainerApp() {
           </div>
         </button>
       </aside>
+      )}
 
       {/* MAIN CONTENT SHELL */}
-      <main className="flex-1 min-w-0 pb-24 md:pb-8">
+      <main className={android ? "app-main" : "flex-1 min-w-0 pb-24 md:pb-8"}>
         {/* TOP HEADER BAR */}
+        {android ? (
+          <AppBar
+            active={activeTab}
+            profile={profile}
+            ready={!readiness(hardware)}
+            status={
+              readiness(hardware)
+                ? connectedSensorCount
+                  ? connectedSensorCount + " connected"
+                  : "Connect"
+                : modes[hardware.route.mode] + " • Ready"
+            }
+            onSelect={openTab}
+            onUp={goUp}
+          />
+        ) : (
         <header className="sticky top-0 z-30 bg-[#090B10]/85 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="md:hidden w-7 h-7 rounded-lg bg-emerald-400 text-[#090B10] flex items-center justify-center">
@@ -1058,8 +1115,10 @@ function AeroTrainerApp() {
             </button>
           </div>
         </header>
+        )}
 
         <div
+          key={android ? activeTab : undefined}
           data-pad-content
           className={
             "max-w-6xl mx-auto p-4 sm:p-6 space-y-6 " +
@@ -1635,7 +1694,64 @@ function AeroTrainerApp() {
                 </section>
               ) : (
               <>
-              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs">
+              {android && (
+                <div className="space-y-3">
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-5 h-5 text-[#A1A7B8] absolute left-4 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="search"
+                        enterKeyHint="search"
+                        value={libSearch}
+                        onChange={(e) => setLibSearch(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+                        aria-label="Search workouts"
+                        maxLength={250}
+                        placeholder="45 min threshold"
+                        className="w-full h-12 pl-12 pr-4 rounded-full bg-[#171d27] text-base outline-none"
+                      />
+                    </div>
+                    <button
+                      className={"h-12 px-5 rounded-full text-sm font-bold " + (filterCount ? "bg-emerald-400/20 text-emerald-200" : "bg-[#171d27]")}
+                      onClick={() => setFiltersOpen(true)}
+                    >
+                      Filters{filterCount ? " • " + filterCount : ""}
+                    </button>
+                  </div>
+                  <p className="text-sm text-slate-400" role="status">
+                    {importing ? "Loading library…" : filteredLibrary.length + " workouts"}
+                    {libQuery ? " • " + (describeQuery(libQuery) || "All workouts") : ""}
+                  </p>
+                  {(customMessage || catalogError) && (
+                    <p role="status" className="text-sm text-amber-300 break-words">
+                      {customMessage || catalogError}
+                    </p>
+                  )}
+                  {!catalog.rows.length && !importing && (
+                    <div className="glass-1 rounded-3xl p-4 flex items-center gap-3 text-sm">
+                      <p className="flex-1">
+                        Add about 4,000 free workouts from Domestique. It downloads 19 MB once.
+                      </p>
+                      <button
+                        className="px-4 rounded-full bg-emerald-400 text-[#090B10] font-bold"
+                        onClick={() => loadLibrary(true)}
+                      >
+                        Import
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+              <FilterPanel
+                open={filtersOpen}
+                onClose={() => setFiltersOpen(false)}
+                footer={
+                  <button onClick={() => setFiltersOpen(false)}>
+                    Show {filteredLibrary.length} workouts
+                  </button>
+                }
+              >
+              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs android-last">
                 <button
                   className="action text-emerald-300"
                   onClick={() => loadLibrary(true)}
@@ -1713,7 +1829,7 @@ function AeroTrainerApp() {
               {/* Sticky Frosted Filter Bar */}
               <div className="glass-1 rounded-3xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="relative flex-1">
+                  <div className={android ? "hidden" : "relative flex-1"}>
                     <Search className="w-4 h-4 text-[#A1A7B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       value={libSearch}
@@ -1852,10 +1968,11 @@ function AeroTrainerApp() {
                 )}
                 <WorkoutFilters ranges={ranges} setRanges={setRanges} />
               </div>
+              </FilterPanel>
               </>
               )}
 
-              {filteredLibrary.length > 12 && (
+              {!android && filteredLibrary.length > 12 && (
                 <div className="flex items-center gap-3 text-xs">
                   <button
                     className="action"
@@ -1879,7 +1996,7 @@ function AeroTrainerApp() {
               )}
               {/* Workout Cards Grid */}
               <div className="grid md:grid-cols-2 gap-4">
-                {filteredLibrary.slice(page * 12, page * 12 + 12).map((w) => {
+                {filteredLibrary.slice(android ? 0 : page * 12, page * 12 + 12).map((w) => {
                   const isFav = favorites.includes(w.id);
                   const z = ZONES[w.zone];
                   return (
@@ -1967,6 +2084,7 @@ function AeroTrainerApp() {
                             Ride Now
                           </button>
                           <button
+                            hidden={android}
                             onClick={() =>
                               launch({ workout: w, scale: 100, layout: "dual" })
                             }
@@ -2002,6 +2120,9 @@ function AeroTrainerApp() {
                   );
                 })}
               </div>
+              {android && (page + 1) * 12 < filteredLibrary.length && (
+                <MoreOnScroll key={page} onReach={() => setPage((p) => p + 1)} />
+              )}
             </div>
           )}
 
@@ -2136,7 +2257,7 @@ function AeroTrainerApp() {
                       return (
                         <div
                           key={dayObj.day}
-                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between min-h-[220px] border transition ${
+                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between ${android ? "min-h-[120px]" : "min-h-[220px]"} border transition ${
                             isToday
                               ? "border-orange-400/70 shadow-[0_0_25px_rgba(249,115,22,0.2)]"
                               : "border-white/10"
@@ -2261,9 +2382,9 @@ function AeroTrainerApp() {
               <div className="glass-1 p-5 rounded-3xl space-y-3 text-xs">
                 <h2 className="text-base flex items-center gap-2 font-bold">
                   <Tv size={18} className="text-amber-300" />
-                  Display, Sync &amp; FIT Archive
+                  {android ? "Sync" : "Display, Sync & FIT Archive"}
                 </h2>
-                <label className="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3 cursor-pointer">
+                <label hidden={android} className="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3 cursor-pointer">
                   <div>
                     <div className="font-bold text-slate-200">
                       Enable secondary Plex screen
@@ -2301,7 +2422,7 @@ function AeroTrainerApp() {
                     }
                   />
                 </label>
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3">
+                <div hidden={android} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3">
                   <div>
                     <div className="font-bold text-slate-200">
                       Automatic FIT Ride Archive Folder
@@ -2322,7 +2443,7 @@ function AeroTrainerApp() {
                   </button>
                 </div>
               </div>
-              <InputPanel hw={hw} />
+              {!android && <InputPanel hw={hw} />}
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Workout sounds and automatic starts</h2>
                 <RideOptions profile={profile} setProfile={setProfile} route={hardware.route}/>
@@ -2341,8 +2462,8 @@ function AeroTrainerApp() {
                 />
               </div>
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
-                <h2 className="font-bold">Aero {version} • Linux beta</h2>
-                {!update?.ready && (
+                <h2 className="font-bold">Aero {version} • {android ? "Android preview" : "Linux beta"}</h2>
+                {!android && !update?.ready && (
                   <button className="action" disabled={update?.busy} onClick={checkUpdates}>
                     {update?.busy && !update.latest ? "Checking…" : "Check for updates"}
                   </button>
@@ -2372,7 +2493,7 @@ function AeroTrainerApp() {
                   </div>
                 )}
               </section>
-              <Diagnostics hw={hw} />
+              {!android && <Diagnostics hw={hw} />}
             </div>
           )}
           {activeTab === "devices" && (
@@ -2868,6 +2989,9 @@ function AeroTrainerApp() {
       </main>
 
       {/* MOBILE FLOATING BOTTOM GLASS DOCK */}
+      {android ? (
+        <NavBar active={activeTab} onSelect={openTab} connected={connectedSensorCount} />
+      ) : (
       <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 glass-2 rounded-2xl p-1.5 flex items-center justify-around shadow-2xl border border-white/15">
         {[
           { id: "today", label: "Today", icon: Sparkles },
@@ -2894,6 +3018,7 @@ function AeroTrainerApp() {
           );
         })}
       </nav>
+      )}
 
       {/* SCHEDULE TO CALENDAR MODAL */}
       {scheduleModalWorkout && (
@@ -2901,7 +3026,7 @@ function AeroTrainerApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Schedule workout"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          className="modal fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-white/20 space-y-4">
             <div className="flex items-center justify-between">
@@ -2983,7 +3108,7 @@ function AeroTrainerApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Ride complete"
-          className="fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="modal fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div className="glass-2 rounded-3xl max-w-md w-full p-6 border border-emerald-400/40 space-y-5 text-center">
             <div className="w-12 h-12 rounded-2xl bg-emerald-400/20 text-emerald-400 flex items-center justify-center mx-auto">
@@ -3135,7 +3260,7 @@ function AeroTrainerApp() {
 
       {/* TOAST NOTIFICATION */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-5 right-4 z-[60] glass-2 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl border border-emerald-400/40">
+        <div className={android ? "app-toast" : "fixed bottom-20 md:bottom-5 right-4 z-[60] glass-2 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl border border-emerald-400/40"} role="status">
           {toast.msg}
         </div>
       )}

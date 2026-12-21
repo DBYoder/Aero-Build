@@ -1,0 +1,26 @@
+// The Android back button. The newest open screen or sheet takes the press.
+// mobile/install.ts leaves the app when nothing here does.
+import { useEffect, useRef } from "react";
+
+const handlers = [];
+
+export function pressBack() {
+  handlers.at(-1)?.current();
+  return handlers.length > 0;
+}
+if (typeof window !== "undefined")
+  window.addEventListener("aero:back", (e) => {
+    if (pressBack()) e.preventDefault();
+  });
+
+export function useBack(active, onBack) {
+  const handler = useRef(onBack);
+  handler.current = onBack;
+  useEffect(() => {
+    if (!active) return;
+    handlers.push(handler);
+    return () => {
+      handlers.splice(handlers.indexOf(handler), 1);
+    };
+  }, [active]);
+}

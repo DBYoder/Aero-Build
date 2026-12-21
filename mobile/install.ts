@@ -1,7 +1,8 @@
 // Entry for the Android build (vite --mode mobile). Replaces the desktop's local
 // HTTP service with the in-app service before the UI starts.
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
-import { installBridge, type KeyVault } from "./bridge.ts";
+import { App } from "@capacitor/app";
+import { installBridge, type Device, type KeyVault } from "./bridge.ts";
 import { CapacitorRadio } from "./capacitor-radio.ts";
 import { createCatalog } from "./catalog.ts";
 import { createIntervals } from "./intervals.ts";
@@ -27,9 +28,15 @@ setInterval(() => void trainer.maintain(), 5000);
 
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.__aeroService = service;
+const android = Capacitor.getPlatform() === "android";
 installBridge(
   scope,
-  Capacitor.getPlatform() === "android"
-    ? registerPlugin<KeyVault>("KeyVault")
-    : null,
+  android ? registerPlugin<KeyVault>("KeyVault") : null,
+  android ? registerPlugin<Device>("AeroDevice") : null,
 );
+// back.mjs takes the press while a ride, a sheet or an inner screen is open.
+void App.addListener("backButton", () => {
+  if (window.dispatchEvent(new Event("aero:back", { cancelable: true })))
+    void App.minimizeApp();
+});
+document.documentElement.dataset.android = "";

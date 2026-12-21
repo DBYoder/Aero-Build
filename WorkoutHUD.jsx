@@ -14,6 +14,9 @@ import { controlLabel } from "./shared/controls";
 import { stepAt, targetPower } from "./training.mjs";
 import { readiness, modes } from "./Devices";
 import { QuickSettings, useRide } from "./Ride";
+import { useBack } from "./back.mjs";
+import MobileRide from "./MobileRide";
+import { android, haptic } from "./platform.mjs";
 import {
   IntervalProfileChart,
   formatTime,
@@ -167,6 +170,7 @@ export default function WorkoutHUD({
       setHoldProgress(pct);
       if (pct >= 100) {
         clearInterval(holdTimerRef.current);
+        haptic("confirm");
         finishRef.current();
       }
     }, 30);
@@ -194,6 +198,56 @@ export default function WorkoutHUD({
           Math.min(92, 50 + (diffW / Math.max(30, targetWatts * 0.2)) * 40),
         );
   const activeZone = ZONES[currentBlock?.zone] || ZONES[4];
+  // Android's back button never leaves a running ride. It pauses, which
+  // releases the trainer, and offers to end the ride.
+  useBack(android, () =>
+    ride.isPlaying || ride.releasing || ride.hasPoints ? ride.settings() : ride.finish(),
+  );
+  const prompt = ride.releasing
+    ? "Releasing trainer…"
+    : fault || ride.autoHint ||
+      (issue
+        ? issue + (android ? "" : " • Quick settings")
+        : "Confirm FTP " +
+          ftp +
+          " W • Peak target " +
+          Math.round((workout.peak * ftp * intensityPct) / 10000) +
+          " W • Press " + (android ? "Start" : "Play"));
+  const overlays = (
+    <>
+      {ride.quick && (
+        <QuickSettings
+          ride={ride}
+          hw={hw}
+          profile={profile}
+          setProfile={setProfile}
+        />
+      )}
+      {hw.message && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 bg-[#111827] text-amber-200 rounded-full px-5 py-3 text-sm font-bold border border-amber-300/40 z-50">
+          {hw.message}
+        </div>
+      )}
+    </>
+  );
+  if (android)
+    return (
+      <>
+        <MobileRide
+          {...{ workout, intervals, currentIdx, currentBlock, nextBlock, blockRemaining }}
+          {...{ elapsedSec, totalSec, targetWatts, intensityPct, ftp, ride, hw, profile }}
+          remaining={showRemainingTotal}
+          onToggleTotal={() => setShowRemainingTotal((v) => !v)}
+          watts={currentWatts}
+          zone={activeZone}
+          lock={{ pos: lockPos, color: lockColor, diff: diffW }}
+          hold={{ progress: holdProgress, start: startHoldEnd, cancel: cancelHoldEnd }}
+          message={prompt}
+          act={dispatchAction}
+        />
+        {overlays}
+      </>
+    );
   return (
     <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-[#090B10] text-white flex items-center justify-center select-none">
       {/* FULL-BLEED 16:9 VIEWPORT OR LOCKED 16:9 ASPECT-VIDEO FRAME */}
@@ -301,16 +355,7 @@ export default function WorkoutHUD({
         {/* Ride stage */}
         {!isPlaying && (
           <div className="text-center text-sm py-1 text-amber-300">
-            {ride.releasing
-              ? "Releasing trainer…"
-              : fault || ride.autoHint ||
-                (issue
-                  ? issue + " • Quick settings"
-                  : "Confirm FTP " +
-                    ftp +
-                    " W • Peak target " +
-                    Math.round((workout.peak * ftp * intensityPct) / 10000) +
-                    " W • Press Play")}
+            {prompt}
           </div>
         )}
         <div className="flex-1 min-h-0 flex flex-col">
@@ -548,19 +593,7 @@ export default function WorkoutHUD({
           </div>
         </div>
       </div>
-      {ride.quick && (
-        <QuickSettings
-          ride={ride}
-          hw={hw}
-          profile={profile}
-          setProfile={setProfile}
-        />
-      )}
-      {hw.message && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 bg-[#111827] text-amber-200 rounded-full px-5 py-3 text-sm font-bold border border-amber-300/40 z-50">
-          {hw.message}
-        </div>
-      )}
+      {overlays}
     </div>
   );
 }

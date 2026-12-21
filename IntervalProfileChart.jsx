@@ -83,9 +83,12 @@ export const IntervalProfileChart = ({
   tracePoints = [],
   nextBlock = null,
   blockRemaining = 0,
+  showNext = true,
   className = "",
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState(null);
+  const hideTimer = useRef(null);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
   const plotWrapRef = useRef(null);
   const [dims, setDims] = useState({
     w: 600,
@@ -203,7 +206,7 @@ export const IntervalProfileChart = ({
       {/* MAIN SVG PLOT AREA (1:1 PIXEL RATIO VIA RESIZEOBSERVER) */}
       <div ref={plotWrapRef} className="relative flex-1 h-full min-h-0">
         {/* Live Mode UP NEXT Pinned Pill */}
-        {mode === "live" && (
+        {mode === "live" && showNext && (
           <div
             className={`absolute top-2 right-2 z-20 px-3 py-1 rounded-full text-[11px] font-bold border transition ${
               blockRemaining <= 10 && nextBlock
@@ -313,10 +316,14 @@ export const IntervalProfileChart = ({
                 stroke={isHovered ? "#FFFFFF" : "none"}
                 strokeWidth={isHovered ? 1.5 : 0}
                 className="cursor-crosshair transition-opacity duration-150"
-                onMouseEnter={() => setHoveredIdx(b.idx)}
+                onPointerEnter={(e) => e.pointerType === "mouse" && setHoveredIdx(b.idx)}
                 onClick={(e) => {
                   e.stopPropagation();
                   setHoveredIdx(b.idx);
+                  // A finger never leaves the chart, so hide the details later.
+                  clearTimeout(hideTimer.current);
+                  if (e.nativeEvent.pointerType !== "mouse")
+                    hideTimer.current = setTimeout(() => setHoveredIdx(null), 3000);
                 }}
               />
             );

@@ -1,5 +1,6 @@
 import { availableMeter, meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
+import { android } from "./platform.mjs";
 import React, {
   useCallback,
   useMemo,
@@ -1413,15 +1414,19 @@ export default function Devices({ hw, profile, openSetup, openControls }) {
     <div className="grid xl:grid-cols-2 gap-5">
       <SensorPanel hw={hw} imperial={profile.imperial} />
       <div className="space-y-4">
-        <MediaPanel hw={hw} />
-        <button
-          className="action flex gap-2 items-center text-emerald-300"
-          onClick={openControls}
-        >
-          <Gamepad2 size={16} />
-          Controller & keyboard settings
-        </button>
-        <Diagnostics hw={hw} />
+        {!android && (
+          <>
+            <MediaPanel hw={hw} />
+            <button
+              className="action flex gap-2 items-center text-emerald-300"
+              onClick={openControls}
+            >
+              <Gamepad2 size={16} />
+              Controller & keyboard settings
+            </button>
+            <Diagnostics hw={hw} />
+          </>
+        )}
         <button className="action text-cyan-300 flex gap-2" onClick={openSetup}>
           <Settings2 size={16} />
           AI & Intervals.icu settings
