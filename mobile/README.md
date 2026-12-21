@@ -10,10 +10,12 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
 - **PowerMatch,** as in desktop 0.4.10: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter.
 - **Ride recordings,** stored in the app.
+- **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn that off in Athlete Profile.
+- **Saved API keys,** encrypted with a key in the Android Keystore and left out of backups.
 
 ## Not yet
 
-- **Missing features:** FIT export, Intervals.icu, the coach providers, the workout library download, file import, ANT+, Zwift controllers and Plex. The app says so when you try them.
+- **Missing features:** FIT export, the coach providers, the workout library download, file import, ANT+, Zwift controllers and Plex. The app says so when you try them.
 - **Background rides:** control runs in the WebView, so the app keeps the screen on and must stay in front. If you switch apps, Android may slow or freeze the WebView's timers. If they only slow down, the watchdog releases the trainer. If they freeze completely, the trainer holds its last target until you come back. Which one happens needs testing on a phone.
 - **Storage:** recordings use WebView storage, which holds only a few MB. Move them to files or SQLite before real use.
 - **Layout:** the UI is still the desktop layout. A landscape tablet works best.
@@ -28,6 +30,8 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 | `trainer.ts` | Port of `trainer.py`: routing, setup, reconnects, control and watchdog. |
 | `powermatch.ts`, `protocol.ts` | Ports of `sensors.py` and the packet parsers. |
 | `capacitor-radio.ts` | Bluetooth through `@capacitor-community/bluetooth-le`. |
+| `intervals.ts` | Intervals.icu requests, from `aero.py`, through Capacitor's native HTTP client. |
+| `KeyVault.java`, `KeyVaultPlugin.java` | Encrypted storage for API keys (in `android/app/src/main`). |
 | `bridge.ts` | Android stand-in for the desktop's `window.aero`. |
 | `records.ts` | Ride recordings. |
 
@@ -38,6 +42,9 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 - `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links.
 - `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
 - `npm run check:mobile` type-checks this folder.
+- `cd android && ./gradlew connectedDebugAndroidTest` tests key storage on a connected phone or emulator. It deletes any keys saved in the app. CI runs it on an emulator.
+
+Capacitor's logging is off (`loggingBehavior` in `capacitor.config.json`), because it prints request headers, API keys included.
 
 ## Build
 

@@ -1,0 +1,120 @@
+// The Android app's Intervals.icu client and key storage. Requests match
+// tests/test_aero.py. Nothing here touches the network.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { installBridge } from "../mobile/bridge.ts";
+import { athleteProfile, createIntervals } from "../mobile/intervals.ts";
+import { createService } from "../mobile/service.ts";
+
+const ICU = "https://intervals.icu/api/v1/athlete/0";
+
+function client(answer) {
+  const sent = [];
+  const call = createIntervals(async (request) => {
+    sent.push(request);
+    if (answer instanceof Error) throw answer;
+    return typeof answer === "number" ? { status: answer, data: "" } : { status: 200, data: answer };
+  });
+  return { sent, call };
+}
+
+test("athlete profiles match the Python service", () => {
+  const { athletes } = JSON.parse(
+    readFileSync(new URL("./vectors/intervals.json", import.meta.url)),
+  );
+  for (const [data, expected] of athletes)
+    assert.deepEqual(athleteProfile(data), expected, JSON.stringify(data));
+  assert.throws(() => athleteProfile([]), /Invalid athlete profile/);
+});
+
+test("requests carry the key as basic auth and never follow redirects", async () => {
+  const { call, sent } = client({ name: "Rider", email: "private" });
+  assert.deepEqual(await call("athlete", { key: " sample " }), { name: "Rider" });
+  assert.equal(sent[0].url, ICU);
+  assert.equal(sent[0].method, "GET");
+  assert.equal(sent[0].disableRedirects, true);
+  assert.equal(
+    sent[0].headers.Authorization,
+    "Basic " + Buffer.from("API_KEY:sample").toString("base64"),
+  );
+  await assert.rejects(call("athlete", { key: "  " }), /Enter an API key/);
+  assert.equal(sent.length, 1);
+});
+
+test("wellness", async () => {
+  const { call, sent } = client({ ctl: 45, hrv: 60, restingHR: 52, sleepSecs: 26000, comments: "private" });
+  assert.deepEqual(await call("wellness", { key: "k", day: "2026-12-15" }), {
+    ctl: 45, atl: null, restingHR: 52, weight: null, hrv: 60, sleepSecs: 26000, rampRate: null,
+  });
+  assert.equal(sent[0].url, ICU + "/wellness/2026-12-15");
+  await assert.rejects(call("wellness", { key: "k", day: "../x" }), /Invalid date/);
+  await assert.rejects(client(null).call("wellness", { key: "k", day: "2026-12-15" }), /No wellness/);
+});
+
+test("activities", async () => {
+  const { call, sent } = client([
+    { id: 7, start_date_local: "2026-12-14T18:00:00", start_date: "2026-12-14T23:00:00Z", type: "VirtualRide", icu_training_load: 61, moving_time: 3600, icu_rpe: 6, icu_intensity: 74.2, notes: "private" },
+    { id: "i8", start_date_local: "2026-12-15T07:00:00", name: "Commute" },
+    { id: 9 },
+  ]);
+  assert.deepEqual(await call("activities", { key: "k", from: "2026-09-23", day: "2026-12-21" }), [
+    { id: "7", day: "2026-12-14", start: "2026-12-14T23:00:00Z", name: "VirtualRide", tss: 61, seconds: 3600, rpe: 6, intensity: 74.2 },
+    { id: "i8", day: "2026-12-15", start: "2026-12-15T07:00:00", name: "Commute", tss: null, seconds: null, rpe: null, intensity: null },
+  ]);
+  assert.equal(sent[0].url, ICU + "/activities?oldest=2026-09-23&newest=2026-12-21");
+});
+
+test("upload sends the ride as a TCX file", async () => {
+  const ride = { key: "k", name: "Zone 2 & más", rpe: 6, tcx: "<tcx>é</tcx>".repeat(3000) };
+  const { call, sent } = client(201);
+  assert.deepEqual(await call("upload", ride), { duplicate: false });
+  const { url, method, headers, dataType, data } = sent[0];
+  assert.equal(method, "POST");
+  assert.equal(headers["Content-Type"], "multipart/form-data");
+  assert.equal(dataType, "formData");
+  const params = new URL(url).searchParams;
+  assert.deepEqual([...params], [
+    ["name", "Zone 2 & más"], ["device_name", "Aero"], ["description", "Indoor ride • RPE 6/10"],
+  ]);
+  assert.equal(data.length, 1);
+  const { value, ...file } = data[0];
+  assert.deepEqual(file, { type: "base64File", key: "file", fileName: "aero.tcx", contentType: "application/xml" });
+  assert.equal(Buffer.from(value, "base64").toString(), ride.tcx);
+  assert.deepEqual(await client(200).call("upload", ride), { duplicate: true });
+  await assert.rejects(client(500).call("upload", ride), /HTTP 500.*remains local/);
+});
+
+test("failures explain themselves and never repeat the key", async () => {
+  const say = async (answer) => {
+    const service = createService({}, null, client(answer).call);
+    return service.call("athlete", { key: "sample" }).catch((e) => e.message);
+  };
+  const native = (code) => Object.assign(new Error("failed for key sample"), { code });
+  assert.match(await say(403), /^Athlete • Intervals\.icu refused the API key \(HTTP 403\)/);
+  assert.match(await say(302), /^Athlete • Provider returned HTTP 302/);
+  assert.match(await say("<html>"), /^Athlete • Unexpected answer/);
+  assert.match(await say(native("UnknownHostException")), /^Athlete • Could not reach Intervals\.icu/);
+  assert.match(await say(native("SocketTimeoutException")), /^Connection timed out/);
+  assert.doesNotMatch(await say(native("SSLException")), /sample/);
+});
+
+test("saved keys go through the vault", async () => {
+  let value = null;
+  const page = {};
+  installBridge(page, {
+    get: async () => ({ value }),
+    set: async (o) => void (value = o.value),
+    clear: async () => void (value = null),
+  });
+  assert.equal((await page.aero.displays()).vault, true);
+  assert.deepEqual(await page.aero.secrets(), {});
+  const data = { provider: "Local", providers: {}, intervals: "sample" };
+  assert.equal(await page.aero.save(data), true);
+  assert.deepEqual(await page.aero.secrets(), data);
+  assert.equal(await page.aero.save(null), true);
+  assert.equal(value, null);
+  installBridge(page);
+  assert.equal((await page.aero.displays()).vault, false);
+  assert.equal(await page.aero.save(data), false);
+});

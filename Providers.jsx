@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { api } from "./services.mjs";
 
+// The desktop saves keys with the OS keyring, the Android app with its Keystore.
+const onPhone = () => window.aero?.platform === "android";
+const saveLabel = () => (onPhone() ? "Save on this phone" : "Save to OS vault");
 const initial = { provider: "Local", providers: {}, intervals: "" };
 export function useProviders(notify) {
   const [data, update] = useState(initial);
@@ -92,7 +95,9 @@ export function useProviders(notify) {
         notify(
           clear
             ? "Stored keys removed"
-            : "Provider settings saved in the OS vault",
+            : onPhone()
+              ? "Keys saved on this phone"
+              : "Provider settings saved in the OS vault",
         );
       } else notify("No secure key store available. Using this session only.");
     } catch {
@@ -223,7 +228,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
           />
         </label>
         {vault && !p.saved && data.intervals?.trim() && (
-          <p className="text-amber-200">Session only until you select Save to OS vault below.</p>
+          <p className="text-amber-200">Session only until you select {saveLabel()} below.</p>
         )}
         <label className="flex gap-2 items-center">
           <input
@@ -257,7 +262,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
             className="action text-emerald-300"
             onClick={() => p.save(false)}
           >
-            Save to OS vault
+            {saveLabel()}
           </button>
         )}
         <button className="action" onClick={() => p.save(true)}>

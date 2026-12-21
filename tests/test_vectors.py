@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from aero import athlete_profile  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
 
@@ -266,8 +267,43 @@ def heart_vectors():
     return rows
 
 
+def athlete_vectors():
+    """Intervals.icu athletes with missing, odd and out-of-range fields."""
+    rng = random.Random(13)
+    numbers = [None, "240", True, 0, 24, 52, 71.5, 80.0, 95, 171, 183.0, 224, 245]
+    numbers += [262.4, 305, 599, 601, 20000, 250000]
+    names = [None, 7, "", "  ", " Test Rider ", "Zoë 🚴", "x" * 60, "🚴" * 45]
+
+    def sport():
+        row = {
+            k: rng.choice(numbers)
+            for k in ("indoor_ftp", "ftp", "max_hr", "lthr")
+            if rng.random() < 0.7
+        }
+        kinds = ["Run", "Ride", "VirtualRide", "GravelRide", "MountainBikeRide"]
+        row["types"] = rng.choice([None, "Ride", rng.sample(kinds, 2), rng.sample(kinds, 1)])
+        if rng.random() < 0.6:
+            model = {"ftp": rng.choice(numbers), "wPrime": rng.choice(numbers)}
+            row["mmp_model"] = rng.choice([None, model, model, "FFT"])
+        return row
+
+    rows = []
+    for _ in range(80):
+        data = {
+            k: rng.choice(names) for k in ("name", "firstname", "lastname") if rng.random() < 0.6
+        }
+        for k in ("icu_weight", "weight", "icu_resting_hr", "icu_ftp"):
+            if rng.random() < 0.6:
+                data[k] = rng.choice(numbers)
+        sports = [rng.choice([None, sport(), sport(), sport()]) for _ in range(rng.randint(0, 4))]
+        data["sportSettings"] = rng.choice([None, sports, sports, sports])
+        rows.append([data, athlete_profile(data)])
+    return rows
+
+
 def build():
     return {
+        "intervals.json": {"athletes": athlete_vectors()},
         "powermatch.json": {
             "rides": powermatch_vectors(),
             "buffers": buffer_vectors(),

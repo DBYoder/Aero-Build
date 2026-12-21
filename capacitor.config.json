@@ -1,5 +1,6 @@
 {
   "appId": "app.aero.trainer",
   "appName": "Aero",
-  "webDir": "dist-mobile"
+  "webDir": "dist-mobile",
+  "loggingBehavior": "none"
 }

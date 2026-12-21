@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(KeyVaultPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Trainer control runs in the WebView. If the screen sleeps, timers slow

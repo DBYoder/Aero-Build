@@ -10,6 +10,7 @@ const title = (op: string) =>
 export function createService(
   trainer: Trainer,
   record: (body: Record<string, any>) => unknown,
+  intervals: (op: string, body: Record<string, any>) => Promise<unknown>,
 ) {
   async function handle(op: string, body: Record<string, any>) {
     switch (op) {
@@ -41,12 +42,13 @@ export function createService(
         if (body.files?.length || body.remove)
           throw new Refusal("Importing workout files is " + LATER.toLowerCase());
         return { rows: [], added: 0, skipped: [] };
-      case "fit":
-      case "coach":
       case "athlete":
       case "wellness":
       case "upload":
       case "activities":
+        return intervals(op, body);
+      case "fit":
+      case "coach":
         throw new Refusal(LATER);
       default:
         throw new Refusal("Unknown operation");

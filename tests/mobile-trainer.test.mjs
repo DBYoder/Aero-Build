@@ -443,7 +443,8 @@ describe("service", () => {
 
   test("operations answer like aero.py", async () => {
     const t = sources();
-    const service = createService(t, createRecords(store()));
+    const network = async (...args) => ({ network: args });
+    const service = createService(t, createRecords(store()), network);
     const state = await service.call("status");
     assert.equal(state.watts, 188);
     assert.equal(state.fitDir, "");
@@ -451,7 +452,11 @@ describe("service", () => {
       service.call("control", { owner: "x", watts: 200 }),
       /^Error: Control • Ride paused\. Press Play to resume\.$/,
     );
-    await assert.rejects(service.call("upload", {}), /Upload • Not available/);
+    await assert.rejects(service.call("coach", {}), /Coach • Not available/);
+    for (const op of ["athlete", "wellness", "activities", "upload"])
+      assert.deepEqual(await service.call(op, { key: "k" }), {
+        network: [op, { key: "k" }],
+      });
     await assert.rejects(service.call("nope"), /Nope • Unknown operation/);
     assert.deepEqual(await service.call("library", {}), { rows: [] });
     assert.deepEqual((await service.call("import-files", {})).rows, []);
