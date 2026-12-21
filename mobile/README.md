@@ -42,7 +42,7 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 - `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links.
 - `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
 - `npm run check:mobile` type-checks this folder.
-- `cd android && ./gradlew connectedDebugAndroidTest` tests key storage on a connected phone or emulator. It deletes any keys saved in the app. CI runs it on an emulator.
+- `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage on a connected phone or emulator. It deletes any keys saved in the app. CI runs it on an emulator.
 
 Capacitor's logging is off (`loggingBehavior` in `capacitor.config.json`), because it prints request headers, API keys included.
 

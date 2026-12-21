@@ -34,6 +34,7 @@ jobs:
         shell: bash
         run: |
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "${aapt2%aapt2}apksigner" verify --print-certs app-debug.apk | grep SHA-256
           "$aapt2" dump badging app-debug.apk | grep -E "^ *(package|minSdkVersion|targetSdkVersion|uses-permission|uses-feature):"
           unzip -l app-debug.apk 'assets/public/*' | tail -n +4 | head -20
           unzip -p app-debug.apk assets/public/index.html | grep -q '<div id="root">'
@@ -72,7 +73,10 @@ jobs:
           target: google_apis
           arch: x86_64
           working-directory: android
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      # Gradle also passes when no test ran. grep fails if none are listed.
+      - name: List device tests
+        run: find android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | grep -oE '<(testsuite|testcase) [^>]*>'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
