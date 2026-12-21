@@ -17,6 +17,16 @@ export interface Device {
   ready(): Promise<void>;
   ride(options: { active: boolean }): Promise<void>;
   haptic(options: { kind: "tap" | "confirm" }): Promise<void>;
+  status(options: RideStatus): Promise<void>;
+  hold(options: { address: string }): Promise<void>;
+  letGo(): Promise<void>;
+}
+
+/** The ride notification. */
+export interface RideStatus {
+  running: boolean;
+  title: string;
+  text: string;
 }
 
 export function installBridge(
@@ -51,6 +61,7 @@ export function installBridge(
     ride: (active: boolean) => device?.ride({ active }) ?? done(),
     ready: () => device?.ready() ?? done(),
     haptic: (kind: "tap" | "confirm") => device?.haptic({ kind }) ?? done(),
+    rideStatus: (status: RideStatus) => device?.status(status) ?? done(),
     uiError: done,
     recordShortcut: done,
     media: done,

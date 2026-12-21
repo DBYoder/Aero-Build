@@ -19,6 +19,25 @@ import java.util.concurrent.atomic.AtomicReference;
 /** The running app, driven from outside through its WebView. */
 final class AppScreen implements AutoCloseable {
 
+    /** A trainer that follows its target, so a ride can start without Bluetooth. */
+    private static final String TRAINER = """
+        (() => {
+          const real = __aeroService.call;
+          let target = null;
+          __aeroService.call = async (op, body = {}) => {
+            if (op !== 'status' && op !== 'control') return real(op, body);
+            if (op === 'control') target = body.watts;
+            const watts = target ?? 96;
+            return { ...(await real('status', {})), watts, rpm: 88, hr: 147, kph: 31.4, target,
+              owner: target != null, devices: { trainer: 'Test trainer' }, wanted: { trainer: 'x' },
+              raw: { trainer: { watts, rpm: 88, kph: 31.4 } },
+              sources: { watts: 'trainer', rpm: 'trainer', kph: 'trainer' },
+              features: { erg: true, grade: true, resistance: true },
+              ageMs: {}, powerAgeMs: { trainer: 100 }, powerFrame: null, fitDir: '' };
+          };
+          window.sameApp = true;
+        })()""";
+
     private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
 
     AppScreen() throws Exception {
@@ -46,6 +65,22 @@ final class AppScreen implements AutoCloseable {
 
     void with(ActivityScenario.ActivityAction<MainActivity> action) {
         app.onActivity(action);
+    }
+
+    void simulateTrainer() throws Exception {
+        run(TRAINER);
+    }
+
+    /** From any tab, with a simulated trainer. */
+    void startRide() throws Exception {
+        String button = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('%s'))";
+        if (!"true".equals(run("window.sameApp"))) simulateTrainer();
+        run(String.format(button, "Library") + ".click()");
+        waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
+        run(String.format(button, "Ride Now") + ".click()");
+        waitFor("document.querySelector('.ride-play')?.disabled", "false");
+        tap("document.querySelector('.ride-play')");
+        waitFor("document.querySelector('.ride-play')?.textContent.trim()", "\"Pause\"");
     }
 
     void turn(boolean landscape) throws Exception {

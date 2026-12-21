@@ -11,7 +11,14 @@ import { createService } from "./service.ts";
 import { openStore } from "./store.ts";
 import { Trainer } from "./trainer.ts";
 
+const android = Capacitor.getPlatform() === "android";
+const device = android ? registerPlugin<Device>("AeroDevice") : null;
 const trainer = new Trainer(new CapacitorRadio());
+if (device)
+  trainer.guard = {
+    hold: (address) => void device.hold({ address }),
+    letGo: () => void device.letGo(),
+  };
 const store = openStore();
 // Ask Android not to clear the rides when the phone runs low on space.
 void navigator.storage?.persist?.();
@@ -23,17 +30,24 @@ const service = createService(trainer, {
   intervals: createIntervals((request) => CapacitorHttp.request(request)),
   catalog: createCatalog(store, { riding: () => trainer.owner !== null }),
 });
-setInterval(() => void trainer.watchdog(), 500);
-setInterval(() => void trainer.maintain(), 5000);
+
+// In the background the timers may stall. The native ticks go on (clock.mjs).
+function every(ms: number, work: () => void) {
+  let last = 0;
+  const run = () => {
+    if (performance.now() - last < ms * 0.9) return;
+    last = performance.now();
+    work();
+  };
+  setInterval(run, ms);
+  window.addEventListener("aero:tick", run);
+}
+every(500, () => void trainer.watchdog());
+every(5000, () => void trainer.maintain());
 
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.__aeroService = service;
-const android = Capacitor.getPlatform() === "android";
-installBridge(
-  scope,
-  android ? registerPlugin<KeyVault>("KeyVault") : null,
-  android ? registerPlugin<Device>("AeroDevice") : null,
-);
+installBridge(scope, android ? registerPlugin<KeyVault>("KeyVault") : null, device);
 // back.mjs takes the press while a ride, a sheet or an inner screen is open.
 void App.addListener("backButton", () => {
   if (window.dispatchEvent(new Event("aero:back", { cancelable: true })))
