@@ -1,4 +1,12 @@
 export async function api(op, body = {}, cancel) {
+  // The Android app runs the service in-process (mobile/install.ts). The JSON
+  // round trip keeps the same copy semantics as the desktop's HTTP service.
+  const local = globalThis.__aeroService;
+  if (local) {
+    cancel?.throwIfAborted();
+    const data = await local.call(op, JSON.parse(JSON.stringify(body)));
+    return data === undefined ? data : JSON.parse(JSON.stringify(data));
+  }
   const res = await fetch("/api/" + op, {
     method: "POST",
     headers: { "X-Aero": "1", "Content-Type": "application/json" },

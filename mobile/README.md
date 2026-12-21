@@ -1,0 +1,69 @@
+# Android spike
+
+A first Android build of Aero. It runs the existing React UI in a Capacitor app, with a TypeScript port of the Bluetooth parts of the Python hardware service. See [docs/android-plan.md](../docs/android-plan.md) for the plan this follows.
+
+## What works
+
+- **Bluetooth scan and connect** for an FTMS trainer, up to three Cycling Power meters, a heart rate strap, and speed and cadence sensors. Assigned sensors reconnect after a dropout.
+- **Per-metric source routing**, exactly as on the desktop.
+- **Trainer modes:** ERG, PowerMatch, grade, resistance and Free ride.
+- **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
+- **PowerMatch,** including keeping the learned correction across intervals, coasts and pauses.
+- **Ride recordings,** stored in the app.
+
+## Not yet
+
+- **Missing features:** FIT export, Intervals.icu, the coach providers, the workout library download, file import, ANT+, Zwift controllers and Plex. The app says so when you try them.
+- **Background rides:** control runs in the WebView, so the app keeps the screen on and must stay in front. If you switch apps, Android may slow or freeze the WebView's timers. If they only slow down, the watchdog releases the trainer. If they freeze completely, the trainer holds its last target until you come back. Which one happens needs testing on a phone.
+- **Storage:** recordings use WebView storage, which holds only a few MB. Move them to files or SQLite before real use.
+- **Layout:** the UI is still the desktop layout. A landscape tablet works best.
+
+## How it fits together
+
+| File | Role |
+| --- | --- |
+| `install.ts` | Entry for `vite build --mode mobile`. Installs the in-app service before the UI starts. |
+| `service.ts` | The same operations and response shapes as `aero.py`, so `api()` in `services.mjs` works unchanged. |
+| `trainer.ts` | Port of `trainer.py`: routing, setup, reconnects, control and watchdog. |
+| `powermatch.ts`, `protocol.ts` | Ports of `sensors.py` and the packet parsers. |
+| `capacitor-radio.ts` | Bluetooth through `@capacitor-community/bluetooth-le`. |
+| `bridge.ts` | Android stand-in for the desktop's `window.aero`. |
+| `records.ts` | Ride recordings. |
+
+The desktop build doesn't include any of this. `main.tsx` loads `install.ts` only in mobile mode.
+
+## Tests
+
+- `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, packet parsers and heart rate handling. They also repeat the Python control and routing tests against fake Bluetooth links.
+- `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
+- `npm run check:mobile` type-checks this folder.
+
+## Build
+
+**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK on every push to this branch. Download it from the run's artifacts. On a fork, enable workflows first, under the Actions tab.
+
+**Locally:** you need Node 24, JDK 21 and the Android SDK, for example from Android Studio.
+
+```sh
+npm ci
+npm run android:sync          # build the UI in mobile mode and copy it into android/
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+To install, run `adb install -r app-debug.apk`, or copy the file to the phone and allow installs from that source.
+
+## Hardware test plan
+
+Use one phone, one trainer and one power meter. Record:
+- phone model and Android version
+- trainer and meter models and firmware
+- the time from scan to first live reading
+- any failures
+
+1. **Scan and assign.** Open **Devices & Plex**, scan, and assign the trainer, meter and heart rate strap. Check that the live readings and source names are right.
+2. **ERG.** Ride Trainer Check 15 in ERG with trainer power. Does each change settle, and does pause release the trainer?
+3. **Meter power.** Repeat with the meter selected for power, then with **Use this meter for PowerMatch**. Compare with the desktop's A/B/C runs in [docs/sensor-tests.md](../docs/sensor-tests.md).
+4. **Reconnect.** Turn the meter off for 10 seconds mid-ride, then back on. The ride should pause, and the meter should reconnect.
+5. **Leave the app.** Switch away for 10 seconds, then come back. Note whether the trainer released or held its target while you were away, and check that Play resumes cleanly.
+6. **Recording.** Check that the ride appears in the ride history.

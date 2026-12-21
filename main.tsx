@@ -9,6 +9,8 @@ window.addEventListener("unhandledrejection", () =>
   (window as any).aero?.uiError(0, 0),
 );
 async function start() {
+  // Only the Android build (vite --mode mobile) includes the in-app service.
+  if (import.meta.env.MODE === "mobile") await import("./mobile/install.ts");
   try {
     const stored = await (window as any).aero?.readProfile();
     for (const [key, value] of Object.entries(stored || {})) {
