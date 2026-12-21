@@ -9,8 +9,15 @@ const title = (op: string) =>
 
 export function createService(
   trainer: Trainer,
-  record: (body: Record<string, any>) => unknown,
-  intervals: (op: string, body: Record<string, any>) => Promise<unknown>,
+  {
+    record,
+    intervals,
+    catalog,
+  }: {
+    record: (body: Record<string, any>) => Promise<unknown>;
+    intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
+    catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
+  },
 ) {
   async function handle(op: string, body: Record<string, any>) {
     switch (op) {
@@ -37,11 +44,8 @@ export function createService(
         return record(body);
       case "library":
       case "import":
-        return { rows: [] };
       case "import-files":
-        if (body.files?.length || body.remove)
-          throw new Refusal("Importing workout files is " + LATER.toLowerCase());
-        return { rows: [], added: 0, skipped: [] };
+        return catalog(op, body);
       case "athlete":
       case "wellness":
       case "upload":

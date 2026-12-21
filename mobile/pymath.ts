@@ -6,13 +6,17 @@ export function pyRound(x: number): number {
   return Math.round(x) || 0;
 }
 
-/** round(x, 1): Python rounds the exact binary value, ties to even. */
-export function pyRound1(x: number): number {
-  const exact = x.toFixed(100);
-  const tie = /^-?\d+\.\d5$/.test(exact.replace(/0+$/, ""));
-  if (tie) return pyRound(x * 10) / 10;
-  return Number(x.toFixed(1)) || 0;
+/** round(x, digits): Python rounds the exact binary value, ties to even. */
+export function pyRoundTo(x: number, digits: number): number {
+  // Only an odd multiple of 1/2^(digits+1) sits exactly between two results.
+  const scaled = x * 2 ** (digits + 1);
+  if (Number.isInteger(scaled) && scaled % 2) {
+    const power = 10 ** digits;
+    return pyRound(x * power) / power;
+  }
+  return Number(x.toFixed(digits)) || 0;
 }
+export const pyRound1 = (x: number) => pyRoundTo(x, 1);
 
 /** statistics.median */
 export function median(values: Iterable<number>): number {

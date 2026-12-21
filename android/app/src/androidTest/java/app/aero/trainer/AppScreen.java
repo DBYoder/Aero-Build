@@ -1,0 +1,85 @@
+package app.aero.trainer;
+
+import static org.junit.Assert.assertEquals;
+
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.webkit.WebView;
+import androidx.test.core.app.ActivityScenario;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** The running app, driven from outside through its WebView. */
+final class AppScreen implements AutoCloseable {
+
+    private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
+
+    AppScreen() throws Exception {
+        waitFor("typeof window.__aeroService?.call", "\"function\"");
+    }
+
+    @Override
+    public void close() {
+        app.close();
+    }
+
+    /** The value of a script as JSON. */
+    String run(String script) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> value = new AtomicReference<>();
+        app.onActivity((activity) ->
+            activity.getBridge().getWebView().evaluateJavascript(script, (result) -> {
+                value.set(result);
+                done.countDown();
+            })
+        );
+        done.await(10, TimeUnit.SECONDS);
+        return value.get();
+    }
+
+    void waitFor(String script, String expected) throws Exception {
+        waitFor(script, expected, 30);
+    }
+
+    void waitFor(String script, String expected, int seconds) throws Exception {
+        String value = null;
+        for (long end = SystemClock.elapsedRealtime() + seconds * 1000L; SystemClock.elapsedRealtime() < end; ) {
+            value = run(script);
+            if (expected.equals(value)) return;
+            SystemClock.sleep(500);
+        }
+        assertEquals(script, expected, value);
+    }
+
+    /** Wait for a promise. A rejection becomes its message, so a failed test says why. */
+    void await(String promise, String expected, int seconds) throws Exception {
+        run("window.testResult = null; (" + promise + ").then((v) => (window.testResult = v)," +
+            " (e) => (window.testResult = String(e))); null");
+        waitFor("window.testResult", expected, seconds);
+    }
+
+    /** A finger tap. The WebView opens the file picker only for a real touch. */
+    void tap(String element) throws Exception {
+        run(element + ".scrollIntoView({ block: 'center' })");
+        SystemClock.sleep(500);
+        String at = run("(() => { const r = " + element + ".getBoundingClientRect(), d = devicePixelRatio;" +
+            " return (r.x + r.width / 2) * d + ' ' + (r.y + r.height / 2) * d; })()");
+        String[] point = at.replace("\"", "").split(" ");
+        float x = Float.parseFloat(point[0]);
+        float y = Float.parseFloat(point[1]);
+        long down = SystemClock.uptimeMillis();
+        touch(MotionEvent.ACTION_DOWN, down, x, y);
+        SystemClock.sleep(80);
+        touch(MotionEvent.ACTION_UP, down, x, y);
+    }
+
+    private void touch(int action, long down, float x, float y) {
+        app.onActivity((activity) -> {
+            WebView view = activity.getBridge().getWebView();
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+            view.dispatchTouchEvent(event);
+            event.recycle();
+        });
+    }
+}

@@ -310,7 +310,9 @@ function AeroTrainerApp() {
       );
     } catch (e) {
       setCatalogError(
-        e.message + " • Check the local Aero server and network.",
+        window.aero?.platform === "android"
+          ? e.message
+          : e.message + " • Check the local Aero server and network.",
       );
     } finally {
       setImporting(false);
@@ -1649,7 +1651,8 @@ function AeroTrainerApp() {
                 </button>
                 <input
                   type="file"
-                  accept=".zwo,.erg,.mrc"
+                  // Android has no file type for these, so its picker would grey them out.
+                  accept={window.aero?.platform === "android" ? undefined : ".zwo,.erg,.mrc"}
                   multiple
                   hidden
                   ref={picker}

@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import catalog  # noqa: E402
 from aero import athlete_profile  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
@@ -301,8 +302,184 @@ def athlete_vectors():
     return rows
 
 
+def refused(parse, *args):
+    """The parsed workout, or None for a file that counts as skipped."""
+    try:
+        return parse(*args)
+    except (catalog.ET.ParseError, TypeError, ValueError, KeyError, OverflowError):
+        return None
+
+
+def zwo(steps, head="<name>Test</name><sportType>bike</sportType>"):
+    return f"<workout_file>{head}<workout>{steps}</workout></workout_file>"
+
+
+def zwo_vectors():
+    rng = random.Random(4063)
+    steady = '<SteadyState Duration="60" Power="0.5"/>'
+    # 1,500 blocks, the most a workout can have.
+    many = "".join(
+        f'<IntervalsT Repeat="{n}" OnDuration="9" OffDuration="9" OnPower="1"'
+        ' OffPower="0.5"/>'
+        for n in (500, 250)
+    )
+    files = [
+        zwo(steady),
+        zwo('<SteadyState Duration="60" Power="0.5" Cadence="90"/>', ""),
+        zwo('<SteadyState Duration="300" PowerLow="0.5" PowerHigh="0.6"/>'),
+        # Exact halves round to even.
+        zwo('<SteadyState Duration="60.5" Power="0.50125"/>'),
+        zwo('<SteadyState Duration="61.5" Power="0.6240625"/>'),
+        zwo('<SteadyState Duration="0" Power="0.5"/>' + steady),
+        zwo('<SteadyState Duration=" 1e2 " Power="+.5"/>'),
+        zwo('<SteadyState Duration="0" Power="0.5"/>'),
+        zwo(
+            '<IntervalsT Repeat="2" OnDuration="30" OffDuration="15" OnPower="1.2"'
+            ' OffPower="0.4" Cadence="100" CadenceResting="80"/>'
+        ),
+        zwo('<IntervalsT Repeat="2" OnDuration="30" OffDuration="0" OnPower="1.2"/>'),
+        zwo('<IntervalsT Repeat="2" OnDuration="30" OnPower="1.2"/>'),
+        *(
+            zwo(
+                f'<IntervalsT Repeat="{n}" OnDuration="9" OffDuration="9"'
+                ' OnPower="1" OffPower="0.5"/>'
+            )
+            for n in ("0", "1", "2.0", "500", "501", "")
+        ),
+        zwo('<FreeRide Duration="60"/>'),
+        zwo('<SteadyState Duration="60"/>'),
+        zwo('<SteadyState Duration="" Power="0.5"/>'),
+        zwo('<SteadyState Duration="nan" Power="0.5"/>'),
+        zwo('<SteadyState Duration="60" Power="inf"/>'),
+        zwo('<SteadyState Duration="60" Power="0"/>'),
+        zwo('<SteadyState Duration="60" Power="4"/>'),
+        zwo('<SteadyState Duration="60" Power="4.001"/>'),
+        zwo('<SteadyState Duration="-60" Power="0.5"/>'),
+        zwo('<SteadyState Duration="43200" Power="0.5"/>'),
+        zwo('<SteadyState Duration="43200" Power="0.5"/>' + steady),
+        zwo(many),
+        zwo(many + steady),
+        zwo(""),
+        "<workout_file><name>No steps</name></workout_file>",
+        zwo(steady, "<sportType>run</sportType>"),
+        zwo(steady, "<sportType>BIKE</sportType>"),
+        zwo(steady, "<sportType/>"),
+        zwo(steady, "<name/><description/>"),
+        zwo(steady, "<name>Sweet &amp; <b>bold</b> spot</name>"),
+        zwo(steady, "<name><![CDATA[1 < 2]]></name>"),
+        zwo(steady, f"<name>{'🚴é' * 100}</name><description>{'ü🚴' * 600}</description>"),
+        "<!-- by a coach -->" + zwo("<!-- easy -->" + steady),
+        '<?xml version="1.0" encoding="UTF-8"?>\n' + zwo(steady),
+        '<!DOCTYPE x [<!ENTITY e "boom">]>' + zwo(steady, "<name>&e;</name>"),
+        zwo(steady).replace("<workout_file>", '<workout_file xmlns="urn:x">'),
+        zwo(steady)[:-5],
+        "",
+    ]
+    for _ in range(40):
+        steps = ""
+        for _ in range(rng.randint(1, 4)):
+            tag = rng.choice(["Warmup", "Cooldown", "Ramp", "SteadyState"])
+            low, high = rng.uniform(0.3, 1.3), rng.uniform(0.3, 1.3)
+            seconds = rng.choice([rng.randint(1, 1200), rng.randint(1, 90) + 0.5])
+            steps += (
+                f'<{tag} Duration="{seconds}" PowerLow="{low:.7g}"'
+                f' PowerHigh="{high:.7g}"/>'
+            )
+        files.append(zwo(steps))
+    return [
+        [text, refused(catalog.parse_zwo, text.encode(), f"Folder/{i}.zwo")]
+        for i, text in enumerate(files)
+    ]
+
+
+def course(points, unit="MINUTES PERCENT", head="DESCRIPTION = Over = under\n"):
+    lines = "\n".join(f"{t}\t{p}" for t, p in points)
+    return (
+        f"[COURSE HEADER]\n{head}{unit}\n[END COURSE HEADER]\n"
+        f"[COURSE DATA]\n{lines}\n[END COURSE DATA]\n"
+    )
+
+
+def course_vectors():
+    rng = random.Random(1500)
+    flat = [(0, 50), (5, 50), (5, 90), (10, 90)]
+    watts = "MINUTES WATTS"
+    files = [
+        (course(flat), "Over.under.mrc", 200),
+        (course(flat, watts), "Watts.ERG", 220),
+        (course(flat, watts), "Watts.mrc", 220),
+        (course(flat), "Percent.erg", 220),
+        (course(flat), "Low.mrc", 49),
+        (course(flat), "Missing.mrc", None),
+        (course(flat, head="").replace("\n", "\r\n"), "Windows.mrc", 200),
+        (course(flat).replace("[COURSE DATA]", "[course data]\n; note\n# x"), "a.mrc", 200),
+        (course(flat).replace("[END COURSE DATA]", ""), "Cut.mrc", 200),
+        (course([(0, 50), (0, 60)]), "Zero.mrc", 200),
+        (course([(1, 50), (2, 60)]), "Late.mrc", 200),
+        (course([(0, 50), (2, 60), (1, 60)]), "Back.mrc", 200),
+        (course([(0, 0), (2, 60)]), "Rest.mrc", 200),
+        (course([(0, 50), (2, 401)]), "Hard.mrc", 200),
+        (course([(0, 50), (721, 50)]), "Long.mrc", 200),
+        (course([(0, 50), (2, "x")]), "Word.mrc", 200),
+        (course([(0, 50), (2, "50 1")]), "Three.mrc", 200),
+        (course([]), "Empty.mrc", 200),
+        (course([(i / 10, 50 + i % 2) for i in range(1600)]), "Many.mrc", 200),
+    ]
+    for i in range(24):
+        time, points = 0, []
+        for _ in range(rng.randint(2, 7)):
+            points.append((f"{time:.6g}", f"{rng.uniform(80, 300):.5g}"))
+            time += rng.choice([0, rng.uniform(0.05, 22), rng.randint(1, 60) / 8])
+        kind = i % 2
+        files.append(
+            (course(points, watts if kind else "MINUTES PERCENT"),
+             f"Random {i}.{'erg' if kind else 'mrc'}", rng.randint(120, 380))
+        )
+    return [[*f, refused(catalog.parse_course, *f)] for f in files]
+
+
+def import_vectors():
+    """One phone's import history: each request and its answer."""
+    saved = {}
+
+    def record(body):
+        if body["action"] == "put":
+            saved["rows"] = body["data"]
+        return saved.get("rows")
+
+    good = zwo('<SteadyState Duration="60" Power="0.5"/>')
+    flat = course([(0, 50), (5, 50)])
+    requests = [
+        {},
+        {
+            "ftp": 200,
+            "files": [
+                {"name": "One.zwo", "text": good},
+                {"name": "folder/Same.ZWO", "text": "\ufeff" + good},
+                {"name": "Percent.mrc", "text": flat},
+                {"name": "Photo.jpg", "text": "x"},
+                {"name": ".zwo", "text": good},
+                {"name": "é" * 90 + ".zwo", "text": "<broken"},
+            ],
+        },
+        {"ftp": 200, "files": [{"name": "Again.zwo", "text": good}]},
+    ]
+    steps = []
+    with patch("storage.record", record):
+        for body in requests:
+            steps.append([body, json.loads(json.dumps(catalog.local_files(body)))])
+        body = {"remove": steps[1][1]["rows"][0]["id"]}
+        steps.append([body, json.loads(json.dumps(catalog.local_files(body)))])
+    return steps
+
+
 def build():
     return {
+        "catalog.json": {
+            "zwo": zwo_vectors(),
+            "courses": course_vectors(),
+            "imports": import_vectors(),
+        },
         "intervals.json": {"athletes": athlete_vectors()},
         "powermatch.json": {
             "rides": powermatch_vectors(),
@@ -328,6 +505,13 @@ class Vectors(unittest.TestCase):
             self.assertEqual(
                 stored, dump(value), f"{name} is stale: run python tests/test_vectors.py"
             )
+
+    def test_catalog_vectors_cover_accepted_and_refused_files(self):
+        rows = json.loads((VECTORS / "catalog.json").read_text())
+        for kind in ("zwo", "courses"):
+            accepted = sum(r[-1] is not None for r in rows[kind])
+            self.assertGreater(accepted, 20)
+            self.assertGreater(len(rows[kind]) - accepted, 10)
 
     def test_vectors_cover_every_powermatch_phase(self):
         rides = json.loads((VECTORS / "powermatch.json").read_text())["rides"]

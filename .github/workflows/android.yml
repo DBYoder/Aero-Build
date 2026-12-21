@@ -44,7 +44,7 @@ jobs:
           name: aero-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-  # Key storage needs the real Android Keystore and WebView.
+  # Key storage, the library download and the file picker need a real Android WebView.
   device-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30

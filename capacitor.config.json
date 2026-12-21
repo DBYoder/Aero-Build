@@ -2,5 +2,10 @@
   "appId": "app.aero.trainer",
   "appName": "Aero",
   "webDir": "dist-mobile",
-  "loggingBehavior": "none"
+  "loggingBehavior": "none",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }

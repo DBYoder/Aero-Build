@@ -87,7 +87,7 @@ test("upload sends the ride as a TCX file", async () => {
 
 test("failures explain themselves and never repeat the key", async () => {
   const say = async (answer) => {
-    const service = createService({}, null, client(answer).call);
+    const service = createService({}, { intervals: client(answer).call });
     return service.call("athlete", { key: "sample" }).catch((e) => e.message);
   };
   const native = (code) => Object.assign(new Error("failed for key sample"), { code });

@@ -9,15 +9,16 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 - **Trainer modes:** ERG, PowerMatch, grade, resistance and Free ride.
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
 - **PowerMatch,** as in desktop 0.4.10: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter.
-- **Ride recordings,** stored in the app.
+- **Ride recordings,** stored in the app's database. The first builds kept them in `localStorage`, which filled up during the second hour-long ride. Those rides move over at the first start.
+- **Workout library:** **Import Domestique** downloads about 19 MB, once, and keeps about 4,000 workouts on the phone for offline use. **Import ZWO / ERG / MRC** opens the Android file picker. Both read files exactly as the desktop does. Importing Domestique waits until you pause the ride.
 - **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn that off in Athlete Profile.
 - **Saved API keys,** encrypted with a key in the Android Keystore and left out of backups.
 
 ## Not yet
 
-- **Missing features:** FIT export, the coach providers, the workout library download, file import, ANT+, Zwift controllers and Plex. The app says so when you try them.
+- **Missing features:** FIT export, the coach providers, ANT+, Zwift controllers and Plex. The app says so when you try them.
 - **Background rides:** control runs in the WebView, so the app keeps the screen on and must stay in front. If you switch apps, Android may slow or freeze the WebView's timers. If they only slow down, the watchdog releases the trainer. If they freeze completely, the trainer holds its last target until you come back. Which one happens needs testing on a phone.
-- **Storage:** recordings use WebView storage, which holds only a few MB. Move them to files or SQLite before real use.
+- **Backup:** rides and workouts exist only on the phone. Uninstalling the app deletes them.
 - **Layout:** the UI is still the desktop layout. A landscape tablet works best.
 - **Swapping a sensor:** the desktop keeps the old sensor until its replacement is ready. The app disconnects the old one first.
 
@@ -33,16 +34,20 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 | `intervals.ts` | Intervals.icu requests, from `aero.py`, through Capacitor's native HTTP client. |
 | `KeyVault.java`, `KeyVaultPlugin.java` | Encrypted storage for API keys (in `android/app/src/main`). |
 | `bridge.ts` | Android stand-in for the desktop's `window.aero`. |
-| `records.ts` | Ride recordings. |
+| `store.ts` | The on-device database (IndexedDB). A write saves every change or none. |
+| `records.ts` | Ride recordings, and the move out of `localStorage`. |
+| `catalog.ts` | Port of `catalog.py`: the Domestique download, and ZWO, ERG and MRC files. |
 
 The desktop build doesn't include any of this. `main.tsx` loads `install.ts` only in mobile mode.
 
 ## Tests
 
-- `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links.
+- `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers, workout file parsers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links.
 - `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
 - `npm run check:mobile` type-checks this folder.
-- `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage on a connected phone or emulator. It deletes any keys saved in the app. CI runs it on an emulator.
+- `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage, ride storage, the library download and the file picker on a connected phone or emulator. It needs internet access, and it deletes any keys saved in the app. CI runs it on an emulator.
+
+`CapacitorHttp` is enabled in `capacitor.config.json`, so `fetch` streams through Android's own HTTP client. GitHub's archive server doesn't allow requests from a web page.
 
 Capacitor's logging is off (`loggingBehavior` in `capacitor.config.json`), because it prints request headers, API keys included.
 

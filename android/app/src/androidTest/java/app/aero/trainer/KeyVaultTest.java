@@ -6,18 +6,12 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import android.content.Context;
-import android.os.SystemClock;
-import android.webkit.WebView;
-import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -62,36 +56,10 @@ public class KeyVaultTest {
 
     @Test
     public void screensReachTheVault() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
-            waitFor(app, "typeof window.aero?.save", "\"function\"");
-            run(app, "window.aero.save({ intervals: 'sample' }).then(() => window.aero.secrets())" +
-                ".then((d) => (window.vaultResult = d.intervals), (e) => (window.vaultResult = String(e)))");
-            waitFor(app, "window.vaultResult", "\"sample\"");
+        try (AppScreen app = new AppScreen()) {
+            app.await("window.aero.save({ intervals: 'sample' }).then(() => window.aero.secrets())" +
+                ".then((d) => d.intervals)", "\"sample\"", 30);
             assertEquals("{\"intervals\":\"sample\"}", new KeyVault(context).read());
         }
-    }
-
-    private static String run(ActivityScenario<MainActivity> app, String script) throws Exception {
-        CountDownLatch done = new CountDownLatch(1);
-        AtomicReference<String> value = new AtomicReference<>();
-        app.onActivity((activity) -> {
-            WebView view = activity.getBridge().getWebView();
-            view.evaluateJavascript(script, (result) -> {
-                value.set(result);
-                done.countDown();
-            });
-        });
-        done.await(10, TimeUnit.SECONDS);
-        return value.get();
-    }
-
-    private static void waitFor(ActivityScenario<MainActivity> app, String script, String expected) throws Exception {
-        String value = null;
-        for (int i = 0; i < 60; i++) {
-            value = run(app, script);
-            if (expected.equals(value)) return;
-            SystemClock.sleep(500);
-        }
-        assertEquals(expected, value);
     }
 }

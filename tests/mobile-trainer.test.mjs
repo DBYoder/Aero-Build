@@ -17,6 +17,7 @@ import {
 import { createRecords } from "../mobile/records.ts";
 import { createService } from "../mobile/service.ts";
 import { Trainer } from "../mobile/trainer.ts";
+import { memoryStore } from "./memory-store.mjs";
 
 class Fixture {
   constructor(address, t, chars = [BIKE, CONTROL, POWER, HEART, CSC]) {
@@ -428,23 +429,14 @@ describe("Bluetooth setup", () => {
 });
 
 describe("service", () => {
-  function store() {
-    const map = new Map();
-    return {
-      get length() {
-        return map.size;
-      },
-      key: (i) => [...map.keys()][i] ?? null,
-      getItem: (k) => map.get(k) ?? null,
-      setItem: (k, v) => map.set(k, v),
-      removeItem: (k) => map.delete(k),
-    };
-  }
-
   test("operations answer like aero.py", async () => {
     const t = sources();
     const network = async (...args) => ({ network: args });
-    const service = createService(t, createRecords(store()), network);
+    const service = createService(t, {
+      record: createRecords(memoryStore()),
+      intervals: network,
+      catalog: network,
+    });
     const state = await service.call("status");
     assert.equal(state.watts, 188);
     assert.equal(state.fitDir, "");
@@ -453,13 +445,12 @@ describe("service", () => {
       /^Error: Control • Ride paused\. Press Play to resume\.$/,
     );
     await assert.rejects(service.call("coach", {}), /Coach • Not available/);
-    for (const op of ["athlete", "wellness", "activities", "upload"])
+    const elsewhere = ["athlete", "wellness", "activities", "upload"];
+    for (const op of [...elsewhere, "library", "import", "import-files"])
       assert.deepEqual(await service.call(op, { key: "k" }), {
         network: [op, { key: "k" }],
       });
     await assert.rejects(service.call("nope"), /Nope • Unknown operation/);
-    assert.deepEqual(await service.call("library", {}), { rows: [] });
-    assert.deepEqual((await service.call("import-files", {})).rows, []);
     // The route as Devices.jsx sends it.
     const routed = await service.call("route", { mode: "match", sensitivity: "smooth" });
     assert.equal(routed.route.watts, "power");
@@ -479,7 +470,7 @@ describe("service", () => {
   });
 
   test("recordings", async () => {
-    const service = createService(sources(), createRecords(store()));
+    const service = createService(sources(), { record: createRecords(memoryStore()) });
     const record = (action, id, data) => service.call("record", { action, id, data });
     assert.equal(await record("put", "pending", { samples: [1] }), true);
     assert.deepEqual(await record("get", "pending"), { samples: [1] });
