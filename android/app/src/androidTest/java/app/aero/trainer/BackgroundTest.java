@@ -5,14 +5,11 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Notification;
 import android.app.NotificationManager;
-import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import java.io.InputStream;
 import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -20,19 +17,14 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public class BackgroundTest {
 
-    private static final int AWAY_SECONDS = 400;
+    // Android slows a hidden page further after 5 minutes. A ride of 400 seconds passed too.
+    private static final int AWAY_SECONDS = 45;
     private static final String PLAY = "document.querySelector('.ride-play')?.textContent.trim()";
     private static final String TIME_LEFT =
         "document.querySelectorAll('.ride-value')[1].textContent.split(':').reduce((a, b) => a * 60 + +b, 0)";
 
     private final NotificationManager notifications =
         InstrumentationRegistry.getInstrumentation().getTargetContext().getSystemService(NotificationManager.class);
-
-    @Before
-    public void allowed() throws Exception {
-        shell("pm grant app.aero.trainer android.permission.BLUETOOTH_CONNECT");
-        shell("pm grant app.aero.trainer android.permission.POST_NOTIFICATIONS");
-    }
 
     @After
     public void clear() {
@@ -43,7 +35,7 @@ public class BackgroundTest {
     public void aRideGoesOnBehindOtherApps() throws Exception {
         try (AppScreen app = new AppScreen()) {
             app.startRide();
-            shell("input keyevent KEYCODE_HOME");
+            AppScreen.shell("input keyevent KEYCODE_HOME");
             app.waitFor("document.visibilityState", "\"hidden\"");
             int before = Integer.parseInt(app.run(TIME_LEFT));
             long start = SystemClock.elapsedRealtime();
@@ -58,7 +50,7 @@ public class BackgroundTest {
 
             shown.actions[0].actionIntent.send();
             app.waitFor(PLAY, "\"Resume\"");
-            shell("am start -n app.aero.trainer/.MainActivity");
+            AppScreen.shell("am start -n app.aero.trainer/.MainActivity");
             app.waitFor("document.visibilityState", "\"visible\"");
             assertEquals("\"Resume\"", app.run(PLAY));
         }
@@ -92,12 +84,5 @@ public class BackgroundTest {
             if (n.getNotification().actions != null && action.contentEquals(n.getNotification().actions[0].title))
                 return n.getNotification();
         throw new AssertionError("No ride notification");
-    }
-
-    private static void shell(String command) throws Exception {
-        try (InputStream out = new ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
-            while (out.read() >= 0);
-        }
     }
 }

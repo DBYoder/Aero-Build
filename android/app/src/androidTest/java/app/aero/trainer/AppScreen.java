@@ -45,6 +45,8 @@ final class AppScreen implements AutoCloseable {
     AppScreen() throws Exception {
         // Android's one-time "Viewing full screen" message would take the first Back.
         shell("settings put secure immersive_mode_confirmations confirmed");
+        for (String permission : new String[] { "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "POST_NOTIFICATIONS" })
+            shell("pm grant app.aero.trainer android.permission." + permission);
         waitFor("typeof window.__aeroService?.call", "\"function\"");
     }
 
