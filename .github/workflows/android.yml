@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -27,6 +27,15 @@ jobs:
       - run: npm run android:sync
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: android
+      - name: Inspect APK
+        working-directory: android/app/build/outputs/apk/debug
+        shell: bash
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging app-debug.apk | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|uses-feature)"
+          unzip -l app-debug.apk 'assets/public/*' | tail -n +4 | head -20
+          unzip -p app-debug.apk assets/public/index.html | grep -q '<div id="root">'
+          unzip -p app-debug.apk assets/capacitor.plugins.json | tee /dev/stderr | grep -q BluetoothLe
       - uses: actions/upload-artifact@v4
         with:
           name: aero-android-debug
