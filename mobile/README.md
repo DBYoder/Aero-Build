@@ -40,7 +40,7 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 
 ## Build
 
-**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK on every push to this branch. Download it from the run's artifacts. On a fork, enable workflows first, under the Actions tab.
+**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK on every push to this branch. Download `aero-android-debug` from the run's artifacts; artifacts are kept for 90 days. The run's Inspect APK step prints the package, SDK levels, permissions and bundled web files, and fails if the web app or the Bluetooth plugin is missing. On a fork, enable workflows first, under the Actions tab.
 
 **Locally:** you need Node 24, JDK 21 and the Android SDK, for example from Android Studio.
 

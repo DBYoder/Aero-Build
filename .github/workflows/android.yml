@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$aapt2" dump badging app-debug.apk | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|uses-feature)"
+          "$aapt2" dump badging app-debug.apk | grep -E "^ *(package|minSdkVersion|targetSdkVersion|uses-permission|uses-feature):"
           unzip -l app-debug.apk 'assets/public/*' | tail -n +4 | head -20
           unzip -p app-debug.apk assets/public/index.html | grep -q '<div id="root">'
           unzip -p app-debug.apk assets/capacitor.plugins.json | tee /dev/stderr | grep -q BluetoothLe
