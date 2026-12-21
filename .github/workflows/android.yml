@@ -27,6 +27,25 @@ jobs:
       - run: npm run check:mobile
       - run: node --test tests/mobile-*.test.mjs
       - run: npm run android:sync
+      # Without the secrets every build gets a throwaway key, and then a new build
+      # can't be installed over an old one. See docs/android-release.md.
+      - name: Get the signing key
+        env:
+          KEYSTORE: ${{ secrets.AERO_KEYSTORE }}
+          PASSWORD: ${{ secrets.AERO_KEYSTORE_PASSWORD }}
+        run: |
+          file="$RUNNER_TEMP/aero.jks"
+          if [ -n "$KEYSTORE" ]; then
+            base64 -d <<< "$KEYSTORE" > "$file"
+          else
+            echo "::notice::No AERO_KEYSTORE secret. This build uses a throwaway signing key."
+            PASSWORD=$(openssl rand -hex 16)
+            echo "::add-mask::$PASSWORD"
+            keytool -genkeypair -keystore "$file" -storepass "$PASSWORD" -alias aero \
+              -keyalg RSA -keysize 2048 -validity 365 -dname CN=Throwaway
+          fi
+          echo "AERO_KEYSTORE=$file" >> "$GITHUB_ENV"
+          echo "AERO_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: android
       - name: Inspect APK

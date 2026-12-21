@@ -7,14 +7,17 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// CI passes a signing key, so that a new build installs over the last one.
+def keystore = System.getenv('AERO_KEYSTORE')
+
 android {
     namespace = "app.aero.trainer"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "app.aero.trainer"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName new groovy.json.JsonSlurper().parse(file('../../package.json')).version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +25,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keystore) shared {
+            storeFile file(keystore)
+            storePassword System.getenv('AERO_KEYSTORE_PASSWORD')
+            keyAlias 'aero'
+            keyPassword System.getenv('AERO_KEYSTORE_PASSWORD')
+        }
+    }
     buildTypes {
+        debug {
+            if (keystore) signingConfig signingConfigs.shared
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
