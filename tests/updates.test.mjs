@@ -54,34 +54,54 @@ test("A same-version rebuild is remembered and not offered again", (t) => {
   assert.equal(installedRelease(dir, "0.4.4"), "0.4.4");
   assert.equal(newerLinuxBuild([release], installedRelease(dir, "0.4.5")), "");
 });
-test("An unrelated install stays untouched and a failed relaunch restores the old link", (t) => {
-  const dir = temporary(t),
-    old = join(dir, "version-old"),
-    stage = join(dir, "staging"),
-    next = join(stage, "Aero"),
-    exe = join(old, "Aero");
-  fs.mkdirSync(old);
-  fs.mkdirSync(next, { recursive: true });
-  fs.writeFileSync(exe, "old");
-  fs.writeFileSync(join(next, "Aero"), "new");
-  fs.symlinkSync(old, join(dir, "current"));
-  assert.equal(managedInstall(dir, exe), true);
+test("An unmanaged copy cannot activate a staged release", (t) => {
+  const dir = temporary(t);
+  const exe = join(dir, process.platform === "win32" ? "Aero.exe" : "Aero");
+  fs.writeFileSync(exe, "portable");
+  assert.equal(managedInstall(dir, exe), false);
   assert.throws(
-    () => activateRelease(dir, join(next, "Aero"), stage, () => assert.fail()),
+    () => activateRelease(dir, exe, join(dir, "staging"), () => assert.fail()),
     /Installation changed/,
   );
-  assert.throws(
-    () =>
-      activateRelease(dir, exe, stage, () => {
-        throw Error("restart failed");
-      }),
-    /restart failed/,
-  );
-  assert.equal(managedInstall(dir, exe), true);
-  activateRelease(dir, exe, stage, (path) => {
-    assert.equal(managedInstall(dir, path), true);
-    assert.equal(fs.readFileSync(path, "utf8"), "new");
-  });
-  assert.equal(fs.readFileSync(exe, "utf8"), "old");
-  assert.equal(managedInstall(dir, exe), false);
+  assert.equal(fs.readFileSync(exe, "utf8"), "portable");
 });
+
+// Only the Linux installer uses an atomic directory symlink swap.
+test(
+  "Linux activation rejects unrelated copies and rolls back failed relaunches",
+  {
+    skip: process.platform !== "linux" && "Linux managed installs only",
+  },
+  (t) => {
+    const dir = temporary(t),
+      old = join(dir, "version-old"),
+      stage = join(dir, "staging"),
+      next = join(stage, "Aero"),
+      exe = join(old, "Aero");
+    fs.mkdirSync(old);
+    fs.mkdirSync(next, { recursive: true });
+    fs.writeFileSync(exe, "old");
+    fs.writeFileSync(join(next, "Aero"), "new");
+    fs.symlinkSync(old, join(dir, "current"));
+    assert.equal(managedInstall(dir, exe), true);
+    assert.throws(
+      () =>
+        activateRelease(dir, join(next, "Aero"), stage, () => assert.fail()),
+      /Installation changed/,
+    );
+    assert.throws(
+      () =>
+        activateRelease(dir, exe, stage, () => {
+          throw Error("restart failed");
+        }),
+      /restart failed/,
+    );
+    assert.equal(managedInstall(dir, exe), true);
+    activateRelease(dir, exe, stage, (path) => {
+      assert.equal(managedInstall(dir, path), true);
+      assert.equal(fs.readFileSync(path, "utf8"), "new");
+    });
+    assert.equal(fs.readFileSync(exe, "utf8"), "old");
+    assert.equal(managedInstall(dir, exe), false);
+  },
+);
