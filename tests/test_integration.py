@@ -226,15 +226,35 @@ class Sources(unittest.IsolatedAsyncioTestCase):
         measurement(None, struct.pack("<HHh", 64, 2100, 350))
         self.assertEqual(t.samples["watts"][0], 77)
 
-    def test_match_bounded_offset_and_reset(self):
+    def test_match_bounded_offset_carries_within_new_bound(self):
         m = PowerMatch()
         for step in range(105):
             value = m.correct(200, 200 + m.offset, 175 + m.offset, step)
             if step <= 5:
                 self.assertLessEqual(value, 204)
         self.assertEqual(value, 216)
-        self.assertEqual(m.correct(180, 175, 140, 106), 180)
-        self.assertEqual(m.correct(180, 170, 0, 108), 180)
+        # 8% of 180 W caps the carried correction at 14 W.
+        self.assertEqual(m.correct(180, 175, 140, 106), 194)
+        self.assertEqual(m.correct(180, 170, 0, 108), 194)
+        self.assertEqual(m.correct(1990, 1990, 1980, 109), 2000)
+
+    async def test_match_keeps_learned_bias_across_pause_until_devices_change(self):
+        t = self.t
+        t.configure({"mode": "match"})
+        await t.control("ride", 200, start=True)
+        learned = t.match
+        learned.ratio = 0.05
+        await t.control("ride", None)
+        self.assertIs(t.match, learned)
+        self.assertEqual(t.status()["matchPhase"], "settling")
+        await t.control("ride", 240, start=True)
+        self.assertEqual(self.trainer.frames[-1], bytes([5]) + struct.pack("<h", 252))
+        await t.control("ride", None)
+        t.clients["power"] = ControlFixture("other meter", t)
+        await t.control("ride", 240, start=True)
+        self.assertIsNot(t.match, learned)
+        self.assertEqual(self.trainer.frames[-1], bytes([5]) + struct.pack("<h", 240))
+        await t.control("ride", None)
 
     def test_wheel_and_crank_wraparound(self):
         m = Revolutions()

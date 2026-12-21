@@ -104,9 +104,19 @@ class PowerMatch:
 
     The trainer already runs its own ERG controller. This outer loop learns only
     a bounded bias from independent, fresh, near-simultaneous measurement pairs.
+
+    Meter disagreement belongs to the equipment, not to one interval, so the
+    learned bias is kept as a fraction of the target. A new target, a coast or a
+    pause starts from that correction instead of from zero. Learning still waits
+    for a settled, steady segment. Create a new instance when the devices change.
     """
 
     def __init__(self):
+        self.ratio = 0.0
+        self.pause()
+
+    def pause(self):
+        """Forget the current segment and keep the learned ratio."""
         self.plan = None
         self.offset = 0
         self.window = []
@@ -115,12 +125,28 @@ class PowerMatch:
         self.settle = self.review = 0
         self.phase = "settling"
 
+    @staticmethod
+    def limit(target):
+        return min(20, round(target * 0.08))
+
+    def carried(self, target):
+        limit = self.limit(target)
+        return max(-limit, min(limit, 2000 - target, round(self.ratio * target)))
+
     def correct(self, target, trainer, meter, now, *, stamps=None, cadence=None):
-        if target != self.plan or min(trainer, meter) < 30:
-            self.__init__()
+        if target != self.plan:
+            self.pause()
             self.plan = target
+            self.offset = self.carried(target)
             self.settle = now + 7
-            return target
+            return target + self.offset
+        if min(trainer, meter) < 30:
+            # Coasting or a dropout: stop sampling, keep the learned correction.
+            self.window.clear()
+            self.previous = None
+            self.settle = max(self.settle, now + 7)
+            self.phase = "settling"
+            return target + self.offset
 
         times = stamps or (now, now)
         if (
@@ -128,7 +154,8 @@ class PowerMatch:
             or abs(times[0] - times[1]) > 1.2
             or (self.previous and any(a <= b for a, b in zip(times, self.previous)))
         ):
-            self.phase = "holding"
+            if now >= self.settle:
+                self.phase = "holding"
             return target + self.offset
 
         self.previous = times
@@ -177,8 +204,9 @@ class PowerMatch:
         elif not agrees:
             self.phase = "holding"
         else:
-            limit = min(20, round(target * 0.08))
+            limit = self.limit(target)
             step = max(-2, min(2, round((bias - self.offset) * 0.4)))
             self.offset = max(-limit, min(limit, 2000 - target, self.offset + step))
+            self.ratio = self.offset / target
             self.phase = "adjusting"
         return target + self.offset

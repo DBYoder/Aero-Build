@@ -97,7 +97,7 @@ class Pairing(unittest.IsolatedAsyncioTestCase):
 
 
 class Matching(unittest.TestCase):
-    def test_settle_drift_deadband_outliers_and_reset(self):
+    def test_settle_drift_deadband_outliers_and_carry(self):
         for bias in (-12, 12):
             match = PowerMatch()
             value = 200
@@ -109,8 +109,27 @@ class Matching(unittest.TestCase):
                 self.assertLessEqual(abs(new - value), 2)
                 value = new
             self.assertLessEqual(abs(value - bias - 200), 3)
-            self.assertEqual(match.correct(250, value, 190, 91), 250)
-            self.assertEqual(match.correct(250, value, 0, 92), 250)
+            # The next interval starts from the learned ratio, not from zero.
+            carried = round((value - 200) / 200 * 250)
+            self.assertEqual(match.correct(250, value, 190, 91), 250 + carried)
+            self.assertEqual(match.phase, "settling")
+            self.assertEqual(match.correct(250, value, 0, 92), 250 + carried)
+
+    def test_learned_ratio_survives_targets_coasting_and_pause(self):
+        match = PowerMatch()
+        value = 200
+        for i in range(120):
+            # The trainer reads 5% above the meter.
+            value = match.correct(200, value, round(value * 0.95), i, cadence=88)
+        self.assertEqual(value, 208)
+        self.assertEqual(match.correct(300, 300, 285, 121), 312)
+        self.assertEqual(match.phase, "settling")
+        self.assertEqual(match.correct(300, 0, 0, 122), 312)
+        self.assertEqual(match.correct(300, 312, 0, 123), 312)
+        match.pause()
+        self.assertEqual(match.correct(150, 150, 142, 200), 156)
+        # New devices start from zero.
+        self.assertEqual(PowerMatch().correct(300, 300, 285, 0), 300)
 
     def test_no_learning_from_skew_repeats_cadence_jumps_or_noisy_data(self):
         for case in ["skew", "repeat", "jump", "scatter"]:

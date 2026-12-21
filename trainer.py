@@ -89,6 +89,7 @@ class Trainer:
             "wheel": 2105,
         }
         self.match = PowerMatch()
+        self.match_pair = None
         self.pads = Controllers()
         self.radio = Radio()
         self.alert = ""
@@ -739,7 +740,8 @@ class Trainer:
             raise
         finally:
             self.owner = self.target = self.sent = None
-            self.match = PowerMatch()
+            # Keep the learned meter bias across pauses with the same devices.
+            self.match.pause()
 
     async def control(self, owner, watts, *, start=False, motion=None):
         required = {self.route["watts"]}
@@ -813,6 +815,14 @@ class Trainer:
                             raise ValueError(
                                 "PowerMatch needs both trainer and meter watts"
                             )
+                        pair = tuple(
+                            (k, getattr(self.clients.get(k), "address", None))
+                            for k in ("trainer", self.route["watts"])
+                        )
+                        if pair != self.match_pair:
+                            # A different trainer, meter or slot has its own bias.
+                            self.match = PowerMatch()
+                            self.match_pair = pair
                         watts = self.match.correct(
                             watts,
                             measured,
