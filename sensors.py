@@ -157,12 +157,23 @@ class PowerMatch:
         self.delay, self.fast, self.horizon, self.period, self.step = self.profiles[
             profile
         ]
+        self.ratio = 0.0
+        self.last_active = None
+        self.learned = None
+        self.pause()
+
+    def pause(self):
+        """Release segment state. The trainer scopes the ratio to one ride and pair."""
         self.plan = self.previous = self.cadence = None
         self.offset = 0
         self.window = []
         self.settle = self.review = 0
         self.phase = "settling"
-        self.learned = None
+
+    @staticmethod
+    def bounded(target, value):
+        limit = min(20, round(target * 0.08))
+        return max(-limit, min(limit, 2000 - target, value))
 
     def hold(self):
         self.phase = "holding"
@@ -171,16 +182,25 @@ class PowerMatch:
     def correct(
         self, target, trainer, meter, now, *, stamps=None, cadence=None, aligned=True
     ):
-        if target != self.plan or min(trainer, meter) < 30:
-            if min(trainer, meter) < 30:
-                self.learned = None
+        if self.last_active is not None and now - self.last_active > 120:
+            self.ratio = 0.0
+            self.learned = self.last_active = None
+            self.pause()
+        coasting = min(trainer, meter) < 30
+        if not coasting:
+            self.last_active = now
+        if target != self.plan:
+            self.pause()
             self.plan = target
-            self.offset = 0
+            self.offset = self.bounded(target, round(self.ratio * target))
+            self.settle = self.review = now + self.delay
+            return target + self.offset
+        if coasting:
             self.window.clear()
             self.previous = self.cadence = None
-            self.settle = self.review = now + self.delay
+            self.settle = now + self.delay
             self.phase = "settling"
-            return target
+            return target + self.offset
 
         times = stamps or (now, now)
         if (
@@ -288,9 +308,12 @@ class PowerMatch:
         ):
             self.learned = (target, bias, now)
         self.review = now + self.period
-        limit = min(20, round(target * 0.08))
         step = max(-self.step, min(self.step, round((bias - self.offset) * 0.5)))
-        offset = max(-limit, min(limit, 2000 - target, self.offset + step))
+        offset = self.bounded(target, self.offset + step)
         self.phase = "adjusting" if offset != self.offset else "holding"
+        if offset != self.offset:
+            # Only a real adjustment updates the ratio. Repeated rounding at
+            # short targets must not accumulate error across a ramp.
+            self.ratio = offset / target
         self.offset = offset
         return target + offset

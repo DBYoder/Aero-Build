@@ -1,4 +1,4 @@
-# Aero 0.4.9 sensor and trainer checks
+# Aero 0.4.10 sensor and trainer checks
 
 Use **Workout Library → Workout source → Trainer tests**. Start with Trainer Check 15. The 30 and 45 minute versions extend the same first 13 minutes. Each has a two-minute cooldown. These are repeatable equipment checks, with no all-out sprints or FTP recalculation. The files in [workouts](../workouts) are for importing elsewhere. Aero already includes them.
 
@@ -27,6 +27,20 @@ For the baseline, choose ERG and trainer power. For a second pass, keep ERG and 
 These are experimental settings. Corrections are limited to the smaller of 20 W and 8% of target rounded to whole watts. Sustained, consistent differences can qualify after four or five fresh observations following settling. Smaller differences need longer confirmation. Rapid cadence changes, stale readings and disagreement delay learning. The KICKR still controls its brake. Only the selected power meter participates in feedback.
 
 For an independent comparison, record the same external meter on a head unit in recording-only mode. Use Wahoo native ERG, Aero standard ERG, Aero PowerMatch Balanced and, if available, TrainerRoad PowerMatch. Use one controller at a time. Match targets, gear, cadence, warmup and calibration. Disable Wahoo ERG power smoothing for the comparison and record the setting. Repeat a hold on the small chainring and a middle rear cog as a separate gearing test. Note surging and perceived effort before looking at the graphs.
+
+### Checking a carried correction
+
+Use Balanced first. Let a steady effort establish a difference between the trainer and selected meter. On a target change Aero scales the last **applied** correction to the new target. For example, a 200 W target corrected to 208 W gives a 4% correction, so a 300 W target starts at 312 W. The table's step and timing limits apply to subsequent adjustments. Short changes do not repeatedly round the stored ratio. A fixed watt discrepancy may be overcorrected when the target rises.
+
+Check the first command of each 30-second interval in Sensor CSV. Compare changes in recorded watts against an independent meter recording and perceived surging. Test a brief coast and a Quick settings pause separately. Pause must release the trainer. Start again with Play and check the carried command. Device identity, meter slot, ride, control mode or response changes clear the correction. A pause or coast longer than 120 seconds expires it. A failure during control or release also clears it. Reconnecting the same device during a short normal pause retains it. A reconnect never starts the ride.
+
+For a reproducible offline comparison, run the simulator in the source checkout with trusted Git references only.
+
+```sh
+python tests/powermatch_sim.py --ref 218c6a1 --ref d826aa0 --bias proportional --workout trainer-check-15 --seeds 12 --aligned
+```
+
+The first reference is the local 0.4.9 snapshot, the second is DBYoder’s PowerMatch commit. Omit unavailable references. The simulator runs the selected PowerMatch classes. With `--aligned`, compatible versions also use the checkout's timestamped power buffers. Older versions receive the latest readings. Without this flag all controllers receive the latest readings. The main score weights each step's absolute average bias by time after the first six seconds. The 10 s score averages absolute deviations of complete rolling windows after those six seconds. A dash means the step was too short. Both use modeled crank power at the meter's scale. Command counts exclude workout target changes. The simulator tests the effect of a pause on controller memory without simulating a physical stop and restart.
 
 ### Reading the exports
 
@@ -64,7 +78,7 @@ The common block adapts [GPLama’s mix of steady work and transitions](https://
 ## Engineering notes
 
 - **Discovery** uses current advertisements and OS-connected devices. GATT setup and discovery are serialized while established sensor subscriptions remain independent. A fresh scan replaces the list. A failed manual BLE connection can wait for a retry. Disconnect cancels the assignment.
-- **Control** keeps the trainer’s inner ERG loop. [TrainerRoad’s PowerMatch guidance](https://support.trainerroad.com/hc/trainerroad-support/articles/204631294-powermatch-using-power-meters-with-smart-trainers) describes the sensitivity tradeoff. Aero compares one second of data ending at the older of the two latest power notifications. It rejects repeated, stale or widely separated pairs and checks cadence and trainer stability. The response table above gives the settling times, correction steps and minimum spacing for each setting. These are provisional engineering bounds. Short changes run primarily on trainer ERG. Test with and without trainer smoothing.
+- **Control** keeps the trainer’s inner ERG loop. [TrainerRoad’s PowerMatch guidance](https://support.trainerroad.com/hc/trainerroad-support/articles/204631294-powermatch-using-power-meters-with-smart-trainers) describes the sensitivity tradeoff. Aero compares one second of data ending at the older of the two latest power notifications. It rejects repeated, stale or widely separated pairs and checks cadence and trainer stability. The response table above gives the settling times, correction steps and minimum spacing for each setting. These are provisional engineering bounds. Short steps can use a correction learned during an earlier hold. Test with and without trainer smoothing.
 - **Local evidence** lives in the eighth element of each new recorded sample. It includes command, controller phase, mode, both power streams, ages and power/cadence roles. The sixth element is the planned target for the completed second. Earlier recordings include only the streams saved at the time. FIT and TCX retain the selected readings. Diagnostics omit raw measurements.
 - **Workout family** uses permanent TEST-ERG identifiers, methodology revision 1, complete modules and exact second counts. Levels 2, 2.5 and 3 are provisional. Built-ins are excluded from plan selection, coach recommendations and progression changes. Regenerate ZWO with `node workouts/export.mjs`. Tests compare interval sequences, recovery, duration and importability.
 - **Release gate for wider use** requires real BLE reconnection, verified cadence routing and repeated A/B/C ride comparisons. Simulated radio and controller tests cannot certify this hardware combination.

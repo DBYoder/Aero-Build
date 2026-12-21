@@ -78,23 +78,31 @@ class Response(unittest.TestCase):
             self.assertGreater(elapsed[0], elapsed[1])
             self.assertGreater(elapsed[1], elapsed[2])
 
-    def test_learned_bias_needs_fresh_confirmation_and_expires(self):
-        for target, gap, age, expected in [
-            (220, 10, 1, 222),
-            (220, -10, 1, 220),
-            (300, 10, 1, 300),
-            (220, 10, 130, 220),
-        ]:
-            m = PowerMatch()
-            v = 200
-            for t in range(35):
-                v = m.correct(200, v, v - 10, t, cadence=90)
-            self.assertIsNotNone(m.learned)
-            for t in range(10):
-                v = m.correct(target, target, target - gap, 34 + age + t, cadence=90)
-                if t == 0:
-                    self.assertEqual(v, target)
-            self.assertEqual(v, expected)
+    def test_ratio_survives_rounding_but_expires_during_inactivity(self):
+        m = PowerMatch()
+        v = 200
+        for t in range(35):
+            v = m.correct(200, v, v - 10, t, cadence=90)
+        self.assertEqual(v, 208)
+        for t, target in enumerate([220, 300, 115, 55, 180, 91, 200], 35):
+            self.assertEqual(
+                m.correct(target, v, v - 10, t), target + round(target * 0.04)
+            )
+        m.pause()
+        self.assertEqual(m.correct(220, 220, 210, 172), 220)
+        self.assertEqual(m.ratio, 0)
+        self.assertIsNone(m.learned)
+
+    def test_opposite_bias_relearns_after_settling(self):
+        m = PowerMatch()
+        v = 200
+        for t in range(35):
+            v = m.correct(200, v, v - 10, t, cadence=90)
+        for t in range(35, 110):
+            v = m.correct(220, v, v + 10, t, cadence=90)
+            if t < 44:
+                self.assertEqual(v, 229)
+        self.assertLessEqual(abs(v - 210), 4)
 
     def test_missing_coverage_unsettled_trainer_and_changes_in_cadence(self):
         for profile in PowerMatch.profiles:
@@ -159,9 +167,111 @@ class SimulatedRide(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 t.configure({"sensitivity": "smooth"})
             await t.control("test", None)
-            self.assertIsNone(t.match.learned)
+            self.assertIsNotNone(t.match.learned)
+            self.assertEqual(t.match.window, [])
+            self.assertIsNone(t.status()["matchPair"])
             self.assertEqual(t.match.step, 3)
             self.assertIsNone(t.frame_start)
             self.assertIsNone(await t.control("test", 200, start=True))
-            self.assertEqual(t.target, 200)
+            self.assertEqual(t.target, v)
             await t.control("test", None)
+            await t.control("next ride", 200, start=True)
+            self.assertEqual(t.target, 200)
+            await t.control("next ride", None)
+
+    async def test_same_device_reconnect_and_source_isolation(self):
+        for change in (
+            "reconnect",
+            "trainer",
+            "power",
+            "slot",
+            "mode",
+            "profile",
+            "belt",
+        ):
+            with self.subTest(change=change):
+                t = Trainer()
+                t.command = AsyncMock()
+                for k in ("trainer", "power", "powerB"):
+                    t.clients[k] = SimpleNamespace(
+                        address="private-" + k, is_connected=True
+                    )
+                    t.store(k, {"watts": 200})
+                t.configure({"mode": "match", "watts": "power"})
+                await t.control("ride", 200, start=True)
+                t.match.ratio = -0.05
+                await t.control("ride", None)
+                if change in ("trainer", "power", "reconnect"):
+                    k = "power" if change == "reconnect" else change
+                    t.clear_samples(k)
+                    address = (
+                        "private-power" if change == "reconnect" else "replacement"
+                    )
+                    t.clients[k] = SimpleNamespace(address=address, is_connected=True)
+                    t.store(k, {"watts": 200})
+                elif change == "slot":
+                    t.configure({"watts": "powerB"})
+                elif change == "mode":
+                    t.configure({"mode": "erg"})
+                    t.configure({"mode": "match"})
+                elif change == "profile":
+                    t.configure({"sensitivity": "smooth"})
+                else:
+                    t.configure({"hr": "belt"})
+                await t.control("ride", 200, start=True)
+                self.assertEqual(
+                    t.target, 190 if change in ("reconnect", "belt") else 200
+                )
+                self.assertIsNone(t.status()["matchPair"])
+                await t.control("ride", None)
+
+    async def test_failure_clears_carry_and_late_heartbeat_cannot_resume(self):
+        for failure in ("signal", "release", "watchdog"):
+            with self.subTest(failure=failure):
+                t = Trainer()
+                t.command = AsyncMock()
+                for k in ("trainer", "power"):
+                    t.clients[k] = SimpleNamespace(address=k, is_connected=True)
+                    t.store(k, {"watts": 200})
+                t.configure({"mode": "match"})
+                await t.control("ride", 200, start=True)
+                t.match.ratio = 0.05
+                if failure == "signal":
+                    t.clients["power"].is_connected = False
+                elif failure == "release":
+                    t.command.side_effect = ValueError("release failed")
+                else:
+                    t.last -= 5
+                with self.assertRaises(ValueError):
+                    await t.control("ride", None if failure == "release" else 200)
+                self.assertIsNone(t.owner)
+                self.assertIsNone(t.match_context)
+                self.assertEqual(t.match.ratio, 0)
+                t.clients["power"].is_connected = True
+                t.command.side_effect = None
+                with self.assertRaisesRegex(ValueError, "Play"):
+                    await t.control("ride", 200)
+                await t.control("ride", 200, start=True)
+                self.assertEqual(t.target, 200)
+                await t.control("ride", None)
+
+
+class Simulator(unittest.TestCase):
+    def test_rolling_error_excludes_transition_short_steps_and_coasts(self):
+        from tests.powermatch_sim import rolling_errors
+
+        watts = [500] * 6 + [210] * 10 + [0] + [195] * 10
+        self.assertEqual(list(rolling_errors(watts, 0, 15, 200, set())), [])
+        self.assertEqual(list(rolling_errors(watts, 0, 27, 200, {16})), [10, 5])
+
+    def test_buffered_checkout_simulation_is_reproducible(self):
+        from tests.powermatch_sim import ROOT, class_source, ride
+
+        source = class_source((ROOT / "sensors.py").read_text(encoding="utf-8"))
+        job = (source, "proportional", "trainer-check-15", 0, False, True)
+        result = ride(job)
+        self.assertEqual(result, ride(job))
+        plain = ride((None, *job[1:]))
+        self.assertLess(result[1], plain[1])
+        self.assertLess(result[2], plain[2])
+        self.assertEqual(plain[3], 0)

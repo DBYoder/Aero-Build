@@ -76,6 +76,7 @@ class Trainer:
         self.power_buffers = {}
         self.frame_start = None
         self.match_pair = None
+        self.match_context = None
         self.sub_samples = {}
         self.lock = asyncio.Lock()
         # An optional sensor pairing must never delay a workout heartbeat or stop.
@@ -247,8 +248,12 @@ class Trainer:
         if r["mode"] == "grade" and not -10 <= r["level"] <= 15:
             raise ValueError("Grade must be −10 to 15%")
         report("route", **r)
+        changed = any(
+            r[key] != self.route[key] for key in ("mode", "watts", "sensitivity")
+        )
         self.route = r
-        self.match = PowerMatch(r["sensitivity"])
+        if changed:
+            self.reset_match()
         self.radio.wheel = r["wheel"] / 1000
 
     def devices_name(self, c):
@@ -486,10 +491,16 @@ class Trainer:
 
         await self.notify(kind, client, char, packet)
 
+    def reset_match(self):
+        self.match_context = None
+        self.match_pair = None
+        self.match = PowerMatch(self.route["sensitivity"])
+
     def clear_samples(self, kind, preserve_features=False):
         self.power_buffers.pop(kind, None)
         if kind in ("trainer", self.route["watts"]):
-            self.match = PowerMatch(self.route["sensitivity"])
+            self.match_pair = None
+            self.match.pause()
         if kind == "trainer":
             if not preserve_features:
                 self.features = {}
@@ -575,6 +586,8 @@ class Trainer:
                 if not replacing:
                     self.clear_samples(kind)
                 if not address:
+                    if kind in ("trainer", self.route["watts"]):
+                        self.reset_match()
                     return
                 if address.startswith("ant:"):
                     client = await self.radio.subscribe(
@@ -625,6 +638,11 @@ class Trainer:
                                 raise BleakError("Disconnected during setup")
                 if replacing:
                     self.clear_samples(kind, preserve_features=True)
+                if kind in ("trainer", self.route["watts"]) and self.match_context:
+                    _, previous_trainer, _, previous_meter = self.match_context
+                    previous = previous_trainer if kind == "trainer" else previous_meter
+                    if client.address != previous:
+                        self.reset_match()
                 self.failed_setup.discard(kind)
                 self.clients[kind] = client
                 self.wanted[kind] = address
@@ -738,7 +756,7 @@ class Trainer:
         if result != 1:
             raise ValueError(f"Trainer rejected command {op} (result {result})")
 
-    async def stop(self):
+    async def stop(self, *, pause=False):
         if self.owner:
             report("command", action="stop", mode=self.route["mode"])
         try:
@@ -749,14 +767,17 @@ class Trainer:
                 else:
                     await self.command(8, b"\x01")
                 self.release_unconfirmed = False
-        except Exception:
+        except BaseException:
             self.release_unconfirmed = True
             raise
         finally:
             self.owner = self.target = self.sent = None
             self.frame_start = None
             self.match_pair = None
-            self.match = PowerMatch(self.route["sensitivity"])
+            if pause and not self.release_unconfirmed:
+                self.match.pause()
+            else:
+                self.reset_match()
 
     def power_frame(self, state, now):
         start = self.frame_start
@@ -816,7 +837,9 @@ class Trainer:
             if self.owner and self.owner != owner:
                 raise ValueError("Another session controls the trainer")
             if watts is None:
-                return await self.stop()
+                return await self.stop(
+                    pause=bool(self.owner) and self.route["mode"] == "match"
+                )
             # Only a new Play action can acquire control. A late heartbeat
             # after a pause or a watchdog stop must never reapply resistance.
             if not self.owner and start is not True:
@@ -874,6 +897,18 @@ class Trainer:
                     ):
                         raise ValueError("Trainer signal missing. Check Connections.")
                     if mode == "match":
+                        # Keep device identities private. match_pair is numeric
+                        # feedback for the rider's local recording only.
+                        role = self.route["watts"]
+                        context = (
+                            owner,
+                            self.clients["trainer"].address,
+                            role,
+                            self.clients[role].address,
+                        )
+                        if context != self.match_context:
+                            self.reset_match()
+                            self.match_context = context
                         watts = self.matched_target(watts, state, now)
                         mode = "erg"
                     value = watts if mode == "erg" else self.route["level"]
