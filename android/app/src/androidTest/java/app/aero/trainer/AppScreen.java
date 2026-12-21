@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -12,6 +13,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,6 +43,8 @@ final class AppScreen implements AutoCloseable {
     private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
 
     AppScreen() throws Exception {
+        // Android's one-time "Viewing full screen" message would take the first Back.
+        shell("settings put secure immersive_mode_confirmations confirmed");
         waitFor("typeof window.__aeroService?.call", "\"function\"");
     }
 
@@ -94,6 +98,13 @@ final class AppScreen implements AutoCloseable {
     /** The phone's own Back, not a page event. */
     void back() {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    }
+
+    static void shell(String command) throws Exception {
+        try (InputStream out = new ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
+            while (out.read() >= 0);
+        }
     }
 
     /** Saved with the test results, so a person can check the real screen. */
