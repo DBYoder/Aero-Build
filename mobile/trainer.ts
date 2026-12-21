@@ -1,0 +1,667 @@
+// Bluetooth-only port of trainer.py: source routing, sensor setup and trainer
+// control with the same safety rules. ANT+ and Zwift controllers are not here.
+import { PowerMatch } from "./powermatch.ts";
+import {
+  BIKE,
+  CONTROL,
+  CSC,
+  FEATURE,
+  HEART,
+  METER_ROLES,
+  POWER,
+  ROLES,
+  Revolutions,
+  bikeData,
+  control as frame,
+  ftmsFeatures,
+  heartRate,
+  sensorProfile,
+  type Readings,
+} from "./protocol.ts";
+import { pyRound } from "./pymath.ts";
+
+/** One connected Bluetooth device. */
+export interface Link {
+  readonly address: string;
+  readonly isConnected: boolean;
+  has(characteristic: string): boolean;
+  read(characteristic: string): Promise<Uint8Array>;
+  /** Write with response. */
+  write(characteristic: string, data: Uint8Array): Promise<void>;
+  notify(characteristic: string, listener: (data: Uint8Array) => void): Promise<void>;
+  disconnect(): Promise<void>;
+}
+
+export interface Advert {
+  address: string;
+  name?: string;
+  uuids: string[];
+  rssi?: number;
+}
+
+/** The phone's Bluetooth adapter. */
+export interface Radio {
+  scan(seconds: number): Promise<Advert[]>;
+  connect(address: string, lost: () => void): Promise<Link>;
+}
+
+/** A message for the rider, like ValueError in the Python service. */
+export class Refusal extends Error {
+  name = "Refusal";
+}
+
+export const SETUP_WINDOW = 20 * 60;
+export const SIGNAL_MAX_AGE = 4;
+export const CONTROL_MAX_AGE = 4;
+
+const ROLE_KINDS = [
+  "trainer",
+  "belt",
+  ...METER_ROLES,
+  "combined",
+  "cadence",
+  "speed",
+];
+
+class Mutex {
+  locked = false;
+  tail: Promise<unknown> = Promise.resolve();
+  run<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(async () => {
+      this.locked = true;
+      try {
+        return await fn();
+      } finally {
+        this.locked = false;
+      }
+    });
+    this.tail = result.catch(() => {});
+    return result;
+  }
+}
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const e = new Error("Timed out");
+      e.name = "TimeoutError";
+      reject(e);
+    }, ms);
+  });
+  return Promise.race([work, expiry]).finally(() => clearTimeout(timer));
+}
+
+type Route = {
+  watts: string;
+  rpm: string;
+  kph: string;
+  hr: string;
+  mode: string;
+  level: number;
+  wheel: number;
+};
+
+export type Status = Record<string, unknown>;
+
+export class Trainer {
+  radio: Radio;
+  clock: () => number;
+  clients: Record<string, Link> = {};
+  listing: Record<string, Record<string, unknown>> = {};
+  samples: Record<string, [number, number]> = {};
+  subSamples: Record<string, [number, number]> = {};
+  lock = new Mutex();
+  setup = new Mutex();
+  pending: ((code: number) => void) | null = null;
+  op = 0;
+  target: number | null = null;
+  owner: string | null = null;
+  last = 0;
+  route: Route = {
+    watts: "trainer",
+    rpm: "auto",
+    kph: "auto",
+    hr: "auto",
+    mode: "erg",
+    level: 0,
+    wheel: 2105,
+  };
+  wheel = 2.105;
+  match = new PowerMatch();
+  matchPair: string | null = null;
+  alert = "";
+  releaseUnconfirmed = false;
+  errors: Record<string, string> = {};
+  wanted: Record<string, string> = {};
+  features: Record<string, boolean> = {};
+  connecting = new Set<string>();
+  failedSetup = new Set<string>();
+  nextRetry: Record<string, number> = {};
+  waitingSince: Record<string, number> = {};
+  sent: number | null = null;
+
+  constructor(radio: Radio, clock: () => number = () => performance.now() / 1000) {
+    this.radio = radio;
+    this.clock = clock;
+  }
+
+  async scan(protocol = "ble") {
+    if (this.owner) throw new Refusal("Pause before scanning");
+    if (protocol === "ant")
+      throw new Refusal("ANT+ is not available on Android yet. Use Bluetooth.");
+    const rows: Record<string, Record<string, unknown>> = {};
+    for (const advert of await this.radio.scan(6)) {
+      const roles = [
+        ...new Set(
+          advert.uuids.map((u) => ROLES[u.toLowerCase()]).filter(Boolean),
+        ),
+      ].sort();
+      if (!roles.length && !advert.name) continue;
+      const previous = (rows[advert.address]?.roles as string[]) ?? [];
+      rows[advert.address] = {
+        name: advert.name || advert.address,
+        roles: [...new Set([...roles, ...previous])].sort(),
+        source: "Live",
+        rssi: advert.rssi ?? null,
+      };
+    }
+    // Never offer a sleeping, remembered device as a current scan result.
+    const assigned = new Set(Object.values(this.wanted));
+    for (const key of Object.keys(this.listing))
+      if (!(key in rows) && !assigned.has(key)) delete this.listing[key];
+    Object.assign(this.listing, rows);
+    return rows;
+  }
+
+  configure(route: Partial<Route>) {
+    if (this.owner || this.lock.locked || this.setup.locked)
+      throw new Refusal("Pause before changing sources");
+    if (
+      !route ||
+      typeof route !== "object" ||
+      Object.keys(route).some((k) => !(k in this.route))
+    )
+      throw new Refusal("Invalid sensor settings");
+    const r = { ...this.route, ...route };
+    if (typeof r.level !== "number" || !Number.isInteger(r.wheel))
+      throw new Refusal("Invalid level or wheel circumference");
+    const allowed: Record<string, string[]> = {
+      watts: ["trainer", ...METER_ROLES, "rpm", "kph"],
+      rpm: ["auto", ...METER_ROLES, "trainer", "combined", "cadence"],
+      hr: ["auto", "belt", "trainer"],
+      kph: ["auto", ...METER_ROLES, "trainer", "speed", "combined"],
+      mode: ["erg", "free", "match", "grade", "resistance"],
+    };
+    for (const [k, options] of Object.entries(allowed))
+      if (!options.includes((r as Record<string, unknown>)[k] as string))
+        throw new Refusal("Unknown source");
+    if (!(500 <= r.wheel && r.wheel <= 3000))
+      throw new Refusal("Enter wheel circumference in mm (500–3000)");
+    if (r.mode !== "free" && ["rpm", "kph"].includes(r.watts)) {
+      if (route.watts && ["rpm", "kph"].includes(route.watts))
+        throw new Refusal("Recording without power requires Free ride");
+      r.watts = "trainer";
+    }
+    if (r.mode === "match" && !(METER_ROLES as readonly string[]).includes(r.watts))
+      r.watts = METER_ROLES.find((k) => k in this.clients) ?? "power";
+    if (r.mode === "resistance" && !(0 <= r.level && r.level <= 100))
+      throw new Refusal("Resistance must be 0–100%");
+    if (r.mode === "grade" && !(-10 <= r.level && r.level <= 15))
+      throw new Refusal("Grade must be −10 to 15%");
+    this.route = r;
+    this.wheel = r.wheel / 1000;
+  }
+
+  status(): Status {
+    const now = this.clock();
+    const devices: Record<string, string> = {};
+    for (const [k, c] of Object.entries(this.clients))
+      if (c.isConnected)
+        devices[k] = (this.listing[c.address]?.name as string) ?? c.address;
+    const raw: Record<string, Readings> = {};
+    const ages: Record<string, number> = {};
+    for (const [key, [v, t]] of Object.entries(this.samples)) {
+      if (now - t >= SIGNAL_MAX_AGE) continue;
+      const [kind, metric] =
+        key === "belt"
+          ? ["belt", "hr"]
+          : key.includes(".")
+            ? key.split(".")
+            : ["trainer", key];
+      if (kind in devices) {
+        (raw[kind] ??= {})[metric as keyof Readings] = v;
+        ages[`${kind}|${metric}`] = pyRound((now - t) * 1000);
+      }
+    }
+    const values: Record<string, number> = {};
+    const sources: Record<string, string> = {};
+    const priorities: Record<string, string[]> = {
+      watts: ["trainer"],
+      rpm: ["cadence", "combined", "power", "trainer"],
+      hr: ["belt", "trainer"],
+      kph: ["speed", "combined", "trainer", "power"],
+    };
+    for (const [metric, priority] of Object.entries(priorities)) {
+      const choice = this.route[metric as keyof Route] as string;
+      if (metric === "watts" && ["rpm", "kph"].includes(choice)) continue;
+      // Only Automatic may substitute another device. A pinned source
+      // that drops out must leave a gap instead of inventing continuity.
+      for (const kind of choice === "auto" ? priority : [choice]) {
+        const reading = raw[kind]?.[metric as keyof Readings];
+        if (reading !== undefined) {
+          values[metric] = reading;
+          sources[metric] = kind;
+          break;
+        }
+      }
+    }
+    const waiting: Record<string, number> = {};
+    for (const [k, t] of Object.entries(this.waitingSince))
+      if (!(k in devices) && k in this.wanted)
+        waiting[k] = Math.max(0, pyRound(SETUP_WINDOW - now + t));
+    const powerAgeMs: Record<string, number> = {};
+    for (const kind of ["trainer", ...METER_ROLES])
+      if (`${kind}|watts` in ages) powerAgeMs[kind] = ages[`${kind}|watts`];
+    const ageMs: Record<string, number> = {};
+    for (const [m, k] of Object.entries(sources)) ageMs[m] = ages[`${k}|${m}`];
+    return {
+      ...values,
+      waiting,
+      setupSeconds: SETUP_WINDOW,
+      devices,
+      raw,
+      sources,
+      powerAgeMs,
+      matchPhase: this.route.mode === "match" ? this.match.phase : null,
+      ageMs,
+      route: this.route,
+      features: this.features,
+      target: this.target,
+      owner: Boolean(this.owner),
+      ant: false,
+      antError: "",
+      controllers: [],
+      inputError: "",
+      alert: this.releaseUnconfirmed
+        ? "Release not confirmed. Check the trainer before continuing."
+        : this.alert,
+      releaseUnconfirmed: this.releaseUnconfirmed,
+      errors: this.errors,
+      connecting: [...this.connecting].sort(),
+      manualRetry: [...this.failedSetup]
+        .filter((k) => this.nextRetry[k] === Infinity)
+        .sort(),
+      wanted: this.wanted,
+    };
+  }
+
+  store(kind: string, values: Readings, channel = "") {
+    const now = this.clock();
+    const limits: Record<string, number> = { kph: 200, rpm: 260, watts: 5000 };
+    for (const [key, v] of Object.entries(values)) {
+      if (v === undefined || v === null) continue;
+      if (key in limits && !(0 <= v && v <= limits[key])) continue;
+      if (key === "hr" && !(0 < v && v < 255)) continue;
+      if (kind === "trainer" && channel) {
+        this.subSamples[`${channel}|${key}`] = [v, now];
+        // A KICKR can publish both FTMS and Cycling Power. Alternating
+        // streams can mix different reporting delays and smoothing.
+        if (channel === "power" && key === "watts") {
+          const ftms = this.subSamples[`ftms|${key}`];
+          if (ftms && now - ftms[1] < 1.8) continue;
+        }
+        if ((key === "rpm" || key === "kph") && v === 0) {
+          const otherLive = Object.entries(this.subSamples).some(
+            ([name, [ov, ot]]) => {
+              const [ch, mk] = name.split("|");
+              return mk === key && ch !== channel && ov > 0 && now - ot < SIGNAL_MAX_AGE;
+            },
+          );
+          if (otherLive) continue;
+        }
+      }
+      const field =
+        kind === "trainer" ? key : kind === "belt" ? "belt" : `${kind}.${key}`;
+      this.samples[field] = [v, now];
+    }
+  }
+
+  update(data: Uint8Array) {
+    try {
+      this.store("trainer", bikeData(data), "ftms");
+    } catch {
+      this.errors.trainer = "Incomplete Indoor Bike Data packet";
+    }
+  }
+
+  pulse(data: Uint8Array) {
+    const hr = heartRate(data);
+    if (hr !== undefined) this.store("belt", { hr });
+  }
+
+  response(data: Uint8Array) {
+    if (this.pending && data.length >= 3 && data[0] === 128 && data[1] === this.op) {
+      const resolve = this.pending;
+      this.pending = null;
+      resolve(data[2]);
+    }
+  }
+
+  lost(kind: string, link: Link) {
+    if (this.clients[kind] !== link) return;
+    this.waitingSince[kind] ??= this.clock();
+    this.errors[kind] = "Signal lost • reconnecting";
+  }
+
+  async notify(kind: string, link: Link, characteristic: string, callback: (d: Uint8Array) => void) {
+    // Only the current assignment can supply measurements or acknowledge a write.
+    await link.notify(characteristic, (data) => {
+      if (this.clients[kind] === link && link.isConnected) callback(data);
+    });
+  }
+
+  async subscribe(kind: string, link: Link) {
+    const required = {
+      trainer: BIKE,
+      belt: HEART,
+      power: POWER,
+      combined: CSC,
+      speed: CSC,
+      cadence: CSC,
+    }[sensorProfile(kind)]!;
+    if (!link.has(required)) {
+      if (link.has(POWER))
+        throw new Refusal(
+          "This device offers Cycling Power. Connect as Power meter and choose Free ride for an uncontrolled trainer.",
+        );
+      throw new Refusal(`No ${kind} service. Select the role matching the device.`);
+    }
+    if (kind === "trainer") {
+      await this.notify(kind, link, BIKE, (d) => this.update(d));
+      if (!link.has(CONTROL)) {
+        this.features = { erg: false, grade: false, resistance: false };
+        return;
+      }
+      await this.notify(kind, link, CONTROL, (d) => this.response(d));
+      if (link.has(FEATURE)) {
+        const data = await link.read(FEATURE).catch(() => new Uint8Array());
+        this.features = ftmsFeatures(data) ?? this.features;
+      }
+      if (link.has(POWER))
+        await this.subscribeMeter(link, kind, POWER, "power").catch(() => {});
+      if (link.has(CSC))
+        await this.subscribeMeter(link, kind, CSC, "csc").catch(() => {});
+    } else if (kind === "belt") {
+      await this.notify(kind, link, HEART, (d) => this.pulse(d));
+    } else {
+      await this.subscribeMeter(link, kind, required);
+    }
+  }
+
+  async subscribeMeter(link: Link, kind: string, characteristic: string, channel = "") {
+    const counter = new Revolutions();
+    await this.notify(kind, link, characteristic, (data) => {
+      try {
+        this.store(
+          kind,
+          counter.parse(data, characteristic === POWER, this.wheel, this.clock()),
+          channel,
+        );
+      } catch {
+        this.errors[kind] = "Invalid cycling measurement";
+      }
+    });
+  }
+
+  clearSamples(kind: string, preserveFeatures = false) {
+    if (kind === "trainer") {
+      if (!preserveFeatures) this.features = {};
+      this.subSamples = {};
+    }
+    for (const key of Object.keys(this.samples))
+      if (
+        key.startsWith(kind + ".") ||
+        key === kind ||
+        (kind === "trainer" && !key.includes(".") && key !== "belt")
+      )
+        delete this.samples[key];
+  }
+
+  async connect(kind: string, address: string, auto = false) {
+    if (kind === "playLeft" || kind === "playRight")
+      throw new Refusal("Zwift controllers are not available on Android yet");
+    if (!ROLE_KINDS.includes(kind)) throw new Refusal("Select a sensor role");
+    if (this.owner || this.lock.locked || this.setup.locked)
+      throw new Refusal("Wait for pause or connection to finish");
+    if (address && Object.entries(this.wanted).some(([k, a]) => a === address && k !== kind))
+      throw new Refusal(
+        "Device already assigned. Choose it from the source selectors instead.",
+      );
+    return this.setup.run(async () => {
+      const start = this.clock();
+      if (!auto) {
+        delete this.waitingSince[kind];
+        delete this.nextRetry[kind];
+        this.failedSetup.delete(kind);
+      }
+      this.connecting.add(kind);
+      delete this.errors[kind];
+      let link: Link | null = null;
+      try {
+        const old = this.clients[kind];
+        delete this.clients[kind];
+        if (!auto) delete this.wanted[kind];
+        if (old) await old.disconnect().catch(() => {});
+        this.clearSamples(kind);
+        if (!address) return;
+        if (!(address in this.listing)) throw new Refusal("Scan Bluetooth again");
+        link = await within(
+          48000,
+          this.radio.connect(address, () => link && this.lost(kind, link)),
+        );
+        await this.subscribe(kind, link);
+        if (!link.isConnected) throw Error("Disconnected during setup");
+        this.failedSetup.delete(kind);
+        this.clients[kind] = link;
+        this.wanted[kind] = address;
+        delete this.waitingSince[kind];
+      } catch (e) {
+        if (link) await link.disconnect().catch(() => {});
+        const err = e as Error;
+        if (auto || !(err instanceof Refusal)) {
+          // Allow one automatic retry of a failed initial setup.
+          this.wanted[kind] = address;
+          this.waitingSince[kind] ??= start;
+          if (!auto) this.failedSetup.add(kind);
+          const exhausted = auto && this.failedSetup.has(kind);
+          this.nextRetry[kind] = exhausted
+            ? Infinity
+            : this.clock() + (auto ? 30 : 15);
+          this.errors[kind] = exhausted
+            ? "Bluetooth setup failed twice • choose Retry or disconnect"
+            : "Waiting for Bluetooth • wake the sensor and free its Bluetooth connection";
+          return;
+        }
+        this.errors[kind] = err.message;
+        throw err;
+      } finally {
+        this.connecting.delete(kind);
+      }
+    });
+  }
+
+  /** Reconnect assigned sensors that dropped out. Call every few seconds. */
+  async maintain() {
+    const now = this.clock();
+    for (const [kind, address] of Object.entries(this.wanted)) {
+      if (this.owner || this.lock.locked || this.setup.locked) return;
+      if (this.clients[kind]?.isConnected) {
+        if (kind in this.waitingSince) {
+          delete this.waitingSince[kind];
+          delete this.errors[kind];
+        }
+        continue;
+      }
+      const since = (this.waitingSince[kind] ??= now);
+      if (now - since >= SETUP_WINDOW) {
+        await this.connect(kind, "").catch(() => {});
+        this.errors[kind] = "No signal for 20 minutes • scan to reconnect";
+        continue;
+      }
+      if (now < (this.nextRetry[kind] ?? 0)) continue;
+      this.nextRetry[kind] = now + 15;
+      await this.connect(kind, address, true).catch(() => {});
+    }
+  }
+
+  async command(op: number, data: Uint8Array) {
+    const link = this.clients.trainer;
+    if (!link) throw new Refusal("Trainer signal missing. Check Connections.");
+    this.op = op;
+    const acknowledged = new Promise<number>((resolve) => (this.pending = resolve));
+    const result = await within(
+      3000,
+      link.write(CONTROL, data).then(() => acknowledged),
+    ).finally(() => (this.pending = null));
+    if (result !== 1)
+      throw new Refusal(`Trainer rejected command ${op} (result ${result})`);
+  }
+
+  async stop() {
+    try {
+      if (this.owner && this.route.mode !== "free") {
+        await this.command(8, frame.stop());
+        this.releaseUnconfirmed = false;
+      }
+    } catch (e) {
+      this.releaseUnconfirmed = true;
+      throw e;
+    } finally {
+      this.owner = this.target = this.sent = null;
+      // Keep the learned meter bias across pauses with the same devices.
+      this.match.pause();
+    }
+  }
+
+  async control(
+    owner: string,
+    watts: number | null,
+    { start = false, motion }: { start?: boolean; motion?: string | null } = {},
+  ) {
+    const required = new Set([this.route.watts]);
+    if (this.route.mode !== "free") required.add("trainer");
+    if (watts !== null && [...required].some((k) => this.connecting.has(k)))
+      throw new Refusal("Wait for sensor setup to finish");
+    return this.lock.run(async () => {
+      if (this.owner && this.owner !== owner)
+        throw new Refusal("Another session controls the trainer");
+      if (watts === null) return this.stop();
+      // Only a new Play action can acquire control. A late heartbeat
+      // after a pause or a watchdog stop must never reapply resistance.
+      if (!this.owner && start !== true)
+        throw new Refusal("Ride paused. Press Play to resume.");
+      if (this.owner && this.clock() - this.last > CONTROL_MAX_AGE) {
+        await this.stop();
+        throw new Refusal("Workout heartbeat expired. Press Play to resume.");
+      }
+      if (!owner || !Number.isInteger(watts) || !(1 <= watts && watts <= 2000)) {
+        await this.stop();
+        throw new Refusal("Invalid ERG target");
+      }
+      const state = this.status() as Record<string, any>;
+      const now = this.clock();
+      let mode = this.route.mode;
+      try {
+        const metric = ["rpm", "kph"].includes(this.route.watts)
+          ? this.route.watts
+          : "watts";
+        if (motion !== undefined && motion !== null) {
+          const limits: Record<string, number> = { rpm: 10, watts: 5, kph: 2 };
+          const keys = motion === "both" ? ["watts", "rpm"] : [motion];
+          if (
+            !start ||
+            this.owner ||
+            this.releaseUnconfirmed ||
+            this.connecting.size ||
+            (state.ageMs[metric] ?? 9999) >= 2200 ||
+            keys.some(
+              (k) =>
+                !(k in limits) ||
+                (state[k] ?? 0) < limits[k] ||
+                (state.ageMs[k] ?? 9999) >= 2200,
+            )
+          )
+            throw new Refusal("Motion signal changed. Press Play to restart.");
+        }
+        if (metric !== "watts" && (mode !== "free" || !(metric in state)))
+          throw new Refusal("Free ride sensor signal missing");
+        if (metric === "watts" && !("watts" in state))
+          throw new Refusal(
+            "No signal from selected power source. Pedal and check Connections.",
+          );
+        if (mode !== "free") {
+          if (this.features[mode === "match" ? "erg" : mode] === false)
+            throw new Refusal(
+              "Unsupported trainer mode. Choose Free ride or a supported mode.",
+            );
+          if (!("trainer" in state.devices) || !state.raw.trainer)
+            throw new Refusal("Trainer signal missing. Check Connections.");
+          let value: number = watts;
+          if (mode === "match") {
+            const measured = state.raw.trainer.watts;
+            if (measured === undefined)
+              throw new Refusal("PowerMatch needs both trainer and meter watts");
+            const pair = JSON.stringify(
+              ["trainer", this.route.watts].map((k) => [k, this.clients[k]?.address ?? null]),
+            );
+            if (pair !== this.matchPair) {
+              // A different trainer, meter or slot has its own bias.
+              this.match = new PowerMatch();
+              this.matchPair = pair;
+            }
+            value = this.match.correct(
+              watts,
+              measured,
+              state.watts,
+              now,
+              [this.samples.watts[1], this.samples[`${this.route.watts}.watts`][1]],
+              state.raw[this.route.watts]?.rpm ?? state.raw.trainer.rpm ?? null,
+            );
+            mode = "erg";
+          }
+          if (mode !== "erg") value = this.route.level;
+          if (!this.owner) {
+            await this.command(0, frame.request());
+            this.owner = owner;
+            await this.command(7, frame.start());
+          }
+          if (this.sent !== value) {
+            if (mode === "grade") await this.command(17, frame.grade(value));
+            else if (mode === "resistance")
+              await this.command(4, frame.resistance(value));
+            else await this.command(5, frame.power(value));
+          }
+          this.sent = value;
+          this.target = value;
+          this.releaseUnconfirmed = false;
+        }
+        this.last = this.clock();
+        this.alert = "";
+        this.owner = owner;
+      } catch (e) {
+        await this.stop().catch(() => {});
+        throw e;
+      }
+    });
+  }
+
+  /** Release the trainer when the workout heartbeat stops. Call twice a second. */
+  async watchdog() {
+    if (!this.owner || this.lock.locked) return;
+    await this.lock.run(async () => {
+      if (this.owner && this.clock() - this.last > CONTROL_MAX_AGE)
+        await this.stop().catch(() => {});
+    });
+  }
+}
