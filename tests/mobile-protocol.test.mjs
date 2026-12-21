@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { PowerMatch } from "../mobile/powermatch.ts";
+import { PowerBuffer, PowerMatch } from "../mobile/powermatch.ts";
 import {
   Revolutions,
   bikeData,
@@ -11,7 +11,7 @@ import {
   ftmsFeatures,
   heartRate,
 } from "../mobile/protocol.ts";
-import { pyRound, pyRound1 } from "../mobile/pymath.ts";
+import { mean, pyRound, pyRound1 } from "../mobile/pymath.ts";
 
 const vectors = (name) =>
   JSON.parse(readFileSync(new URL(`./vectors/${name}`, import.meta.url)));
@@ -25,20 +25,35 @@ test("Python rounding", () => {
   assert.deepEqual([0.25, 0.75, 0.15, 2.675, 31.05].map(pyRound1), [
     0.2, 0.8, 0.1, 2.7, 31.1,
   ]);
+  // Exact means, where adding in a loop gives 0.09999999999999999.
+  assert.equal(mean(Array(10).fill(0.1)), 0.1);
+  assert.equal(mean([-3, -4]), -3.5);
+  assert.equal(mean([5, -5]), 0);
 });
 
 test("PowerMatch replays the Python class", () => {
-  const { rides } = vectors("powermatch.json");
-  for (const [r, ride] of rides.entries()) {
-    const match = new PowerMatch();
-    for (const [i, step] of ride.entries()) {
+  for (const [r, ride] of vectors("powermatch.json").rides.entries()) {
+    const match = new PowerMatch(ride.profile);
+    for (const [i, step] of ride.steps.entries()) {
       if (step === "pause") {
         match.pause();
         continue;
       }
-      const [target, trainer, meter, now, stamps, cadence, out, phase] = step;
-      const got = match.correct(target, trainer, meter, now, stamps, cadence);
+      const [target, trainer, meter, now, stamps, cadence, aligned, out, phase] = step;
+      const got = match.correct(target, trainer, meter, now, { stamps, cadence, aligned });
       assert.deepEqual([got, match.phase], [out, phase], `ride ${r} step ${i}`);
+    }
+    assert.deepEqual([match.ratio, match.learned], [ride.ratio, ride.learned]);
+  }
+});
+
+test("PowerBuffer replays the Python class", () => {
+  for (const [r, steps] of vectors("powermatch.json").buffers.entries()) {
+    const buffer = new PowerBuffer();
+    for (const [i, [now, watts, start, end, average, frame]] of steps.entries()) {
+      buffer.add(now, watts);
+      assert.equal(buffer.average(start, end), average, `run ${r} step ${i}`);
+      assert.deepEqual(buffer.frame(start, end), frame, `run ${r} step ${i}`);
     }
   }
 });

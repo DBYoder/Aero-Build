@@ -1,6 +1,11 @@
 // Bluetooth-only port of trainer.py: source routing, sensor setup and trainer
 // control with the same safety rules. ANT+ and Zwift controllers are not here.
-import { PowerMatch } from "./powermatch.ts";
+import {
+  PROFILES,
+  PowerBuffer,
+  PowerMatch,
+  type RoleFrame,
+} from "./powermatch.ts";
 import {
   BIKE,
   CONTROL,
@@ -18,7 +23,7 @@ import {
   sensorProfile,
   type Readings,
 } from "./protocol.ts";
-import { pyRound } from "./pymath.ts";
+import { pyRound, pyRound1 } from "./pymath.ts";
 
 /** One connected Bluetooth device. */
 export interface Link {
@@ -98,11 +103,15 @@ type Route = {
   kph: string;
   hr: string;
   mode: string;
+  sensitivity: string;
   level: number;
   wheel: number;
 };
 
 export type Status = Record<string, unknown>;
+
+/** Power per role since the previous heartbeat, plus durationMs. */
+export type PowerFrame = Record<string, RoleFrame | number>;
 
 export class Trainer {
   radio: Radio;
@@ -110,6 +119,8 @@ export class Trainer {
   clients: Record<string, Link> = {};
   listing: Record<string, Record<string, unknown>> = {};
   samples: Record<string, [number, number]> = {};
+  powerBuffers: Record<string, PowerBuffer> = {};
+  frameStart: number | null = null;
   subSamples: Record<string, [number, number]> = {};
   lock = new Mutex();
   setup = new Mutex();
@@ -124,12 +135,16 @@ export class Trainer {
     kph: "auto",
     hr: "auto",
     mode: "erg",
+    sensitivity: "balanced",
     level: 0,
     wheel: 2105,
   };
   wheel = 2.105;
   match = new PowerMatch();
-  matchPair: string | null = null;
+  /** Trainer watts, meter watts and age in ms of the last aligned pair. */
+  matchPair: [number, number, number] | null = null;
+  /** Owner, trainer address, meter role and meter address of the learned bias. */
+  matchContext: [string, string, string, string] | null = null;
   alert = "";
   releaseUnconfirmed = false;
   errors: Record<string, string> = {};
@@ -192,6 +207,7 @@ export class Trainer {
       hr: ["auto", "belt", "trainer"],
       kph: ["auto", ...METER_ROLES, "trainer", "speed", "combined"],
       mode: ["erg", "free", "match", "grade", "resistance"],
+      sensitivity: Object.keys(PROFILES),
     };
     for (const [k, options] of Object.entries(allowed))
       if (!options.includes((r as Record<string, unknown>)[k] as string))
@@ -209,7 +225,11 @@ export class Trainer {
       throw new Refusal("Resistance must be 0–100%");
     if (r.mode === "grade" && !(-10 <= r.level && r.level <= 15))
       throw new Refusal("Grade must be −10 to 15%");
+    const changed = (["mode", "watts", "sensitivity"] as const).some(
+      (k) => r[k] !== this.route[k],
+    );
     this.route = r;
+    if (changed) this.resetMatch();
     this.wheel = r.wheel / 1000;
   }
 
@@ -274,6 +294,7 @@ export class Trainer {
       sources,
       powerAgeMs,
       matchPhase: this.route.mode === "match" ? this.match.phase : null,
+      matchPair: this.matchPair,
       ageMs,
       route: this.route,
       features: this.features,
@@ -324,6 +345,8 @@ export class Trainer {
       const field =
         kind === "trainer" ? key : kind === "belt" ? "belt" : `${kind}.${key}`;
       this.samples[field] = [v, now];
+      if (key === "watts")
+        (this.powerBuffers[kind] ??= new PowerBuffer()).add(now, v);
     }
   }
 
@@ -414,7 +437,18 @@ export class Trainer {
     });
   }
 
+  resetMatch() {
+    this.matchContext = null;
+    this.matchPair = null;
+    this.match = new PowerMatch(this.route.sensitivity);
+  }
+
   clearSamples(kind: string, preserveFeatures = false) {
+    delete this.powerBuffers[kind];
+    if (kind === "trainer" || kind === this.route.watts) {
+      this.matchPair = null;
+      this.match.pause();
+    }
     if (kind === "trainer") {
       if (!preserveFeatures) this.features = {};
       this.subSamples = {};
@@ -454,7 +488,11 @@ export class Trainer {
         if (!auto) delete this.wanted[kind];
         if (old) await old.disconnect().catch(() => {});
         this.clearSamples(kind);
-        if (!address) return;
+        const matched = kind === "trainer" || kind === this.route.watts;
+        if (!address) {
+          if (matched) this.resetMatch();
+          return;
+        }
         if (!(address in this.listing)) throw new Refusal("Scan Bluetooth again");
         link = await within(
           48000,
@@ -462,6 +500,13 @@ export class Trainer {
         );
         await this.subscribe(kind, link);
         if (!link.isConnected) throw Error("Disconnected during setup");
+        // The same devices keep their learned bias across a reconnect.
+        if (
+          matched &&
+          this.matchContext &&
+          link.address !== this.matchContext[kind === "trainer" ? 1 : 3]
+        )
+          this.resetMatch();
         this.failedSetup.delete(kind);
         this.clients[kind] = link;
         this.wanted[kind] = address;
@@ -528,7 +573,7 @@ export class Trainer {
       throw new Refusal(`Trainer rejected command ${op} (result ${result})`);
   }
 
-  async stop() {
+  async stop({ pause = false } = {}) {
     try {
       if (this.owner && this.route.mode !== "free") {
         await this.command(8, frame.stop());
@@ -539,16 +584,63 @@ export class Trainer {
       throw e;
     } finally {
       this.owner = this.target = this.sent = null;
-      // Keep the learned meter bias across pauses with the same devices.
-      this.match.pause();
+      this.frameStart = null;
+      this.matchPair = null;
+      if (pause && !this.releaseUnconfirmed) this.match.pause();
+      else this.resetMatch();
     }
+  }
+
+  powerFrame(state: Record<string, any>, now: number): PowerFrame | null {
+    const start = this.frameStart;
+    this.frameStart = now;
+    if (start === null) return null;
+    const result: PowerFrame = {};
+    for (const [role, buffer] of Object.entries(this.powerBuffers))
+      if (state.raw[role]?.watts !== undefined)
+        result[role] = buffer.frame(start, now);
+    result.durationMs = pyRound(1000 * (now - start));
+    return result;
+  }
+
+  matchedTarget(target: number, state: Record<string, any>, now: number): number {
+    const role = this.route.watts;
+    let trainer: number | undefined = state.raw.trainer.watts;
+    if (trainer === undefined)
+      throw new Refusal("PowerMatch needs both trainer and meter watts");
+    let meter: number = state.watts;
+    const stamps: [number, number] = [
+      this.samples.watts[1],
+      this.samples[`${role}.watts`][1],
+    ];
+    // End both integrations at the older notification. Never extrapolate
+    // a lagging sensor to the newer one, or learn from a stale pair.
+    const end = Math.min(...stamps);
+    const [a, b] = ["trainer", role].map(
+      (k) => this.powerBuffers[k]?.average(end - 1, end) ?? null,
+    );
+    const aligned = a !== null && b !== null && Math.min(trainer, meter) >= 30;
+    this.matchPair = null;
+    if (aligned) {
+      [trainer, meter] = [a, b];
+      this.matchPair = [
+        pyRound1(trainer),
+        pyRound1(meter),
+        pyRound(1000 * (now - end)),
+      ];
+    }
+    return this.match.correct(target, trainer, meter, now, {
+      stamps,
+      aligned,
+      cadence: state.raw[role]?.rpm ?? state.raw.trainer.rpm ?? null,
+    });
   }
 
   async control(
     owner: string,
     watts: number | null,
     { start = false, motion }: { start?: boolean; motion?: string | null } = {},
-  ) {
+  ): Promise<PowerFrame | null> {
     const required = new Set([this.route.watts]);
     if (this.route.mode !== "free") required.add("trainer");
     if (watts !== null && [...required].some((k) => this.connecting.has(k)))
@@ -556,7 +648,12 @@ export class Trainer {
     return this.lock.run(async () => {
       if (this.owner && this.owner !== owner)
         throw new Refusal("Another session controls the trainer");
-      if (watts === null) return this.stop();
+      if (watts === null) {
+        await this.stop({
+          pause: this.owner !== null && this.route.mode === "match",
+        });
+        return null;
+      }
       // Only a new Play action can acquire control. A late heartbeat
       // after a pause or a watchdog stop must never reapply resistance.
       if (!this.owner && start !== true)
@@ -600,6 +697,7 @@ export class Trainer {
           throw new Refusal(
             "No signal from selected power source. Pedal and check Connections.",
           );
+        const powerFrame = this.powerFrame(state, now);
         if (mode !== "free") {
           if (this.features[mode === "match" ? "erg" : mode] === false)
             throw new Refusal(
@@ -609,25 +707,18 @@ export class Trainer {
             throw new Refusal("Trainer signal missing. Check Connections.");
           let value: number = watts;
           if (mode === "match") {
-            const measured = state.raw.trainer.watts;
-            if (measured === undefined)
-              throw new Refusal("PowerMatch needs both trainer and meter watts");
-            const pair = JSON.stringify(
-              ["trainer", this.route.watts].map((k) => [k, this.clients[k]?.address ?? null]),
-            );
-            if (pair !== this.matchPair) {
-              // A different trainer, meter or slot has its own bias.
-              this.match = new PowerMatch();
-              this.matchPair = pair;
+            const role = this.route.watts;
+            const context: [string, string, string, string] = [
+              owner,
+              this.clients.trainer.address,
+              role,
+              this.clients[role].address,
+            ];
+            if (context.some((v, k) => v !== this.matchContext?.[k])) {
+              this.resetMatch();
+              this.matchContext = context;
             }
-            value = this.match.correct(
-              watts,
-              measured,
-              state.watts,
-              now,
-              [this.samples.watts[1], this.samples[`${this.route.watts}.watts`][1]],
-              state.raw[this.route.watts]?.rpm ?? state.raw.trainer.rpm ?? null,
-            );
+            value = this.matchedTarget(watts, state, now);
             mode = "erg";
           }
           if (mode !== "erg") value = this.route.level;
@@ -649,6 +740,7 @@ export class Trainer {
         this.last = this.clock();
         this.alert = "";
         this.owner = owner;
+        return powerFrame;
       } catch (e) {
         await this.stop().catch(() => {});
         throw e;

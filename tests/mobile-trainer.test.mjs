@@ -199,6 +199,88 @@ describe("sources and control (as test_integration.Sources)", () => {
     assert.deepEqual(t.clients.trainer.frames.at(-1), [5, 240, 0]);
   });
 
+  test("a learned bias belongs to one ride, device pair and profile", async () => {
+    const swap = (role, address) => (t) => {
+      t.clearSamples(role);
+      t.clients[role] = new Fixture(address, t);
+      t.store(role, { watts: 200 });
+    };
+    // As test_power_match.SimulatedRide: [change, expected target].
+    const cases = {
+      reconnect: [swap("power", "power"), 190],
+      belt: [(t) => t.configure({ hr: "belt" }), 190],
+      trainer: [swap("trainer", "other"), 200],
+      meter: [swap("power", "other"), 200],
+      slot: [(t) => t.configure({ watts: "powerB" }), 200],
+      mode: [(t) => (t.configure({ mode: "erg" }), t.configure({ mode: "match" })), 200],
+      profile: [(t) => t.configure({ sensitivity: "smooth" }), 200],
+      owner: [() => {}, 200, "next ride"],
+    };
+    for (const [name, [change, expected, owner = "ride"]] of Object.entries(cases)) {
+      const t = sources();
+      t.clients.powerB = new Fixture("powerB", t);
+      for (const role of ["trainer", "power", "powerB"]) t.store(role, { watts: 200 });
+      t.configure({ mode: "match", watts: "power" });
+      await t.control("ride", 200, { start: true });
+      t.match.ratio = -0.05;
+      await t.control("ride", null);
+      change(t);
+      await t.control(owner, 200, { start: true });
+      assert.equal(t.target, expected, name);
+      assert.equal(t.status().matchPair, null, name);
+    }
+  });
+
+  test("a failed ride forgets the learned bias and cannot resume by itself", async () => {
+    const failures = {
+      signal: (t) => (t.clients.power.isConnected = false),
+      release: (t) => (t.clients.trainer.write = async () => Promise.reject(Error("lost"))),
+      watchdog: (t) => (t.last -= 5),
+    };
+    for (const [name, fail] of Object.entries(failures)) {
+      const t = sources();
+      t.configure({ mode: "match" });
+      await t.control("ride", 200, { start: true });
+      t.match.ratio = 0.05;
+      const { write } = Fixture.prototype;
+      fail(t);
+      await assert.rejects(t.control("ride", name === "release" ? null : 200));
+      assert.deepEqual([t.owner, t.matchContext, t.match.ratio], [null, null, 0], name);
+      t.clients.power.isConnected = true;
+      t.clients.trainer.write = write;
+      await assert.rejects(t.control("ride", 200), /Press Play/);
+      await t.control("ride", 200, { start: true });
+      assert.equal(t.target, 200, name);
+    }
+  });
+
+  test("whole PowerMatch rides replay the Python trainer", async () => {
+    const { control } = JSON.parse(
+      readFileSync(new URL("./vectors/powermatch.json", import.meta.url)),
+    );
+    for (const { profile, steps } of control) {
+      const t = new Trainer({}, clock);
+      for (const role of ["trainer", "power", "powerB"])
+        t.clients[role] = new Fixture(role, t);
+      t.configure({ mode: "match", watts: "powerB", sensitivity: profile });
+      for (const [i, [kind, at, ...rest]] of steps.entries()) {
+        now = at;
+        if (kind === "store") {
+          t.store(...rest);
+          continue;
+        }
+        const [owner, watts, start, target, phase, pair, frame] = rest;
+        const got = await t.control(owner, watts, { start });
+        if (phase === null) continue;
+        assert.deepEqual(
+          [t.target, t.match.phase, t.matchPair, got],
+          [target, phase, pair, frame],
+          `${profile} step ${i}`,
+        );
+      }
+    }
+  });
+
   test("stored heart rate matches the Python service", () => {
     const { heart } = JSON.parse(
       readFileSync(new URL("./vectors/protocol.json", import.meta.url)),
@@ -293,6 +375,31 @@ describe("Bluetooth setup", () => {
     assert.equal(t.wanted.power, "crank");
   });
 
+  test("a reconnect keeps the learned bias; another device resets it", async () => {
+    radio.devices.pedals = {
+      advert: { address: "pedals", name: "Pedals", uuids: [CYCLING_POWER] },
+      chars: [POWER],
+      trainer: t,
+    };
+    await t.scan();
+    await t.connect("trainer", "kickr");
+    await t.connect("power", "crank");
+    t.configure({ mode: "match" });
+    const learn = () => {
+      t.matchContext = ["ride", "kickr", "power", "crank"];
+      t.match.ratio = 0.05;
+    };
+    learn();
+    radio.devices.crank.lost();
+    await t.maintain();
+    assert.equal(t.match.ratio, 0.05);
+    await t.connect("power", "pedals");
+    assert.equal(t.match.ratio, 0);
+    learn();
+    await t.connect("trainer", "");
+    assert.deepEqual([t.match.ratio, t.matchContext], [0, null]);
+  });
+
   test("a failed setup waits, retries once, then asks for Retry", async () => {
     await t.scan();
     radio.devices.crank.asleep = true;
@@ -348,8 +455,22 @@ describe("service", () => {
     await assert.rejects(service.call("nope"), /Nope • Unknown operation/);
     assert.deepEqual(await service.call("library", {}), { rows: [] });
     assert.deepEqual((await service.call("import-files", {})).rows, []);
-    const routed = await service.call("route", { mode: "match" });
+    // The route as Devices.jsx sends it.
+    const routed = await service.call("route", { mode: "match", sensitivity: "smooth" });
     assert.equal(routed.route.watts, "power");
+    assert.equal(routed.route.sensitivity, "smooth");
+    await assert.rejects(
+      service.call("route", { sensitivity: "unbounded" }),
+      /Route • Unknown source/,
+    );
+    const ride = { owner: "x", watts: 200, start: true };
+    assert.equal((await service.call("control", ride)).powerFrame, null);
+    now += 1;
+    t.store("power", { watts: 210 });
+    const { powerFrame, target } = await service.call("control", ride);
+    assert.deepEqual(powerFrame.power, { mean: 210, events: [[0, 210]] });
+    assert.equal(powerFrame.durationMs, 1000);
+    assert.equal(target, 200);
   });
 
   test("recordings", async () => {

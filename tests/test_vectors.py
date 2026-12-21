@@ -7,62 +7,74 @@ stored vectors disagree. Regenerate after an intended change:
     python tests/test_vectors.py
 """
 
+import asyncio
 import json
 import random
 import struct
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sensors import PowerMatch, Revolutions  # noqa: E402
+from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "vectors"
 
 
 def powermatch_vectors():
+    """Rides per response profile, from smooth to very uneven pedalling."""
     rng = random.Random(20261221)
     rides = []
-    for ride in range(5):
-        match = PowerMatch()
+    for ride in range(12):
+        profile = list(PowerMatch.profiles)[ride % 3]
+        noise = [2, 5, 14, 9][ride // 3]
+        match = PowerMatch(profile)
         steps = []
         now = 100.0
         scale = rng.uniform(-0.06, 0.06)
-        fixed = rng.uniform(-9, 9)
+        fixed = rng.choice([-1, 1]) * rng.uniform(2, 14)
+        if ride in (4, 5):
+            # Too far apart to be calibration. PowerMatch must not follow it.
+            fixed = 95
         command = None
         stamps_before = None
-        for _ in range(rng.randint(6, 9)):
-            target = rng.randint(100, 380) if ride < 4 or rng.random() < 0.7 else 1995
-            duration = rng.choice([5, 15, 30, 60, 90, 150])
-            for _ in range(duration):
+        for segment in range(6):
+            target = rng.randint(100, 380) if segment != 4 else rng.choice([20, 1995])
+            for _ in range(rng.choice([5, 15, 30, 45, 60])):
                 now = round(now + rng.uniform(0.9, 1.1), 3)
                 event = rng.random()
-                trainer = round((command or target) + rng.gauss(0, 4))
-                meter = round(trainer - (fixed + scale * trainer) + rng.gauss(0, 5))
-                cadence = round(88 + rng.gauss(0, 2))
+                trainer = round((command or target) + rng.gauss(0, 2), 1)
+                meter = round(trainer - fixed - scale * trainer + rng.gauss(0, noise), 1)
+                cadence = round(88 + rng.gauss(0, 1))
+                aligned = True
                 stamps = [
                     round(now - rng.uniform(0.05, 0.9), 3),
                     round(now - rng.uniform(0.05, 0.9), 3),
                 ]
-                if event < 0.03:
+                if event < 0.01:
                     meter, cadence = rng.randint(0, 25), rng.randint(0, 30)
-                elif event < 0.06 and stamps_before:
+                elif event < 0.02 and stamps_before:
                     stamps = list(stamps_before)
-                elif event < 0.08:
+                elif event < 0.03:
                     stamps = [round(now - 0.1, 3), round(now - 1.6, 3)]
-                elif event < 0.09:
+                elif event < 0.04:
                     stamps = [round(now - 2.5, 3), round(now - 2.4, 3)]
-                elif event < 0.11:
+                elif event < 0.05:
                     cadence += 15
-                elif event < 0.13:
+                elif event < 0.07:
                     cadence = None
-                elif event < 0.14:
+                elif event < 0.08:
                     stamps = None
-                elif event < 0.16:
+                elif event < 0.10:
                     meter += 90
+                elif event < 0.12:
+                    aligned = False
+                elif event < 0.13:
+                    trainer += 60
                 out = match.correct(
                     target,
                     trainer,
@@ -70,17 +82,110 @@ def powermatch_vectors():
                     now,
                     stamps=tuple(stamps) if stamps else None,
                     cadence=cadence,
+                    aligned=aligned,
                 )
                 steps.append(
-                    [target, trainer, meter, now, stamps, cadence, out, match.phase]
+                    [
+                        *(target, trainer, meter, now, stamps, cadence, aligned),
+                        *(out, match.phase),
+                    ]
                 )
                 stamps_before = stamps or stamps_before
                 command = out
-            if rng.random() < 0.2:
+            if rng.random() < 0.3:
                 match.pause()
                 steps.append("pause")
-        rides.append(steps)
+            if segment == 2:
+                # Alternate a short break with one that expires the correction.
+                now += 60 if ride % 2 else 130
+        rides.append(
+            {
+                "profile": profile,
+                "steps": steps,
+                "ratio": match.ratio,
+                "learned": match.learned,
+            }
+        )
     return rides
+
+
+def buffer_vectors():
+    rng = random.Random(5)
+    runs = []
+    for _ in range(12):
+        buffer = PowerBuffer()
+        now = 10.0
+        steps = []
+        for _ in range(40):
+            now = round(now + rng.choice([0.25, 0.5, 0.98, 1.02, 1.7, 2.1]), 3)
+            watts = rng.randint(0, 600)
+            buffer.add(now, watts)
+            end = round(now + rng.uniform(-1.5, 2), 3)
+            start = round(end - rng.choice([0, 0.5, 1, 1, 2]), 3)
+            steps.append(
+                [now, watts, start, end, buffer.average(start, end), buffer.frame(start, end)]
+            )
+        runs.append(steps)
+    return runs
+
+
+async def control_ride(seed, profile, bias):
+    """A whole ride through Trainer.store and Trainer.control, one meter slow."""
+    rng = random.Random(seed)
+    t = Trainer()
+    t.command = AsyncMock()
+    for role in ("trainer", "power", "powerB"):
+        t.clients[role] = SimpleNamespace(address=role, is_connected=True)
+    t.configure({"mode": "match", "watts": "powerB", "sensitivity": profile})
+    steps = []
+    clock = SimpleNamespace(now=500.0)
+    due = {"trainer": 500.0, "power": 500.1, "powerB": 500.2}
+    period = {"trainer": 0.5, "power": 1.0, "powerB": 0.98}
+    with (
+        patch("trainer.time", monotonic=lambda: clock.now),
+        patch("trainer.report"),
+    ):
+        for beat in range(150):
+            heartbeat = 501.0 + beat
+            while min(due.values()) <= heartbeat:
+                role = min(due, key=due.get)
+                clock.now = round(due[role], 3)
+                due[role] += period[role] + rng.uniform(-0.05, 0.05)
+                if role == "powerB" and 60 <= beat < 62:
+                    continue
+                power = (t.target or 200) + rng.uniform(-3, 3)
+                values = {"watts": round(power - (bias if role == "powerB" else 0))}
+                if role != "trainer":
+                    values["rpm"] = 90
+                t.store(role, values)
+                steps.append(["store", clock.now, role, values])
+            clock.now = heartbeat
+            watts = None if beat == 90 else 240 if 45 <= beat < 100 else 200
+            start = beat in (0, 91)
+            owner = "first" if beat < 120 else "second"
+            if beat == 120:
+                await t.control("first", None)
+                steps.append(["control", clock.now, "first", None, False, *[None] * 4])
+                start = True
+            frame = await t.control(owner, watts, start=start)
+            steps.append(
+                [
+                    *("control", clock.now, owner, watts, start),
+                    *(t.target, t.match.phase, t.match_pair, frame),
+                ]
+            )
+    return {"profile": profile, "steps": steps}
+
+
+def control_vectors():
+    return [
+        asyncio.run(control_ride(seed, profile, bias))
+        for seed, profile, bias in [
+            (1, "smooth", 9),
+            (2, "balanced", -12),
+            (3, "responsive", 16),
+        ]
+    ]
 
 
 def bike_vectors():
@@ -163,7 +268,11 @@ def heart_vectors():
 
 def build():
     return {
-        "powermatch.json": {"rides": powermatch_vectors()},
+        "powermatch.json": {
+            "rides": powermatch_vectors(),
+            "buffers": buffer_vectors(),
+            "control": control_vectors(),
+        },
         "protocol.json": {
             "bike": bike_vectors(),
             "revolutions": revolution_vectors(),
@@ -186,7 +295,8 @@ class Vectors(unittest.TestCase):
 
     def test_vectors_cover_every_powermatch_phase(self):
         rides = json.loads((VECTORS / "powermatch.json").read_text())["rides"]
-        phases = {s[7] for ride in rides for s in ride if s != "pause"}
+        self.assertEqual({r["profile"] for r in rides}, set(PowerMatch.profiles))
+        phases = {s[8] for r in rides for s in r["steps"] if s != "pause"}
         self.assertEqual(
             phases, {"settling", "holding", "sampling", "steady", "adjusting"}
         )

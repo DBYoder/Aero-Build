@@ -25,12 +25,13 @@ export function createService(
       case "route":
         trainer.configure(body);
         break;
-      case "control":
-        await trainer.control(body.owner, body.watts, {
+      case "control": {
+        const powerFrame = await trainer.control(body.owner, body.watts, {
           start: body.start === true,
           motion: body.motion,
         });
-        break;
+        return { ...trainer.status(), powerFrame, fitDir: "" };
+      }
       case "record":
         return record(body);
       case "library":

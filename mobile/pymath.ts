@@ -23,3 +23,16 @@ export function median(values: Iterable<number>): number {
     ? sorted[middle]
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
+
+/** statistics.mean: the exact sum, rounded once. A plain loop can differ in the
+ * last digit, which is enough to land on the other side of a threshold. */
+export function mean(values: readonly number[]): number {
+  if (!values.length) throw Error("mean requires at least one data point");
+  let sum = 0n;
+  for (const v of values) sum += BigInt(Math.trunc(v * 2 ** 200));
+  const size = BigInt(values.length);
+  const scaled = (sum < 0n ? -sum : sum) << 64n;
+  // A sticky low bit keeps the final conversion to a double correctly rounded.
+  const quotient = Number((scaled / size) | (scaled % size ? 1n : 0n)) / 2 ** 264;
+  return sum < 0n ? -quotient : quotient;
+}

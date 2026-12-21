@@ -1,8 +1,10 @@
 name: Android debug APK
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
-    branches: [claude/android-spike]
+    branches: [main, 'claude/android-*']
 permissions:
   contents: read
 jobs:

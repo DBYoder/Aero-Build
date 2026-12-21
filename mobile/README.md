@@ -8,7 +8,7 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 - **Per-metric source routing**, exactly as on the desktop.
 - **Trainer modes:** ERG, PowerMatch, grade, resistance and Free ride.
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
-- **PowerMatch,** including keeping the learned correction across intervals, coasts and pauses.
+- **PowerMatch,** as in desktop 0.4.10: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter.
 - **Ride recordings,** stored in the app.
 
 ## Not yet
@@ -17,6 +17,7 @@ A first Android build of Aero. It runs the existing React UI in a Capacitor app,
 - **Background rides:** control runs in the WebView, so the app keeps the screen on and must stay in front. If you switch apps, Android may slow or freeze the WebView's timers. If they only slow down, the watchdog releases the trainer. If they freeze completely, the trainer holds its last target until you come back. Which one happens needs testing on a phone.
 - **Storage:** recordings use WebView storage, which holds only a few MB. Move them to files or SQLite before real use.
 - **Layout:** the UI is still the desktop layout. A landscape tablet works best.
+- **Swapping a sensor:** the desktop keeps the old sensor until its replacement is ready. The app disconnects the old one first.
 
 ## How it fits together
 
@@ -34,13 +35,13 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 
 ## Tests
 
-- `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, packet parsers and heart rate handling. They also repeat the Python control and routing tests against fake Bluetooth links.
+- `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links.
 - `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
 - `npm run check:mobile` type-checks this folder.
 
 ## Build
 
-**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK on every push to this branch. Download `aero-android-debug` from the run's artifacts; artifacts are kept for 90 days. The run's Inspect APK step prints the package, SDK levels, permissions and bundled web files, and fails if the web app or the Bluetooth plugin is missing. On a fork, enable workflows first, under the Actions tab.
+**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK for pull requests to `main`, and for pushes to `main` and `claude/android-*` branches. Download `aero-android-debug` from the run's artifacts; artifacts are kept for 90 days. The run's Inspect APK step prints the package, SDK levels, permissions and bundled web files, and fails if the web app or the Bluetooth plugin is missing. On a fork, enable workflows first, under the Actions tab.
 
 **Locally:** you need Node 24, JDK 21 and the Android SDK, for example from Android Studio.
 
