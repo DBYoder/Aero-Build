@@ -1,5 +1,6 @@
 // In-app replacement for the desktop's local HTTP service (aero.py api()).
 // Same operation names and response shapes, so the screens stay unchanged.
+import { fitExport } from "./fit.ts";
 import { Refusal, type Trainer } from "./trainer.ts";
 
 const LATER = "Not available in the Android preview yet";
@@ -52,6 +53,9 @@ export function createService(
       case "activities":
         return intervals(op, body);
       case "fit":
+        return fitExport(
+          (await record({ action: "get", id: body.id })) as Record<string, any> | null,
+        );
       case "coach":
         throw new Refusal(LATER);
       default:
