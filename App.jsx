@@ -1,4 +1,4 @@
-import { sensorCsv } from "./meters.mjs";
+import { ergReport, sensorCsv } from "./meters.mjs";
 import { RideOptions } from "./RideOptions";
 import { mergeSchedule } from "./planner.mjs";
 import React, {
@@ -814,6 +814,12 @@ function AeroTrainerApp() {
         return;
       }
       ride = await recordings("get", log.id);
+      if (format === "erg") {
+        const csv = ergReport(ride.samples);
+        if (csv.trimEnd().includes("\n")) download(csv, "Aero-ERG-" + log.start + ".csv");
+        else showToast("This ride has no recorded ERG or PowerMatch intervals.");
+        return;
+      }
       if (format === "sensors") {
         download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
         return;
@@ -2766,6 +2772,13 @@ function AeroTrainerApp() {
                               onClick={() => exportRide(log, false, "sensors")}
                             >
                               Sensor CSV
+                            </button>
+                            <button
+                              className="action"
+                              disabled={!!sending}
+                              onClick={() => exportRide(log, false, "erg")}
+                            >
+                              ERG report CSV
                             </button>
                             <button
                               className="action"

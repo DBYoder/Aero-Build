@@ -1,4 +1,4 @@
-import { powerSnapshot, powerWindow } from "./meters.mjs";
+import { powerSnapshot, powerWindow, recordedPower } from "./meters.mjs";
 import { RideOptions, enableAudio } from "./RideOptions";
 import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.mjs";
 import React, { useEffect, useRef, useState } from "react";
@@ -188,7 +188,7 @@ export function useRide({
         if (Date.now() - lastClock > 2700)
           throw Error("Trainer response delayed");
         const previous = applied;
-        applied = { desired, intensityPct, command: data.target, phase: data.matchPhase };
+        applied = { desired, intensityPct, command: data.target, phase: data.matchPhase, pair: data.matchPair };
         if (first) {
           first = false;
           due = performance.now();
@@ -197,22 +197,23 @@ export function useRide({
           if (samples.length && now <= samples.at(-1)[0])
             throw Error("System clock changed");
           s.minIntensityPct = Math.min(s.minIntensityPct, intensityPct);
+          const watts = recordedPower(data);
           samples.push([
             now,
-            data.watts ?? null,
+            watts,
             data.hr ?? null,
             data.rpm ?? null,
             data.kph ?? null,
             previous.desired,
             previous.intensityPct,
-            powerSnapshot(data, previous),
+            powerSnapshot(data, previous, samples.length === s.segmentStart),
           ]);
           const t = s.latest.elapsedSec + 1;
           const trace = [
             ...s.latest.tracePoints.slice(-1199),
             {
               t,
-              watts: data.watts,
+              watts,
               hrNorm: data.hr
                 ? Math.min(100, (data.hr / profile.maxHr) * 100)
                 : null,

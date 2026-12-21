@@ -136,8 +136,11 @@ def build(options):
         for doc in ["README.md", "RESEARCH.md"]:
             shutil.copy2(doc, folder)
         (folder / "docs").mkdir()
-        for doc in ["coach.png", "ride.png"]:
+        for doc in ["coach.png", "ride.png", "sensor-tests.md"]:
             shutil.copy2(Path("docs") / doc, folder / "docs")
+        (folder / "workouts").mkdir()
+        for workout in Path("workouts").glob("TEST-ERG-*.zwo"):
+            shutil.copy2(workout, folder / "workouts")
         if not windows:
             for f in ["70-aero-ant.rules", "install-linux.sh", "install-plex-htpc.sh"]:
                 shutil.copy2(Path("packaging") / f, folder)

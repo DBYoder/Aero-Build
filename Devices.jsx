@@ -79,6 +79,7 @@ const empty = {
   controllers: {},
   route: {
     mode: "erg",
+    sensitivity: "balanced",
     watts: "trainer",
     rpm: "auto",
     hr: "auto",
@@ -757,7 +758,15 @@ export function SensorPanel({ hw, imperial }) {
             disabled={!!busy}
             change={(mode) => route({ mode, level: 0 })}
           />
-          {["grade", "resistance"].includes(r.mode) ? (
+          {r.mode === "match" ? (
+            <Selection
+              label="PowerMatch response"
+              value={r.sensitivity ?? "balanced"}
+              options={{ smooth: "Smooth", balanced: "Balanced", responsive: "Responsive" }}
+              disabled={!!busy || !!s.owner}
+              change={(sensitivity) => route({ sensitivity })}
+            />
+          ) : ["grade", "resistance"].includes(r.mode) ? (
             <Field label={r.mode === "grade" ? "Grade (%)" : "Resistance (%)"}>
               <input
                 type="number"
@@ -779,6 +788,16 @@ export function SensorPanel({ hw, imperial }) {
             </div>
           )}
         </div>
+        {r.mode === "match" && (
+          <p className="text-xs text-slate-300 leading-5">
+            {notes.match}{" "}
+            {r.sensitivity === "smooth"
+              ? "Smooth makes small changes for longer holds."
+              : r.sensitivity === "responsive"
+                ? "Responsive reacts sooner to stable differences. Resistance changes may feel more noticeable."
+                : "Balanced is the starting point for mixed intervals."}
+          </p>
+        )}
         <details>
           <summary className="cursor-pointer text-xs text-slate-300">
             Wheel size for speed sensors

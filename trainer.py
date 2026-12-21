@@ -17,6 +17,7 @@ from sensors import (
     METER_ROLES,
     POWER,
     ROLES,
+    PowerBuffer,
     PowerMatch,
     Revolutions,
     known,
@@ -72,6 +73,9 @@ class Trainer:
         self.listing = {}
         self.clients = {}
         self.samples = {}
+        self.power_buffers = {}
+        self.frame_start = None
+        self.match_pair = None
         self.sub_samples = {}
         self.lock = asyncio.Lock()
         # An optional sensor pairing must never delay a workout heartbeat or stop.
@@ -85,6 +89,7 @@ class Trainer:
             "kph": "auto",
             "hr": "auto",
             "mode": "erg",
+            "sensitivity": "balanced",
             "level": 0,
             "wheel": 2105,
         }
@@ -225,6 +230,7 @@ class Trainer:
             "hr": ["auto", "belt", "trainer"],
             "kph": ["auto", *METER_ROLES, "trainer", "speed", "combined"],
             "mode": ["erg", "free", "match", "grade", "resistance"],
+            "sensitivity": tuple(PowerMatch.profiles),
         }
         if any(r[k] not in options for k, options in allowed.items()):
             raise ValueError("Unknown source")
@@ -242,6 +248,7 @@ class Trainer:
             raise ValueError("Grade must be −10 to 15%")
         report("route", **r)
         self.route = r
+        self.match = PowerMatch(r["sensitivity"])
         self.radio.wheel = r["wheel"] / 1000
 
     def devices_name(self, c):
@@ -308,6 +315,7 @@ class Trainer:
                 if (kind, "watts") in ages
             },
             matchPhase=self.match.phase if self.route["mode"] == "match" else None,
+            matchPair=self.match_pair,
             ageMs={m: ages[k, m] for m, k in sources.items()},
             route=self.route,
             features=self.features,
@@ -367,6 +375,10 @@ class Trainer:
                 else kind + "." + key
             )
             self.samples[field] = (v, now)
+            if key == "watts":
+                if kind not in self.power_buffers:
+                    self.power_buffers[kind] = PowerBuffer()
+                self.power_buffers[kind].add(now, v)
 
     def update(self, _, data):
         try:
@@ -475,6 +487,9 @@ class Trainer:
         await self.notify(kind, client, char, packet)
 
     def clear_samples(self, kind, preserve_features=False):
+        self.power_buffers.pop(kind, None)
+        if kind in ("trainer", self.route["watts"]):
+            self.match = PowerMatch(self.route["sensitivity"])
         if kind == "trainer":
             if not preserve_features:
                 self.features = {}
@@ -739,7 +754,57 @@ class Trainer:
             raise
         finally:
             self.owner = self.target = self.sent = None
-            self.match = PowerMatch()
+            self.frame_start = None
+            self.match_pair = None
+            self.match = PowerMatch(self.route["sensitivity"])
+
+    def power_frame(self, state, now):
+        start = self.frame_start
+        self.frame_start = now
+        if start is None:
+            return None
+        frame = {
+            role: buffer.frame(start, now)
+            for role, buffer in self.power_buffers.items()
+            if "watts" in state["raw"].get(role, {})
+        }
+        frame["durationMs"] = round(1000 * (now - start))
+        return frame
+
+    def matched_target(self, target, state, now):
+        role = self.route["watts"]
+        trainer = state["raw"]["trainer"].get("watts")
+        if trainer is None:
+            raise ValueError("PowerMatch needs both trainer and meter watts")
+        meter = state["watts"]
+        stamps = (self.samples["watts"][1], self.samples[role + ".watts"][1])
+        # End both integrations at the older notification. Never extrapolate
+        # a lagging sensor to the newer one, or learn from a stale pair.
+        end = min(stamps)
+        pair = [
+            self.power_buffers[k].average(end - 1, end)
+            if k in self.power_buffers
+            else None
+            for k in ("trainer", role)
+        ]
+        aligned = None not in pair and min(trainer, meter) >= 30
+        self.match_pair = None
+        if aligned:
+            trainer, meter = pair
+            self.match_pair = [
+                round(trainer, 1),
+                round(meter, 1),
+                round(1000 * (now - end)),
+            ]
+        return self.match.correct(
+            target,
+            trainer,
+            meter,
+            now,
+            stamps=stamps,
+            aligned=aligned,
+            cadence=state["raw"][role].get("rpm", state["raw"]["trainer"].get("rpm")),
+        )
 
     async def control(self, owner, watts, *, start=False, motion=None):
         required = {self.route["watts"]}
@@ -798,6 +863,7 @@ class Trainer:
                     )
                 if not self.owner:
                     report("command", action="start", mode=mode)
+                frame = self.power_frame(state, now)
                 if mode != "free":
                     if self.features.get("erg" if mode == "match" else mode) is False:
                         raise ValueError(
@@ -808,24 +874,7 @@ class Trainer:
                     ):
                         raise ValueError("Trainer signal missing. Check Connections.")
                     if mode == "match":
-                        measured = state["raw"]["trainer"].get("watts")
-                        if measured is None:
-                            raise ValueError(
-                                "PowerMatch needs both trainer and meter watts"
-                            )
-                        watts = self.match.correct(
-                            watts,
-                            measured,
-                            state["watts"],
-                            now,
-                            stamps=(
-                                self.samples["watts"][1],
-                                self.samples[self.route["watts"] + ".watts"][1],
-                            ),
-                            cadence=state["raw"][self.route["watts"]].get(
-                                "rpm", state["raw"]["trainer"].get("rpm")
-                            ),
-                        )
+                        watts = self.matched_target(watts, state, now)
                         mode = "erg"
                     value = watts if mode == "erg" else self.route["level"]
                     client = self.clients["trainer"]
@@ -859,6 +908,7 @@ class Trainer:
                 self.last = time.monotonic()
                 self.alert = ""
                 self.owner = owner
+                return frame
             except BaseException as e:
                 report("control-error", mode=mode, reason=type(e).__name__)
                 await self.stop()
