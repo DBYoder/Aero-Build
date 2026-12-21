@@ -284,7 +284,7 @@ export async function checkBackup(
   file: Blob,
   signal?: AbortSignal,
 ): Promise<Contents> {
-  const onPhone = new Set(await store.keys("rides"));
+  const onPhone = new Set(await store.keys("logs"));
   const local = await workoutsOf(store);
   const rides = new Set<string>();
   const workouts = new Set<string>();
@@ -315,7 +315,8 @@ export async function restoreBackup(
   found: Contents,
   { settings, signal, onRide }: Options & { settings: boolean },
 ) {
-  const onPhone = new Set(await store.keys("rides"));
+  await settleRestore(store, storage);
+  const onPhone = new Set(await store.keys("logs"));
   const missing = new Set(found.newRides.filter((id) => !onPhone.has(id)));
   const total = missing.size;
   const journal = (value?: Journal): Change => ({ table: "library", key: JOURNAL, value });

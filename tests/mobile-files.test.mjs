@@ -9,6 +9,9 @@ import { fitBytes, fitFilename } from "../mobile/fit.ts";
 import { toBase64, writeFile } from "../mobile/files.ts";
 import { createRecords } from "../mobile/records.ts";
 import { createService } from "../mobile/service.ts";
+import { defaultProgressionLevels, generateTrainingPlan } from "../planner.mjs";
+import { BUILTIN } from "../builtin.mjs";
+import { workout as buildWorkout } from "../training.mjs";
 import { memoryStore } from "./memory-store.mjs";
 
 const vectors = JSON.parse(readFileSync(new URL("vectors/fit.json", import.meta.url), "utf8"));
@@ -190,6 +193,29 @@ describe("backup", () => {
     });
   });
 
+  test("keeps a real training plan whole", async () => {
+    const levels = defaultProgressionLevels(250, 61.5, "experienced");
+    const plan = generateTrainingPlan(
+      { startDate: "2026-12-21", longRideDays: [6, 0], restDays: [1], weeklyHours: 9.5, totalWeeks: 28,
+        eventDate: "2027-06-01", disciplineId: "gran_fondo", includeRampTest: true, ftp: 250, weightKg: 61.5 },
+      BUILTIN.map(buildWorkout),
+      levels,
+    );
+    const { config, phases, dayMeta } = plan;
+    assert.ok(Object.keys(dayMeta).length > 60);
+    const values = JSON.parse(JSON.stringify({
+      ...settings,
+      plans: Object.fromEntries(Object.keys(dayMeta).map((day) => [day, "x"])),
+      planMeta: { config, phases, dayMeta, createdAt: START },
+      profile: { ...settings.profile, progressionLevels: levels, experience: "experienced", lthr: 169 },
+      ftpRescueBanner: { originalFtp: 250, suggestedFtp: 240, suggestedMapRatio: null, summary: "Lower it" },
+    }));
+    const old = await phone([], [], values);
+    const next = await phone([], [], {});
+    await restore(next, await collect(createBackup(old.store, old.storage)));
+    assert.deepEqual(next.storage.values(), values);
+  });
+
   test("leaves out API keys", async () => {
     const old = await phone(["a"]);
     for (const key of ["credentials", "providers", "intervals"])
@@ -250,6 +276,25 @@ describe("backup", () => {
       assert.deepEqual(await everything(next), before, "write " + failing);
       assert.deepEqual(next.storage.values(), {});
     }
+  });
+
+  test("works after one that could not be undone", async () => {
+    const old = await phone(["a", "b", "c"]);
+    const backup = await collect(createBackup(old.store, old.storage));
+    const next = await phone([], [], {});
+    const { write } = next.store;
+    let writes = 0;
+    next.store.write = async (changes) => {
+      if (writes++ > 1) throw Error("no space");
+      return write(changes);
+    };
+    await assert.rejects(restore(next, backup), /no space/);
+    assert.deepEqual(await next.store.keys("rides"), ["a"]);
+    next.store.write = write;
+    assert.equal((await checkBackup(next.store, backup)).newRides.length, 3);
+    await restore(next, backup);
+    assert.equal((await next.record({ action: "logs" })).length, 3);
+    assert.deepEqual(await next.store.keys("rides"), ["a", "b", "c"]);
   });
 
   test("cancelling changes nothing", async () => {
