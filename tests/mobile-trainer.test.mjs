@@ -423,7 +423,6 @@ describe("Bluetooth setup", () => {
   test("wrong role is refused with a reason", async () => {
     await t.scan();
     await assert.rejects(t.connect("trainer", "crank"), /offers Cycling Power/);
-    await assert.rejects(t.connect("playLeft", "crank"), /not available on Android/);
     await assert.rejects(t.connect("power", "unknown"), /Scan Bluetooth again/);
   });
 });
@@ -467,6 +466,27 @@ describe("service", () => {
     assert.deepEqual(powerFrame.power, { mean: 210, events: [[0, 210]] });
     assert.equal(powerFrame.durationMs, 1000);
     assert.equal(target, 200);
+  });
+
+  test("the left half of a Zwift Ride comes along with the right one", async () => {
+    const t = new Trainer({});
+    t.listing = {
+      r: { roles: ["playRight"], zwiftKind: "rideRight" },
+      l: { roles: ["playLeft"], zwiftKind: "rideLeft" },
+    };
+    const made = [];
+    t.connect = async (kind, address) => {
+      made.push([kind, address]);
+      if (address === "l") throw Error("asleep");
+      t.wanted[kind] = address;
+    };
+    const service = createService(t, {});
+    await service.call("connect", { kind: "playRight", address: "r" });
+    assert.deepEqual(made, [["playRight", "r"], ["playLeft", "l"]]);
+    await service.call("connect", { kind: "playRight", address: "" });
+    assert.equal(made.length, 3);
+    t.listing = {};
+    await assert.rejects(service.call("connect-zwift"), /Connect-Zwift • No Zwift Ride or Play/);
   });
 
   test("recordings", async () => {

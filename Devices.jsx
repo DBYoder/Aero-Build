@@ -1,5 +1,6 @@
 import { availableMeter, meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
+import { NothingFound, PairingHelp, usePairing } from "./Pairing";
 import { android } from "./platform.mjs";
 import React, {
   useCallback,
@@ -219,7 +220,8 @@ export function useHardware(notify, active) {
         const rows = await api("scan", { protocol });
         setFound(rows);
         scanExpiry.current = setTimeout(() => setFound({}), 60000);
-        if (!Object.keys(rows).length)
+        // Android has its own help for an empty list.
+        if (!android && !Object.keys(rows).length)
           setError(
             "Nothing found. Wake your devices, close other cycling apps and scan again.",
           );
@@ -342,7 +344,7 @@ function Field({ label, children, extra }) {
     </label>
   );
 }
-function Card({ title, icon: Icon, children }) {
+export function Card({ title, icon: Icon, children }) {
   return (
     <section className="glass-1 rounded-3xl p-5 space-y-4 min-w-0 text-sm">
       <h2 className="flex items-center gap-2 text-base font-bold">
@@ -460,6 +462,7 @@ export function SensorPanel({ hw, imperial }) {
     setScanned(true);
     scan(protocol);
   }
+  const pairing = android ? usePairing(() => discover("ble")) : null;
   const available = Object.entries(found).filter(
     ([id]) => !Object.values(s.wanted).includes(id),
   );
@@ -662,8 +665,10 @@ export function SensorPanel({ hw, imperial }) {
             )}
           </select>
         </div>
+        {pairing?.blocker && <PairingHelp pairing={pairing} busy={busy} />}
         <div className="flex gap-2 items-center flex-wrap">
           <button
+            hidden={!!pairing?.blocker}
             onClick={() => discover("ble")}
             disabled={!!busy}
             className="action inline-flex gap-1 items-center"
@@ -726,11 +731,17 @@ export function SensorPanel({ hw, imperial }) {
               {e}
             </p>
           ))}
-        {scanned && !busy && !sensors.length && !hw.error && (
-          <p className="text-xs text-slate-300">
-            No other matching sensors found. Wake the device and scan again.
-          </p>
-        )}
+        {scanned && !busy && !sensors.length && !hw.error && !pairing?.blocker &&
+          (android ? (
+            <NothingFound
+              others={Object.keys(s.wanted).length > 0}
+              scan={() => discover("ble")}
+            />
+          ) : (
+            <p className="text-xs text-slate-300">
+              No other matching sensors found. Wake the device and scan again.
+            </p>
+          ))}
         {sensors.map(([id, row]) => (
           <DeviceRow key={id} id={id} row={row} hw={hw} />
         ))}
@@ -827,7 +838,7 @@ export function SensorPanel({ hw, imperial }) {
     </div>
   );
 }
-const commands = {
+export const commands = {
   playPause: "Play / pause",
   back: "Back",
   left: "Extend 1 min",
@@ -1414,19 +1425,15 @@ export default function Devices({ hw, profile, openSetup, openControls }) {
     <div className="grid xl:grid-cols-2 gap-5">
       <SensorPanel hw={hw} imperial={profile.imperial} />
       <div className="space-y-4">
-        {!android && (
-          <>
-            <MediaPanel hw={hw} />
-            <button
-              className="action flex gap-2 items-center text-emerald-300"
-              onClick={openControls}
-            >
-              <Gamepad2 size={16} />
-              Controller & keyboard settings
-            </button>
-            <Diagnostics hw={hw} />
-          </>
-        )}
+        {!android && <MediaPanel hw={hw} />}
+        <button
+          className="action flex gap-2 items-center text-emerald-300"
+          onClick={openControls}
+        >
+          <Gamepad2 size={16} />
+          {android ? "Controller settings" : "Controller & keyboard settings"}
+        </button>
+        {!android && <Diagnostics hw={hw} />}
         <button className="action text-cyan-300 flex gap-2" onClick={openSetup}>
           <Settings2 size={16} />
           AI & Intervals.icu settings
