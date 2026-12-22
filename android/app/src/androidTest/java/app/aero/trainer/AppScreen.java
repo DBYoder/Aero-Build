@@ -80,6 +80,8 @@ final class AppScreen implements AutoCloseable {
     /** From any tab. */
     void startRide() throws Exception {
         String button = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('%s'))";
+        // A ride that an earlier test left unfinished blocks the next one.
+        run("window.confirm = () => true; " + String.format(button, "Discard") + "?.click()");
         run(String.format(button, "Library") + ".click()");
         waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
         run(String.format(button, "Ride Now") + ".click()");
