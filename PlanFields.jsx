@@ -161,15 +161,20 @@ export function Phases({ phases, notes }) {
   );
 }
 
-const nth = { 3: "Every 3rd", 4: "Every 4th" };
+/** "Every 4 weeks", or "Every 3–4 weeks" when the blocks have different lengths. */
+const everyWeeks = (weeks) => {
+  const gaps = weeks.map((week, i) => week - (weeks[i - 1] ?? 0));
+  const [least, most] = [Math.min(...gaps), Math.max(...gaps)];
+  return weeks.length ? `Every ${least === most ? most : least + "–" + most} weeks` : "None";
+};
 export function HowBuilt({ preview }) {
-  const { long, hard, easyEvery } = preview.shape;
+  const { long, hard, easyWeeks } = preview.shape;
   return (
     <>
       <Phases phases={preview.phases} />
       {long !== undefined && <Row label="Long ride" value={DAY_NAMES[long]} />}
       {hard.length > 0 && <Row label="Harder rides" value={dayNames(hard)} />}
-      <Row label="Easy week" value={nth[easyEvery]} />
+      <Row label="Easy week" value={everyWeeks(easyWeeks)} />
       <Row label="Same ride length" note="Intervals get longer and harder" />
     </>
   );

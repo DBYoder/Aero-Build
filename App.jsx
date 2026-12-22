@@ -42,7 +42,7 @@ import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
 import {
-  defaultProgressionLevels,
+  riderLevels,
   calculateRampTestResult,
   computeLocalLoadState,
   createRampTestWorkout,
@@ -625,10 +625,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       })),
     ], {
       ignoreReadiness,
-      levels: {
-        ...defaultProgressionLevels(profile.ftp, profile.weightKg, profile.experience),
-        ...profile.progressionLevels,
-      },
+      levels: riderLevels(profile),
     });
   const coachRec = useMemo(
     () => findWorkouts(pref, override?.pref === pref && override.loadState === loadState),
@@ -857,6 +854,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         setProfile((prev) => ({
           ...prev,
           progressionLevels: adaptation.updatedLevels,
+          levelsFtp: prev.ftp,
         }));
         if (adaptation.ftpRescueSuggested) {
           setFtpRescueBanner({

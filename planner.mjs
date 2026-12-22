@@ -64,7 +64,7 @@ export const DISCIPLINES = [
     name: "Gran Fondo / Gravel",
     build: "sustained_build",
     specialty: "gran_fondo",
-    keyZonesBuild: ["sweet", "threshold", "tempo"],
+    keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["sweet", "threshold", "vo2"],
     desc: "Muscular endurance and aerobic efficiency for multi-hour rides and gravel.",
   },
@@ -84,7 +84,7 @@ export const DISCIPLINES = [
     name: "Time Trial",
     build: "sustained_build",
     specialty: "time_trial",
-    keyZonesBuild: ["threshold", "sweet", "tempo"],
+    keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["threshold", "sweet", "threshold"],
     desc: "Unrelenting sustained power at and near FTP with aero pacing durability.",
   },
@@ -156,7 +156,7 @@ export const DISCIPLINES = [
     name: "Olympic Triathlon (Bike)",
     build: "sustained_build",
     specialty: "tri_olympic",
-    keyZonesBuild: ["sweet", "threshold", "tempo"],
+    keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["threshold", "sweet", "tempo"],
     desc: "Sustained aerobic bike power balanced with multisport recovery.",
   },
@@ -390,29 +390,23 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
 // ============================================================================
 // 5. PERIODIZED TRAINING PLAN GENERATOR
 // ============================================================================
-function allocatePhases(totalWeeks, disciplineId) {
-  if (disciplineId === "general_fitness") {
+/** `event` is the number of days before the event in the last week, or 0 without one. */
+function allocatePhases(totalWeeks, disciplineId, event) {
+  if (disciplineId === "general_fitness" && !event) {
     const base = Math.max(4, Math.round(totalWeeks * 0.55));
-    const build = Math.max(0, totalWeeks - base);
-    return { base, build, specialty: 0, taper: 0 };
+    return { base, build: Math.max(0, totalWeeks - base), specialty: 0, taper: 0 };
   }
-  if (totalWeeks <= 6) {
-    const taper = totalWeeks >= 4 ? 1 : 0;
-    const build = Math.max(2, totalWeeks - taper);
-    return { base: 0, build, specialty: 0, taper };
-  }
-  if (totalWeeks <= 11) {
-    const taper = 1;
-    const base = Math.max(3, Math.floor((totalWeeks - taper) * 0.45));
-    const build = Math.max(3, totalWeeks - taper - base);
-    return { base, build, specialty: 0, taper };
-  }
-  const taper = totalWeeks >= 16 ? 2 : 1;
+  // The taper takes 7 to 14 days, also when the event is in the middle of a week.
+  const taper = totalWeeks >= 16 || (event && event < 7) ? 2 : 1;
   const rem = totalWeeks - taper;
+  if (totalWeeks <= 6) return { base: 0, build: rem, specialty: 0, taper };
+  if (totalWeeks <= 11) {
+    const base = Math.max(3, Math.floor(rem * 0.45));
+    return { base, build: rem - base, specialty: 0, taper };
+  }
   const specialty = Math.min(6, Math.max(3, Math.round(rem * 0.28)));
   const build = Math.min(8, Math.max(4, Math.round(rem * 0.35)));
-  const base = Math.max(4, rem - build - specialty);
-  return { base, build, specialty, taper };
+  return { base: rem - build - specialty, build, specialty, taper };
 }
 
 function workoutMatchesCategory(w, cat) {
@@ -430,14 +424,15 @@ function workoutMatchesCategory(w, cat) {
 
 /** Each kind of hard ride from level 1 to level 10: the minutes at work, the minutes
  * of an interval, and its power in % of FTP. `floor` is the power that counts as work,
+ * `core` the power that most of the work should have,
  * `step` the rise in power for a new block, and `share` the most work in a ride. */
 const PROGRESS = {
-  tempo: { floor: 76, step: 2, work: [16, 100], minutes: [8, 40], power: [78, 87], share: 0.67 },
-  sweet: { floor: 84, step: 1.5, work: [15, 80], minutes: [5, 25], power: [88, 94], share: 0.67 },
-  threshold: { floor: 91, step: 1.5, work: [12, 60], minutes: [4, 20], power: [95, 102], share: 0.6 },
-  vo2: { floor: 106, step: 2.5, work: [8, 30], minutes: [1, 5], power: [108, 118], share: 0.33 },
-  anaerobic: { floor: 118, step: 7, work: [2, 10], minutes: [0.4, 1.2], power: [122, 150], share: 0.15 },
-  sprint: { floor: 121, step: 10, work: [1, 5], minutes: [0.15, 0.6], power: [150, 200], share: 0.08 },
+  tempo: { floor: 76, core: 76, step: 2, work: [16, 100], minutes: [8, 40], power: [78, 87], share: 0.67 },
+  sweet: { floor: 84, core: 86, step: 1.5, work: [15, 80], minutes: [5, 25], power: [88, 94], share: 0.67 },
+  threshold: { floor: 91, core: 95, step: 1.5, work: [12, 60], minutes: [4, 20], power: [95, 102], share: 0.6 },
+  vo2: { floor: 106, core: 106, step: 2.5, work: [8, 30], minutes: [1, 5], power: [108, 118], share: 0.33 },
+  anaerobic: { floor: 118, core: 121, step: 7, work: [2, 10], minutes: [0.4, 1.2], power: [122, 150], share: 0.15 },
+  sprint: { floor: 121, core: 140, step: 10, work: [1, 5], minutes: [0.15, 0.6], power: [150, 200], share: 0.08 },
 };
 /** The most minutes at work that coaches give a rider in one session. */
 const MOST_WORK = {
@@ -499,15 +494,14 @@ function aimFor(category, limit, progress, weekRole, experience) {
     return { intensity: category === "recovery" ? 0.5 : easy };
   }
   const at = ([from, to], level) => from + ((to - from) * (Math.min(10, level) - 1)) / 9;
-  const cap = (MOST_WORK[experience] || MOST_WORK.intermediate)[category];
-  const most = Math.min(cap, kind.share * limit);
+  const most = Math.min(MOST_WORK[experience][category], kind.share * limit);
   const { start, longer, longerInAll, harder } = progress;
   const top = 1 + (9 * (most - kind.work[0])) / (kind.work[1] - kind.work[0]);
   // A long plan takes smaller steps, so that it doesn't run out of them.
   const step = Math.max(0, Math.min(LEVELS_A_WEEK, (top - start) / Math.max(1, longerInAll)));
   const work = Math.min(most, at(kind.work, start + step * longer));
   const goal = {
-    cap,
+    most,
     work,
     minutes: Math.min(work, at(kind.minutes, start + Math.max(step, LEVELS_A_WEEK / 2) * longer)),
     power: Math.min(kind.power[1], at(kind.power, 1 + (start - 1) / 3) + kind.step * harder),
@@ -515,6 +509,23 @@ function aimFor(category, limit, progress, weekRole, experience) {
   // Before an event: half the work.
   return weekRole === "Taper" ? { ...goal, work: work / 2, minutes: goal.minutes / 2 } : goal;
 }
+
+/** Whether a rider can finish it. Work above threshold uses up a reserve of about
+ * 75 seconds at FTP, and easier riding slowly fills it again (W' balance). */
+function canFinish(w) {
+  const full = 75;
+  let left = full;
+  for (const { durationSec, pctFtp } of w.intervals) {
+    const over = (pctFtp - 103) / 100;
+    if (over > 0) left -= over * durationSec;
+    else left = full - (full - left) * Math.exp((0.75 * over * durationSec) / full);
+    if (left < full * 0.05) return false;
+  }
+  return true;
+}
+
+const minutesFrom = (w, pct) =>
+  w.intervals.reduce((n, b) => n + (b.pctFtp >= pct ? b.durationSec / 60 : 0), 0);
 
 const sorted = new WeakMap();
 /** The workouts of a category with their effort. Sorting out thousands of workouts
@@ -524,6 +535,7 @@ function workoutsIn(library, category) {
   sorted.set(library, known);
   return (known[category] ??= library
     .filter((w) => !w.isTrainerTest && w.durationMin > 0 && workoutMatchesCategory(w, category))
+    .filter(canFinish)
     .map((w) => {
       if (!PROGRESS[category]) return { w };
       const effort = intervalEffort(w, category);
@@ -531,6 +543,18 @@ function workoutsIn(library, category) {
         w,
         effort,
         level: effort.work && difficulty(effort, category),
+        core: minutesFrom(w, PROGRESS[category].core) / effort.work,
+        tooMuch: Object.fromEntries(
+          Object.entries(MOST_WORK).map(([experience, most]) => [
+            experience,
+            effort.work > most[category] * 1.05 ||
+              // All the work in it counts, whatever its name.
+              minutesFrom(w, 84) > most.sweet * 1.4 ||
+              minutesFrom(w, 95) > most.threshold * 1.15 ||
+              minutesFrom(w, 106) > most.vo2 * 1.15 ||
+              minutesFrom(w, 121) > most.anaerobic * 1.15,
+          ]),
+        ),
         logWork: Math.log(effort.work),
         logMinutes: Math.log(effort.minutes),
       };
@@ -541,7 +565,7 @@ function workoutsIn(library, category) {
 /** `library` has the workouts, `fits` says which are allowed, and
  * `last` has the effort of the latest ride in each category. The intensity of the
  * whole ride stays `below` the given one, if it has intervals. */
-function pickWorkout({ library, fits, category, limit, aim, recentIds, last, below = 9 }) {
+function pickWorkout({ library, fits, category, limit, aim, recent, last, experience, below = 9 }) {
   const fallbacks = {
     sprint: ["sprint", "anaerobic", "vo2"],
     anaerobic: ["anaerobic", "vo2", "threshold"],
@@ -559,10 +583,15 @@ function pickWorkout({ library, fits, category, limit, aim, recentIds, last, bel
     const goalMinutes = Math.log(goal.minutes);
     const before = last[cat];
     const levelBefore = before && difficulty(before, cat);
+    const full =
+      before &&
+      Math.min(goal.work, before.work) >= goal.most * 0.88 &&
+      goal.power <= before.power + PROGRESS[cat].step / 2;
     let best = null;
     let least = Infinity;
-    for (const { w, effort, level, logWork, logMinutes } of workoutsIn(library, cat)) {
-      if (!fits(w)) continue;
+    for (const { w, effort, level, core, tooMuch, logWork, logMinutes } of workoutsIn(library, cat)) {
+      // Rather an easier kind of ride than too much for this rider.
+      if (!fits(w) || (goal.minutes && tooMuch[experience])) continue;
       let off = (3 * (limit - w.durationMin)) / limit;
       if (off >= least) continue;
       if (goal.minutes) {
@@ -571,22 +600,36 @@ function pickWorkout({ library, fits, category, limit, aim, recentIds, last, bel
           1.5 * Math.abs(logMinutes - goalMinutes) +
           (0.8 * Math.abs(effort.power - goal.power)) / PROGRESS[cat].step;
         if (effort.minutes > PROGRESS[cat].minutes[1] * 1.1) off += 3;
-        if (effort.work > goal.cap * 1.05) off += 5;
+        off += 4 * Math.max(0, 0.7 - core);
         // Not easier than the last one, and no big jump.
         if (before) {
-          if (effort.work < before.work * 0.95) off += 2;
-          // 3x15 may follow 2x20: a little shorter, but more in all.
-          const more = effort.work >= before.work * 1.08;
-          if (effort.minutes < before.minutes * (more ? 0.7 : 0.95)) off += 2;
-          if (effort.power < before.power - PROGRESS[cat].step / 4) off += 2;
           const step = level - levelBefore;
-          off += 6 * Math.max(0, step - 0.7, -0.1 - step) + (step < 0.1 ? 2 : 0);
+          if (full) {
+            // No room for more: another workout that is about as hard.
+            off += 6 * Math.max(0, Math.abs(step) - 0.4);
+          } else {
+            if (effort.work < before.work * 0.95) off += 2;
+            // 3x15 may follow 2x20: a little shorter, but more in all.
+            const more = effort.work >= before.work * 1.08;
+            if (effort.minutes < before.minutes * (more ? 0.7 : 0.95)) off += 2;
+            if (effort.power < before.power - PROGRESS[cat].step / 4) off += 2;
+            off += 6 * Math.max(0, step - 0.7, -0.1 - step) + (step < 0.1 ? 2 : 0);
+          }
         }
       } else {
         off += Math.abs(w.ifVal - goal.intensity) * 40;
       }
-      if (off < least && recentIds.includes(w.id)) off += 2;
-      if (off >= least || (goal.minutes && below < 9 && fitWorkout(w, limit).ifVal > below)) continue;
+      // The same workout may come back, but not three times in a row.
+      for (const id of recent[cat] || []) if (id === w.id) off += 3;
+      if (recent[cat]?.[0] === w.id) off += recent[cat][1] === w.id ? 20 : 1;
+      if (off >= least) continue;
+      if (goal.minutes) {
+        const { ifVal } = fitWorkout(w, limit);
+        if (ifVal > below) continue;
+        // The whole ride should feel like the last one too, not only its intervals.
+        if (before?.limit === limit) off += 40 * Math.max(0, Math.abs(ifVal - before.ifVal) - 0.04);
+        if (off >= least) continue;
+      }
       [least, best] = [off, w];
     }
     if (best) return [best, cat];
@@ -645,6 +688,22 @@ function shapeWeek(dayMinutes, mostHard) {
   return { days, long, hard: hard.sort((a, b) => afterLong(a) - afterLong(b)) };
 }
 
+/** The easy weeks among `weeks` of training: about every `cycle` weeks. Before a taper,
+ * which is easy too, there are at least two weeks of training. */
+function easyWeeks(weeks, cycle, taper) {
+  if (!taper) return Array.from({ length: Math.floor(weeks / cycle) }, (_, i) => (i + 1) * cycle);
+  let easy = Math.max(0, Math.round((weeks + 1) / cycle) - 1);
+  const shortest = Math.floor((weeks - easy) / (easy + 1));
+  if (easy && shortest < 2 && Math.ceil((weeks - easy + 1) / easy) <= cycle) easy--;
+  // The first blocks are the longer ones, because they are the lightest.
+  const training = weeks - easy;
+  let week = 0;
+  return Array.from({ length: easy }, (_, i) => {
+    week += Math.floor(training / (easy + 1)) + (i < training % (easy + 1) ? 1 : 0) + 1;
+    return week;
+  });
+}
+
 export function generateTrainingPlan(config, library, progressionLevels = null) {
   const {
     startDate = dayKey(),
@@ -653,24 +712,27 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     eventDate = "",
     disciplineId = "general_fitness",
     baseStyle = "general",
-    experience = "intermediate",
+    experience: chosen = "intermediate",
     mastersMode = false,
     includeRampTest = false,
     ftp = 200,
     weightKg = 75,
   } = config;
 
+  const experience = MOST_WORK[chosen] ? chosen : "intermediate";
   let totalWeeks = Math.max(4, Math.min(28, Math.round(Number(rawWeeks) || 12)));
+  let lastDays = 0; // Days before the event in the last week
   if (eventDate && eventDate > startDate) {
     const diffDays = Math.round(
       (new Date(eventDate + "T12:00:00") - new Date(startDate + "T12:00:00")) / 86400e3,
     );
     totalWeeks = Math.max(4, Math.min(28, Math.ceil(diffDays / 7)));
+    lastDays = diffDays > totalWeeks * 7 ? 0 : diffDays % 7 || 7;
   }
 
   const discipline = DISCIPLINES.find((d) => d.id === disciplineId) || DISCIPLINES[0];
   const levels = progressionLevels || defaultProgressionLevels(ftp, weightKg, experience);
-  const phases = allocatePhases(totalWeeks, discipline.id);
+  const phases = allocatePhases(totalWeeks, discipline.id, lastDays);
   const isMastersOrBeginner = mastersMode || experience === "beginner";
   const cycleLen = isMastersOrBeginner ? 3 : 4; // 2:1 vs 3:1
   const weeklyHours = Object.values(dayMinutes).reduce((n, m) => n + m, 0) / 60;
@@ -683,20 +745,20 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   const weeks = [];
   const planMap = {};
   const dayMeta = {};
-  const recentIds = [];
+  const recent = {}; // The latest workouts of each category
   const rampWorkout = createRampTestWorkout(ftp);
   // On the first day with time for it. Rides before the test are easy.
   let rampDue =
     includeRampTest && Object.values(dayMinutes).some((m) => m >= rampWorkout.durationMin);
   let prevDayWasKey = false;
 
+  const easy = easyWeeks(totalWeeks - phases.taper, cycleLen, phases.taper);
   const outline = Array.from({ length: totalWeeks }, (_, wk) => {
     let phase = "Taper";
     if (wk < phases.base) phase = "Base";
     else if (wk < phases.base + phases.build) phase = "Build";
     else if (wk < phases.base + phases.build + phases.specialty) phase = "Specialty";
-    const isDeload = phase !== "Taper" && (wk + 1) % cycleLen === 0;
-    const weekRole = phase === "Taper" ? "Taper" : isDeload ? "Deload" : "Build";
+    const weekRole = phase === "Taper" ? "Taper" : easy.includes(wk + 1) ? "Deload" : "Build";
 
     let keyFocus = [];
     if (phase === "Base") {
@@ -800,7 +862,8 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         category: cat,
         limit,
         aim: (c) => aimFor(c, limit, progressOf(c, wk), weekRole, experience),
-        recentIds: recentIds.slice(-6),
+        recent,
+        experience,
         last: weekRole === "Build" ? last : {},
         below: weekRole === "Taper" ? (usual[dow]?.ifVal ?? 9) - 0.03 : 9,
       });
@@ -808,12 +871,13 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         const picked = fitWorkout(found, limit);
         if (weekRole === "Build") {
           usual[dow] = { cat: foundIn, ifVal: picked.ifVal };
-          if (PROGRESS[foundIn]) last[foundIn] = intervalEffort(found, foundIn);
+          if (PROGRESS[foundIn])
+            last[foundIn] = { ...intervalEffort(found, foundIn), limit, ifVal: picked.ifVal };
         }
         if (picked.isKeyStress) hardDays++;
         // The label is for the workout found, which may be of another category.
         cat = picked.zone > 2 ? foundIn : picked.zone === 1 ? "recovery" : "endurance";
-        recentIds.push(found.id);
+        recent[foundIn] = [found.id, ...(recent[foundIn] || [])].slice(0, 4);
         planMap[dk] = picked.id;
         prevDayWasKey = Boolean(picked.isKeyStress);
         const slotLabel =
@@ -856,7 +920,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     },
     phases,
     /** How a normal week looks, for the rider. */
-    shape: { ...shape, maxHard: maxKeySessions, easyEvery: cycleLen, weeklyHours },
+    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours },
     weeks,
     planMap,
     dayMeta,
@@ -867,11 +931,29 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
 // ============================================================================
 // 6. ADAPTIVE-LITE POST-RIDE PROGRESSION & 3-OF-5 INFLATED-FTP RESCUE
 // ============================================================================
+const EXPERIENCE = ["beginner", "intermediate", "experienced"];
+/** The levels that a rider has now. Levels belong to an FTP: at a higher one every
+ * workout has more watts, so the levels go down, about 1 for 5% more FTP. And they
+ * follow a new choice of experience. */
+export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg, experience = profile.experience } = {}) {
+  const ftp = Number(chosen) || profile.ftp || 200; // The field may be empty for a moment
+  const standard = defaultProgressionLevels(ftp, weightKg, experience);
+  if (!profile.progressionLevels) return standard;
+  const less = 20 * Math.max(0, ftp / (profile.levelsFtp || ftp) - 1);
+  const change = EXPERIENCE.indexOf(experience || "intermediate") - EXPERIENCE.indexOf(profile.experience || "intermediate");
+  return Object.fromEntries(
+    Object.entries({ ...standard, ...profile.progressionLevels }).map(([kind, level]) => {
+      const usual = standard[kind] ?? level;
+      let now = Math.max(Math.min(level, usual), level - less);
+      if (change < 0) now = Math.min(now, usual);
+      if (change > 0) now = Math.max(now, usual);
+      return [kind, +now.toFixed(1)];
+    }),
+  );
+}
+
 export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []) {
-  const levels = {
-    ...defaultProgressionLevels(profile.ftp, profile.weightKg, profile.experience),
-    ...(profile.progressionLevels || {}),
-  };
+  const levels = riderLevels(profile);
   const zoneKey = workout.isSweetSpot
     ? "sweet"
     : ["", "endurance", "endurance", "tempo", "threshold", "vo2", "anaerobic", "sprint"][

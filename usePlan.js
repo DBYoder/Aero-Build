@@ -3,9 +3,9 @@ import {
   addDaysStr,
   createRampTestWorkout,
   defaultDayMinutes,
-  defaultProgressionLevels,
   generateTrainingPlan,
   mergeSchedule,
+  riderLevels,
 } from "./planner.mjs";
 import { dayKey } from "./training.mjs";
 
@@ -69,9 +69,7 @@ export function usePlan({
   const [replaceFuture, setReplaceFuture] = useState(false);
 
   const preview = useMemo(() => {
-    const levels =
-      profile.progressionLevels ||
-      defaultProgressionLevels(ftp, weightKg, experience);
+    const levels = riderLevels(profile, { ftp, weightKg, experience });
     return generateTrainingPlan(
       {
         startDate: startDate || dayKey(),
@@ -103,7 +101,7 @@ export function usePlan({
     ftp,
     weightKg,
     library,
-    profile.progressionLevels,
+    profile,
   ]);
 
   async function handleIntervalsPull() {
@@ -146,9 +144,8 @@ export function usePlan({
       lthr: Number(lthr) || profile.lthr,
       experience,
       mastersMode,
-      progressionLevels:
-        profile.progressionLevels ||
-        defaultProgressionLevels(ftp, weightKg, experience),
+      progressionLevels: riderLevels(profile, { ftp, weightKg, experience }),
+      levelsFtp: ftp,
       saved: true,
     });
   }
