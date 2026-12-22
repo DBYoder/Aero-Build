@@ -1,6 +1,7 @@
 // FIT export, files that leave the app, and backups on Android. The FIT vectors
 // come from the desktop code (tests/test_vectors.py).
 import assert from "node:assert/strict";
+import { controlDefaults } from "../shared/controls.ts";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -72,6 +73,7 @@ const settings = {
   },
   ftpRescueBanner: null,
   route: { mode: "erg", watts: "power", wheel: 2105, level: 0 },
+  controls: { workoutMap: { ...controlDefaults.workoutMap, a: "right" } },
 };
 
 async function phone(rides, workouts = [], values = settings) {
@@ -417,12 +419,14 @@ describe("a file from outside", () => {
       "favorites": "all", "plans": { "someday": "w" },
       "planMeta": { "config": { "restDays": "x", "totalWeeks": 1e9, "weeklyHours": 6 },
         "phases": { "base": 3 }, "dayMeta": {} },
-      "ftpRescueBanner": { "summary": {} }, "route": [1], "credentials": "x"
+      "ftpRescueBanner": { "summary": {} }, "route": [1], "credentials": "x",
+      "controls": { "workoutMap": { "a": "constructor", "b": "right", "zz": "left" }, "combo": "F1" }
     }`);
     await restore(next, file([{ settings: hostile }]));
     assert.deepEqual(next.storage.values(), {
       profile: { name: "Ada", ftp: 250, maxHr: 190, later: 7 },
       planMeta: { phases: { base: 3 }, dayMeta: {}, config: { weeklyHours: 6 } },
+      controls: { workoutMap: { ...controlDefaults.workoutMap, b: "right" } },
     });
   });
 });
