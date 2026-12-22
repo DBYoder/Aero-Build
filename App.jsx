@@ -35,6 +35,7 @@ import {
 
 import Month from "./Month";
 import Planner from "./Planner.jsx";
+import MobilePlanner from "./MobilePlanner.jsx";
 import {
   defaultProgressionLevels,
   calculateRampTestResult,
@@ -1651,7 +1652,7 @@ function AeroTrainerApp() {
           {/* TAB 2: FILTERABLE WORKOUT LIBRARY                              */}
           {/* ============================================================== */}
           {activeTab === "planner" && (
-            <Planner
+            <PlanScreen
               profile={profile}
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}
@@ -3267,6 +3268,8 @@ function AeroTrainerApp() {
     </div>
   );
 }
+
+const PlanScreen = android ? MobilePlanner : Planner;
 
 export default function App() {
   return (
