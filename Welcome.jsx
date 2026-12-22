@@ -1,0 +1,287 @@
+// The setup on first start: the rider, their FTP, and which connections to use.
+// Intervals.icu comes first, because it can fill in the rider. What the rider
+// turns off here stays out of every screen. Settings can change it.
+import React, { useEffect, useState } from "react";
+import { Check } from "lucide-react";
+import { useBack } from "./back.mjs";
+import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
+import { ExperienceField, Field, Row, UnitsField, WeightField } from "./Menu.jsx";
+import { guessFtp } from "./planner.mjs";
+import { coaches } from "./Providers";
+import Setup from "./Setup.jsx";
+
+function Points({ items }) {
+  return (
+    <ul className="welcome-points">
+      {items.map((text) => (
+        <li key={text}>
+          <Check size={20} /> {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `newRider` is the profile that nobody has filled in. `trainer` is true when
+ * a ramp test can start, and `onDone` hears whether to go on to one. */
+export default function Welcome({
+  p,
+  profile,
+  newRider,
+  setProfile,
+  connect,
+  syncing,
+  importedFtp,
+  workouts,
+  adding,
+  trainer,
+  onDone,
+}) {
+  const [step, setStep] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [linked, setLinked] = useState(""); // The key that works.
+  const [known, setKnown] = useState(""); // The coach that a rider had before.
+  const [problem, setProblem] = useState("");
+  const [typed, setTyped] = useState({}); // What the rider filled in here.
+  const key = p.data.intervals?.trim();
+  const icu = !!key && linked === key;
+  const coach = p.works || (p.ready && known === p.door);
+
+  // A rider who updates Aero may have both already.
+  useEffect(() => {
+    if (!p.restored) return;
+    setLinked(key || "");
+    if (p.ready) setKnown(p.door);
+  }, [p.restored]);
+  /** `data` replaces the settings that are saved. */
+  function go(next, data) {
+    p.keep(data);
+    setProblem("");
+    setOpen(false);
+    setStep(next);
+  }
+  function back() {
+    if (open) setOpen(false);
+    else go(step - 1);
+  }
+  useBack(step > 0 || open, back);
+  function use(name, on) {
+    setProfile((old) => ({ ...old, [name]: on }));
+    if (on) setOpen(true);
+    else go(step + 1);
+  }
+  async function link() {
+    setProblem("");
+    const error = await connect();
+    if (!error) p.keep();
+    setLinked(error ? "" : key);
+    setProblem(error);
+  }
+
+  // A placeholder must not look like something the rider said.
+  const told = { ftp: profile.saved ? profile.ftp : importedFtp };
+  for (const name of ["name", "weightKg", "maxHr", "restingHr"])
+    told[name] = profile.saved || profile[name] !== newRider[name] ? profile[name] : null;
+  const rider = {
+    ...told,
+    // Pounds without a choice would be read as kilograms.
+    imperial: profile.imperial ?? /-(US|LR|MM)\b/.test(navigator.language),
+    experience: profile.experience,
+    ...typed,
+  };
+  const type = (name) => (value) => setTyped((old) => ({ ...old, [name]: value }));
+  function keepRider() {
+    const { ftp, ...about } = rider;
+    const given = Object.entries(about).filter(([, value]) => value != null);
+    setProfile((old) => ({ ...old, ...Object.fromEntries(given) }));
+    go(step + 1);
+  }
+  function keepFtp(test) {
+    const ftp = rider.ftp ?? guessFtp(profile.weightKg, profile.experience);
+    setProfile((old) => ({ ...old, ftp, saved: !test }));
+    go(step + 1);
+  }
+
+  const next = { label: "Continue", run: () => go(step + 1) };
+  // What doesn't work yet must not look connected afterwards.
+  const later = (data) => ({ label: "Later", run: () => go(step + 1, { ...p.data, ...data }) });
+  const off = (name) => ({ label: "Turn off", run: () => use(name, false) });
+  const view = [
+    icu
+      ? {
+          title: "Intervals.icu is connected",
+          main: next,
+          other: off("useIntervals"),
+        }
+      : open
+        ? {
+            title: "Connect Intervals.icu",
+            body: (
+              <div className="menu-rows">
+                <IntervalsFields p={p} />
+              </div>
+            ),
+            status: problem,
+            main: { label: syncing ? "Connecting…" : "Connect", run: link, disabled: !key || syncing },
+            other: later({ intervals: "" }),
+          }
+        : {
+            title: "Do you use Intervals.icu?",
+            body: (
+              <Points
+                items={[
+                  "Fills in your rider profile",
+                  "Your fitness, sleep and HRV in Aero",
+                  "Your rides uploaded when you finish",
+                ]}
+              />
+            ),
+            main: { label: "Connect it", run: () => use("useIntervals", true) },
+            other: { label: "No thanks", run: () => use("useIntervals", false) },
+          },
+    {
+      title: "About you",
+      body: (
+        <div className="menu-rows">
+          <UnitsField imperial={rider.imperial} onChange={type("imperial")} />
+          <Field label="Name" type="text" live value={rider.name} onChange={type("name")} />
+          <WeightField live imperial={rider.imperial} value={rider.weightKg} onChange={type("weightKg")} />
+          <ExperienceField value={rider.experience} onChange={type("experience")} />
+          <Field
+            label="Max heart rate"
+            note="Optional"
+            unit="bpm"
+            min={90}
+            max={240}
+            live
+            value={rider.maxHr}
+            onChange={type("maxHr")}
+          />
+          <Field
+            label="Resting heart rate"
+            note="Optional"
+            unit="bpm"
+            min={25}
+            max={160}
+            live
+            value={rider.restingHr}
+            onChange={type("restingHr")}
+          />
+        </div>
+      ),
+      status: rider.weightKg == null && "Add your weight to continue.",
+      main: { label: "Continue", run: keepRider, disabled: rider.weightKg == null },
+      other: rider.weightKg == null && { label: "Later", run: keepRider },
+    },
+    {
+      title: "Do you know your FTP?",
+      body: (
+        <div className="menu-rows">
+          <Field
+            label="FTP"
+            note={rider.ftp && rider.ftp === importedFtp ? "From Intervals.icu" : "An estimate is fine"}
+            unit="W"
+            min={50}
+            max={600}
+            live
+            value={rider.ftp}
+            onChange={type("ftp")}
+          />
+          {importedFtp && importedFtp !== rider.ftp && (
+            <Row label={`Use ${importedFtp} W`} note="From Intervals.icu" onClick={() => type("ftp")(importedFtp)} />
+          )}
+        </div>
+      ),
+      status: "Your best power for an hour. Not sure? Take a ramp test.",
+      main: { label: "Continue", run: () => keepFtp(false), disabled: rider.ftp == null },
+      other: { label: "Take a ramp test", run: () => keepFtp(true) },
+    },
+    coach
+      ? {
+          title: "Your AI coach is ready",
+          body: (
+            <div className="menu-rows">
+              <CoachFields p={p} />
+            </div>
+          ),
+          status: coachPrivacy(p),
+          main: next,
+          other: off("useAi"),
+        }
+      : open
+        ? {
+            title: "Set up your AI coach",
+            body: (
+              <div className="menu-rows">
+                <CoachFields p={p} brief />
+              </div>
+            ),
+            status: p.result || coachPrivacy(p),
+            main: {
+              label: p.testing ? "Connecting…" : "Connect",
+              run: p.test,
+              disabled: p.testing || p.provider === "Local",
+            },
+            other: later({ provider: "Local" }),
+          }
+        : {
+            title: "Want an AI coach?",
+            body: (
+              <Points
+                items={[
+                  "Say how you feel in your own words before a ride",
+                  "Get a workout that fits",
+                  "Works with your own key, from Google, OpenAI or Anthropic",
+                ]}
+              />
+            ),
+            main: { label: "Set it up", run: () => use("useAi", true) },
+            other: { label: "No thanks", run: () => use("useAi", false) },
+          },
+    !profile.saved
+      ? {
+          title: "Find your FTP",
+          body: (
+            <Points
+              items={[
+                "Starts easy, then harder every minute",
+                "Stop when you can’t go on",
+                "About 20 minutes on your trainer",
+              ]}
+            />
+          ),
+          status: `Until then, Aero uses ${profile.ftp} W.`,
+          main: { label: trainer ? "Start ramp test" : "Connect your trainer", run: () => onDone(true) },
+          other: { label: "Later", run: () => onDone(false) },
+        }
+      : {
+          title: "You’re all set",
+          body: (
+            <div className="menu-rows">
+              <Row label="FTP" value={profile.ftp + " W"} />
+              <Row
+                label="Intervals.icu"
+                value={profile.useIntervals === false ? "Off" : icu ? "Connected" : "Not connected"}
+              />
+              <Row
+                label="AI coach"
+                value={profile.useAi === false ? "Off" : coach ? coaches[p.provider] : "Not set up"}
+              />
+              <Row label="Workouts" value={adding ? "Adding…" : workouts.toLocaleString()} />
+            </div>
+          ),
+          status: "You can change this later.",
+          main: { label: "Let’s ride", run: () => onDone(false) },
+        },
+  ];
+
+  return (
+    <Setup
+      name="Set up Aero"
+      head={step === 0 && !open ? "Welcome to Aero" : `Step ${step + 1} of ${view.length}`}
+      page={step + "-" + open}
+      view={view[step]}
+      onBack={step > 0 || open ? back : null}
+    />
+  );
+}

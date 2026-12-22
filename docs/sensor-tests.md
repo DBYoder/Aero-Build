@@ -30,7 +30,11 @@ For an independent comparison, record the same external meter on a head unit in 
 
 ### Checking a carried correction
 
-Use Balanced first. Let a steady effort establish a difference between the trainer and selected meter. On a target change Aero scales the last **applied** correction to the new target. For example, a 200 W target corrected to 208 W gives a 4% correction, so a 300 W target starts at 312 W. The table's step and timing limits apply to subsequent adjustments. Short changes do not repeatedly round the stored ratio. A fixed watt discrepancy may be overcorrected when the target rises.
+Use Balanced first. Let a steady effort establish a difference between the trainer and selected meter. On a target change Aero scales the last **applied** correction to the new target. For example, a 200 W target corrected to 208 W gives a 4% correction, so a 300 W target starts at 312 W. The table's step and timing limits apply to subsequent adjustments. Short changes do not repeatedly round the stored ratio.
+
+One effort can't show whether that difference is 4% or a fixed 8 W, and a fixed difference is overcorrected when the target rises. Once Aero has verified the difference at two targets, it fits a line through them and starts the next target from that line. The fit prefers a proportional difference until the targets are tens of watts apart. Each effort counts for less as it ages and drops out after five minutes, because the difference also drifts as a trainer warms up. The correction limits stay the same.
+
+To check the split, hold 150 W and 250 W for two minutes each, then step to 120 W. A fixed 10 W difference should start that step near 128 W. A 4% difference should start it near 125 W.
 
 Check the first command of each 30-second interval in Sensor CSV. Compare changes in recorded watts against an independent meter recording and perceived surging. Test a brief coast and a Quick settings pause separately. Pause must release the trainer. Start again with Play and check the carried command. Device identity, meter slot, ride, control mode or response changes clear the correction. A pause or coast longer than 120 seconds expires it. A failure during control or release also clears it. Reconnecting the same device during a short normal pause retains it. A reconnect never starts the ride.
 
@@ -40,7 +44,51 @@ For a reproducible offline comparison, run the simulator in the source checkout 
 python tests/powermatch_sim.py --ref 218c6a1 --ref d826aa0 --bias proportional --workout trainer-check-15 --seeds 12 --aligned
 ```
 
-The first reference is the local 0.4.9 snapshot, the second is DBYoder’s PowerMatch commit. Omit unavailable references. The simulator runs the selected PowerMatch classes. With `--aligned`, compatible versions also use the checkout's timestamped power buffers. Older versions receive the latest readings. Without this flag all controllers receive the latest readings. The main score weights each step's absolute average bias by time after the first six seconds. The 10 s score averages absolute deviations of complete rolling windows after those six seconds. A dash means the step was too short. Both use modeled crank power at the meter's scale. Command counts exclude workout target changes. The simulator tests the effect of a pause on controller memory without simulating a physical stop and restart.
+The first reference is the local 0.4.9 snapshot, the second is DBYoder’s PowerMatch commit. Omit unavailable references. The simulator runs the selected PowerMatch classes. With `--aligned`, compatible versions also use the checkout's timestamped power buffers. Older versions receive the latest readings. Without this flag all controllers receive the latest readings. The main score weights each step's absolute average bias by time after the first six seconds. The 10 s score averages absolute deviations of complete rolling windows after those six seconds. A dash means the step was too short. The worst score is the largest step bias in the main score. All use modeled crank power at the meter's scale. Command counts exclude workout target changes. The simulator tests the effect of a pause on controller memory without simulating a physical stop and restart. Choose a response with `--profile`.
+
+#### Fixed and proportional differences
+
+These are simulated results for the fit above against 0.4.10. They cover 5x5 with and without a pause, 30/30, Trainer Check 15, a progressive build and sprints, with all three responses. Each row averages 216 paired rides, from 12 sets of noise that were not used to choose the settings. Ranges are 95% confidence intervals across those sets. To compare the two yourself, run:
+
+```sh
+python tests/powermatch_sim.py --ref adb4c60 --bias additive --bias gears --profile smooth --seeds 12 --aligned
+```
+
+| Simulated difference | Step bias, W | Change, W | Worst step, W | Corrections per minute |
+|---|---:|---:|---:|---:|
+| None | 1.11 → 1.08 | −0.02 ± 0.02 | 4.1 → 3.9 | 0.05 → 0.04 |
+| Proportional, about 3.5% | 1.23 → 1.19 | −0.04 ± 0.06 | 4.3 → 4.1 | 0.20 → 0.18 |
+| Trainer 10 W high | 2.17 → 1.51 | −0.66 ± 0.09 | 7.4 → 5.5 | 0.99 → 0.48 |
+| Trainer 10 W low | 2.31 → 1.60 | −0.71 ± 0.06 | 7.5 → 5.7 | 0.96 → 0.48 |
+| 2% and 4 W together | 1.51 → 1.33 | −0.19 ± 0.05 | 5.5 → 4.5 | 0.35 → 0.26 |
+| 5% and 12 W in opposite directions | 2.60 → 1.57 | −1.03 ± 0.08 | 9.9 → 6.4 | 1.12 → 0.51 |
+| 10 W more at the start, fading | 1.35 → 1.30 | −0.05 ± 0.05 | 4.5 → 4.2 | 0.36 → 0.34 |
+| 10 W less at the start, fading | 1.42 → 1.32 | −0.11 ± 0.06 | 4.9 → 4.6 | 0.43 → 0.41 |
+| Slow random drift, 3 W | 1.48 → 1.40 | −0.07 ± 0.06 | 5.8 → 5.3 | 1.05 → 1.04 |
+| New random offset every step, 3 W | 1.97 → 1.89 | −0.08 ± 0.10 | 6.9 → 6.1 | 0.82 → 0.79 |
+| 12%, beyond the limit | 6.78 → 6.78 | 0.00 | 14.0 → 14.0 | 0.23 → 0.23 |
+
+The step bias of 2 of these 2,376 rides rose by more than 1 W, both with a new offset every step. It fell by more than 1 W in 170. The long steady ride and the ramp gave the same commands as before, because neither holds two targets long enough within five minutes.
+
+A weaker preference for a proportional difference corrected a fixed offset slightly better, but with a new offset every step it sent more corrections. Remembering efforts for longer did the same while a trainer warmed up. The settings favor fewer corrections. When the offset changes on every step there is little to learn, so the fit hardly helps or hurts.
+
+#### Why a new ride starts without a correction
+
+Saving the correction for the next ride was simulated and left out. The rider starts at 150 W with Balanced. The table shows how far the command is from the right one on average over 12 rides.
+
+| Saved correction | Actual difference now | First minute, starting fresh | First minute, starting from the saved value |
+|---|---|---:|---:|
+| 4% | 4% | 3.2 W | 0.0 W |
+| 4% | 4%, give or take 1% | 2.9 W | 1.2 W |
+| 4% | 4%, give or take 3% | 2.3 W | 1.9 W |
+| 2% | 2%, give or take 2% | 1.2 W | 1.6 W |
+| 4% | None, after a calibration | 0.0 W | 3.1 W |
+| 4% | 4% the other way | 2.9 W | 6.2 W |
+| 8% | 8% the other way | 6.2 W | 14.4 W |
+
+The gain ends within the first minute of a warm-up, because Aero learns a 4% difference in about 25 seconds. In the last row the ride starts 24 W off target instead of 12 W, and takes 61 seconds to recover instead of 37. With Smooth it takes 140 seconds instead of 75. A correction saved from a warm trainer can also be wrong for a cold one. Starting from half the saved value reduces both the gain and the harm. Using it only to confirm the first readings is safe, but saves about four seconds.
+
+To test this on real hardware, compare the first and last PowerMatch corrections in Sensor CSV over ten or more rides with the same equipment. It would be worth another look if the difference stays within 1% from ride to ride and is 4% or more.
 
 ### Reading the exports
 
@@ -77,7 +125,7 @@ The common block adapts [GPLama’s mix of steady work and transitions](https://
 
 ## Engineering notes
 
-- **Discovery** uses current advertisements and OS-connected devices. GATT setup and discovery are serialized while established sensor subscriptions remain independent. A fresh scan replaces the list. A failed manual BLE connection can wait for a retry. Disconnect cancels the assignment.
+- **Discovery** uses current advertisements and OS-connected devices. GATT setup and discovery are serialized while established sensor subscriptions remain independent. A Bluetooth scan repeats 6-second passes and adds to the list. A new scan clears it. A manual connection interrupts the pass that is running. A failed manual BLE connection can wait for a retry. Assignments are kept in `sensors.json` in Aero's data folder, and return at the next start. Disconnect removes one.
 - **Control** keeps the trainer’s inner ERG loop. [TrainerRoad’s PowerMatch guidance](https://support.trainerroad.com/hc/trainerroad-support/articles/204631294-powermatch-using-power-meters-with-smart-trainers) describes the sensitivity tradeoff. Aero compares one second of data ending at the older of the two latest power notifications. It rejects repeated, stale or widely separated pairs and checks cadence and trainer stability. The response table above gives the settling times, correction steps and minimum spacing for each setting. These are provisional engineering bounds. Short steps can use a correction learned during an earlier hold. Test with and without trainer smoothing.
 - **Local evidence** lives in the eighth element of each new recorded sample. It includes command, controller phase, mode, both power streams, ages and power/cadence roles. The sixth element is the planned target for the completed second. Earlier recordings include only the streams saved at the time. FIT and TCX retain the selected readings. Diagnostics omit raw measurements.
 - **Workout family** uses permanent TEST-ERG identifiers, methodology revision 1, complete modules and exact second counts. Levels 2, 2.5 and 3 are provisional. Built-ins are excluded from plan selection, coach recommendations and progression changes. Regenerate ZWO with `node workouts/export.mjs`. Tests compare interval sequences, recovery, duration and importability.

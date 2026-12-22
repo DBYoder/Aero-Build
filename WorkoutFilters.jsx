@@ -7,7 +7,7 @@ import {
   rangeText,
 } from "./filters.mjs";
 
-export default function WorkoutFilters({ ranges, setRanges, mode, setMode }) {
+export default function WorkoutFilters({ ranges, setRanges }) {
   function set(id, range) {
     setRanges((prev) => {
       const next = { ...prev };
@@ -29,27 +29,8 @@ export default function WorkoutFilters({ ranges, setRanges, mode, setMode }) {
               <div className="flex items-center justify-between gap-1 text-xs font-bold">
                 <label htmlFor={"filter-" + id} className="text-slate-300">
                   {def.label}
-                  {id !== "minutes" ? " (" + def.unit + ")" : ""}
+                  {id === "tss" ? " (" + def.unit + ")" : ""}
                 </label>
-                {id === "minutes" && (
-                  <select
-                    aria-label="Duration mode"
-                    className="bg-slate-900 rounded px-1 py-0.5 text-slate-200"
-                    value={mode}
-                    onChange={(e) => {
-                      setMode(e.target.value);
-                      if (r)
-                        set(
-                          id,
-                          atPosition(id, sliderPosition(id, r), e.target.value),
-                        );
-                    }}
-                  >
-                    <option value="target">Target</option>
-                    <option value="maximum">Maximum</option>
-                    <option value="exact">Exact</option>
-                  </select>
-                )}
                 <output
                   htmlFor={"filter-" + id}
                   style={{ color: active ? def.color : "#94a3b8" }}
@@ -67,34 +48,28 @@ export default function WorkoutFilters({ ranges, setRanges, mode, setMode }) {
                 value={sliderPosition(id, r)}
                 aria-valuetext={text}
                 onChange={(e) =>
-                  set(id, atPosition(id, Number(e.target.value), mode))
+                  set(id, atPosition(id, Number(e.target.value)))
                 }
                 style={{ accentColor: active ? def.color : "#94a3b8" }}
                 className="block w-full cursor-pointer"
               />
               <div className="flex items-center justify-between text-[11px] leading-4 text-slate-400">
-                <button
-                  className={
-                    "font-semibold hover:text-white " +
-                    (active
-                      ? "text-slate-300 underline underline-offset-2"
-                      : "")
-                  }
-                  aria-label={"Turn off " + def.label.toLowerCase()}
-                  onClick={() => set(id, {})}
-                >
-                  Off
-                </button>
-                <span>
-                  {id === "minutes"
-                    ? "30 min"
-                    : rangeText(id, { max: def.first })}
+                <span className="flex gap-2">
+                  <button
+                    className={
+                      "font-semibold hover:text-white " +
+                      (active
+                        ? "text-slate-300 underline underline-offset-2"
+                        : "")
+                    }
+                    aria-label={"Turn off " + def.label.toLowerCase()}
+                    onClick={() => set(id, {})}
+                  >
+                    Off
+                  </button>
+                  <span>{rangeText(id, atPosition(id, def.first))}</span>
                 </span>
-                <span>
-                  {id === "minutes"
-                    ? "180 min"
-                    : rangeText(id, atPosition(id, def.last))}
-                </span>
+                <span>{rangeText(id, atPosition(id, def.last))}</span>
               </div>
             </div>
           );

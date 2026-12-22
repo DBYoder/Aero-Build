@@ -608,7 +608,10 @@ function evaluate(w, b, levels) {
   return score;
 }
 
-const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
+/** The id in the library of a workout that `fitWorkout` in training.mjs made longer. */
+export const libraryId = (id) => String(id).replace(/@\d+$/, "");
+
+export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
 export function alternativesFor(library, anchor, kind = "Similar") {
   if (anchor.isTrainerTest) {
@@ -631,7 +634,7 @@ export function alternativesFor(library, anchor, kind = "Similar") {
     workSeconds(w, focus === "sweet" ? "sweet" : anchor.zone) / w.durationSec;
   const rows = [];
   for (const w of library) {
-    if (w.id === anchor.id || category(w) !== focus || isTest(w)) continue;
+    if (w.id === libraryId(anchor.id) || category(w) !== focus || isTest(w)) continue;
     const seconds = w.durationSec - anchor.durationSec;
     const level = w.level - anchor.level;
     if (
@@ -650,13 +653,15 @@ export function alternativesFor(library, anchor, kind = "Similar") {
   return rows.sort((a, b) => a.cost - b.cost).map(({ w }) => w);
 }
 
-export function searchLibrary(library, q, { duration, zones, levels } = {}) {
+/** `levels` are the rider's own, and `level` is the one that they filter by. */
+export function searchLibrary(library, q, { duration, zones, levels, level } = {}) {
   // Score each alternative on its own scale and interleave by rank. Otherwise
   // a request preferring longer sessions can bury every short alternative.
   const groups = q.branches.map((branch) => {
     const b = { ...branch, limits: { ...branch.limits } };
-    // Enforce both sets of bounds. A slider target orders the remaining
-    // results even when the typed request adds a time limit.
+    // Enforce both sets of bounds. The slider's target orders the remaining
+    // results even when the typed request adds a time limit: rides of exactly
+    // that length, as the cards show it, then the best of the others.
     if (duration?.target != null)
       b.limits.minutes = { ...b.limits.minutes, target: duration.target };
     else if (duration && !b.limits.minutes) b.limits.minutes = duration;
@@ -683,9 +688,14 @@ export function searchLibrary(library, q, { duration, zones, levels } = {}) {
     const order =
       b.order || (time?.max != null && time.target == null ? "long" : "");
     rows.sort((a, b) => {
-      if (order && Number.isFinite(a.score) && Number.isFinite(b.score)) {
-        const delta = a.w.durationSec - b.w.durationSec;
-        if (delta) return order === "long" ? -delta : delta;
+      // A workout found by its title has an infinite score and stays first.
+      if (Number.isFinite(a.score) && Number.isFinite(b.score)) {
+        const longer = a.w.durationSec - b.w.durationSec;
+        if (order && longer) return order === "long" ? -longer : longer;
+        const exact = ({ w }) => w.durationMin === duration?.target;
+        if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
+        const near = ({ w }) => Math.abs(w.level - level) <= 0.5;
+        if (level != null && near(a) !== near(b)) return near(a) ? -1 : 1;
       }
       return b.score - a.score;
     });

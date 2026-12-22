@@ -1,3 +1,5 @@
+import { libraryId } from "./search.mjs";
+
 export function zone(pct) {
   return [55, 75, 90, 105, 120, 150, Infinity].findIndex((x) => pct <= x) + 1;
 }
@@ -78,7 +80,8 @@ export function scoreWorkoutLevel(intervals, focusZone, ifVal, tss, sweetSpotSec
     raw = 1.2 + durMin / 25 + Math.max(0, (ifVal - 0.6) * 10);
   } else if (focusZone === 3) {
     const ssMin = sweetSpotSec / 60;
-    raw = 1.5 + ssMin / 11 + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
+    // Tempo below sweet spot counts too, but less.
+    raw = 1.5 + Math.max(ssMin / 11, workSec / 60 / 16) + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
   } else if (focusZone === 4) {
     raw = 1.6 + workSec / 520 + Math.max(0, (ifVal - 0.82) * 18) + tss / 90;
   } else if (focusZone === 5) {
@@ -142,7 +145,8 @@ export function workout(row) {
   const level =
     typeof row.level === "number"
       ? row.level
-      : scoreWorkoutLevel(intervals, focus, metrics.ifVal, metrics.tss, sweetSpotSec);
+      : // Sweet spot goes up to 94% of FTP, which is in the threshold zone.
+        scoreWorkoutLevel(intervals, isSweetSpot ? 3 : focus, metrics.ifVal, metrics.tss, sweetSpotSec);
   const isKeyStress = isSweetSpot || focus >= 4;
   return {
     ...meta,
@@ -159,6 +163,68 @@ export function workout(row) {
     peak,
     tags: row.tags || [row.source, "Z" + focus],
   };
+}
+
+const fitted = new WeakMap();
+
+/** The workout at a full `minutes`, with steady easy riding before its cool-down.
+ * Its hard part stays the same. A longer workout stays as it is. */
+export function fitWorkout(w, minutes) {
+  const extra = minutes * 60 - w.durationSec;
+  if (extra < 60) return w;
+  const known = fitted.get(w) || new Map();
+  fitted.set(w, known);
+  if (known.has(minutes)) return known.get(minutes);
+
+  const blocks = w.intervals;
+  let end = blocks.length; // Where the cool-down starts.
+  while (
+    end > 0 &&
+    blocks[end - 1].pctFtp <= 75 &&
+    (end === blocks.length || blocks[end - 1].pctFtp >= blocks[end].pctFtp)
+  )
+    end--;
+  // An endurance ride goes on at its own power.
+  const steady = blocks
+    .filter((b) => b.pctFtp >= 56 && b.pctFtp <= 75)
+    .reduce((best, b) => (b.durationSec > (best?.durationSec || 0) ? b : best), null);
+  const pctFtp = w.zone === 1 ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
+  const intervals = [...blocks];
+  if (blocks[end]?.pctFtp === pctFtp) {
+    intervals[end] = { ...blocks[end], durationSec: blocks[end].durationSec + extra };
+  } else {
+    intervals.splice(end, 0, {
+      name: "Easy",
+      durationSec: extra,
+      pctFtp,
+      cadenceTarget: null,
+      zone: zone(pctFtp),
+    });
+  }
+  const zones = [...w.zones];
+  zones[zone(pctFtp)] += extra;
+  const full = {
+    ...w,
+    ...stats(intervals.map((b) => [b.durationSec, b.pctFtp]), 100),
+    id: `${w.id}@${minutes}`,
+    name: w.name.replace(/(?<![×x\d/])(\d+)( ?min\b(?!\/)|$)/g, (text, n, unit) =>
+      Math.abs(n - w.durationMin) <= 1 ? minutes + unit : text,
+    ),
+    intervals,
+    zones,
+    durationSec: minutes * 60,
+  };
+  known.set(minutes, full);
+  return full;
+}
+
+/** A planned or ridden workout by its id. */
+export function findWorkout(library, id) {
+  if (!id) return undefined;
+  const exact = library.find((w) => w.id === id);
+  if (exact || libraryId(id) === id) return exact;
+  const short = library.find((w) => w.id === libraryId(id));
+  return short && fitWorkout(short, Number(id.slice(id.lastIndexOf("@") + 1)));
 }
 
 export { preferences, recommend } from "./search.mjs";
@@ -182,6 +248,7 @@ export function rideSummary({
   ftp,
   minIntensityPct,
   ergBailoutCount,
+  feeling,
 }) {
   if (!samples?.length) throw Error("No recorded seconds");
   const metrics = samples.every(row => Number.isFinite(row[1]))
@@ -199,6 +266,7 @@ export function rideSummary({
     decouplingPct,
     minIntensityPct: minIntensityPct ?? 100,
     ergBailoutCount: ergBailoutCount ?? 0,
+    feeling: feeling || null,
   };
 }
 

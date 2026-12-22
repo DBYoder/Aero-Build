@@ -19,6 +19,7 @@ from catalog import SOURCES, local_files, read_archive
 from coaching import coach
 from diagnostics import elapsed, report
 from storage import BASE, fit_bytes, fit_dir, fit_filename, record, save_fit_file
+from sync import PhoneSync
 from trainer import Trainer
 
 ROOT = Path(__file__).resolve().parent / "dist"
@@ -29,6 +30,11 @@ HOST = f"127.0.0.1:{PORT}"
 URL = "http://" + HOST
 ICU = "https://intervals.icu/api/v1/athlete/0"
 trainer = Trainer()
+phones = PhoneSync(riding=lambda: trainer.owner is not None)
+
+
+def state():
+    return {**trainer.status(), "fitDir": str(fit_dir()), "synced": phones.changes}
 
 
 @web.middleware
@@ -124,11 +130,16 @@ async def import_library(session, source):
             buf.extend(chunk)
             if len(buf) > 100_000_000:
                 raise ValueError("Archive too large")
-    result = await asyncio.to_thread(read_archive, buf, source)
-    CACHE.parent.mkdir(exist_ok=True)
-    temp = CACHE.with_suffix(".tmp")
-    temp.write_text(json.dumps(result), encoding="utf8")
-    temp.replace(CACHE)
+
+    def save():
+        result = read_archive(buf, source)
+        CACHE.parent.mkdir(exist_ok=True)
+        temp = CACHE.with_suffix(".tmp")
+        temp.write_text(json.dumps(result), encoding="utf8")
+        temp.replace(CACHE)
+
+    # A ride may be going on.
+    await asyncio.to_thread(save)
 
 
 async def api(req):
@@ -151,17 +162,22 @@ async def api(req):
         "library",
         "import",
         "import-files",
+        "sync",
     }:
         raise web.HTTPNotFound()
     try:
         body = await req.json()
         if op in ("library", "import"):
             if op == "import":
-                async with ClientSession(timeout=ClientTimeout(total=120)) as session:
+                # A slow connection may take long, as long as something arrives.
+                limits = ClientTimeout(total=1200, connect=30, sock_read=30)
+                async with ClientSession(timeout=limits) as session:
                     await import_library(session, body["source"])
             if CACHE.exists():
                 return web.FileResponse(CACHE)
             return web.json_response({"rows": []})
+        if op == "sync":
+            return web.json_response(await phones.command(body))
         if op == "import-files":
             return web.json_response(await asyncio.to_thread(local_files, body))
         if op == "record":
@@ -210,7 +226,10 @@ async def api(req):
             )
             return web.json_response(data)
         if op == "scan":
-            return web.json_response(await trainer.scan(body.get("protocol", "ble")))
+            if "on" not in body:
+                return web.json_response(await trainer.scan(body.get("protocol", "ble")))
+            await trainer.listen(body["on"] is True)
+            return web.json_response(state())
         if op == "connect":
             await trainer.connect(body["kind"], body["address"])
             info = trainer.listing.get(body["address"], {})
@@ -228,14 +247,14 @@ async def api(req):
                         await trainer.connect("playLeft", left_addr)
         elif op == "connect-zwift":
             linked = await trainer.auto_link_zwift()
-            return web.json_response({**trainer.status(), "linked": linked, "fitDir": str(fit_dir())})
+            return web.json_response({**state(), "linked": linked})
         elif op == "route":
             trainer.configure(body)
         elif op == "control":
             frame = await trainer.control(
                 body["owner"], body["watts"], start=body.get("start") is True, motion=body.get("motion")
             )
-            return web.json_response({**trainer.status(), "powerFrame": frame, "fitDir": str(fit_dir())})
+            return web.json_response({**state(), "powerFrame": frame})
         elif op in ("athlete", "wellness", "upload", "activities"):
             key = body["key"].strip()
             if not key:
@@ -319,7 +338,7 @@ async def api(req):
                     return web.json_response({"duplicate": response.status == 200})
         elif op != "status":
             raise ValueError("Unknown operation")
-        return web.json_response({**trainer.status(), "fitDir": str(fit_dir())})
+        return web.json_response(state())
     except TimeoutError:
         report("request", op=op, status="timeout", elapsedMs=elapsed(start))
         return web.json_response(
@@ -345,8 +364,12 @@ async def lifecycle(app):
     workers = [trainer.watchdog, trainer.monitor]
     if not os.environ.get("AERO_TEST"):
         workers.extend((trainer.maintenance, trainer.pads.poll))
+        trainer.remember(BASE / "sensors.json")
     tasks = [asyncio.create_task(fn()) for fn in workers]
+    await phones.resume()
     yield
+    await phones.stop()
+    await trainer.listen(False)
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)

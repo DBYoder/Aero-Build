@@ -27,6 +27,7 @@ import {
   Layout,
 } from "../shared/controls";
 import { resolveDisplays, uniqueSize } from "../shared/displays";
+import { keyPages } from "../shared/keys";
 import { HTPC, playerPath, serviceCommand } from "./htpc";
 import { serviceTrustStore } from "./certificates";
 import { createPlayer, badge, control } from "./plex";
@@ -515,6 +516,9 @@ function handlers() {
     return { restarting: true };
   });
   ipc("openReleases", () => shell.openExternal(releasesUrl));
+  ipc("openKeyPage", async (name) => {
+    if (Object.hasOwn(keyPages, name)) await shell.openExternal(keyPages[name]);
+  });
   ipc("diagnostics", async (action) => {
     if (action === "clear") {
       diagnostic.clear();

@@ -1,15 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workout, computeAerobicDecoupling } from "../training.mjs";
+import { workout, computeAerobicDecoupling, findWorkout, fitWorkout } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
 import {
   DISCIPLINES,
+  addDaysStr,
   createRampTestWorkout,
+  guessFtp,
   calculateRampTestResult,
   computeLocalLoadState,
   evaluateReadiness,
+  defaultDayMinutes,
+  defaultProgressionLevels,
+  difficulty,
   generateTrainingPlan,
+  intervalEffort,
   mergeSchedule,
+  riderLevels,
   evaluatePostRideAdaptation,
 } from "../planner.mjs";
 
@@ -31,14 +38,11 @@ test("Ramp Test calculates peak 1-minute MAP and 75% FTP accurately", () => {
   assert.equal(res.sufficientData, true);
 });
 
-test("Plan Builder honors startDate, firstWorkoutDay, longRideDays, restDays and 0 consecutive key days", () => {
+test("Plan Builder honors the start, the days, their limits and 0 consecutive key days", () => {
   const plan = generateTrainingPlan(
     {
       startDate: "2026-12-21", // Monday
-      firstWorkoutDay: 2, // Tuesday
-      longRideDays: [6], // Saturday
-      restDays: [1, 5], // Mon & Fri rest
-      weeklyHours: 6,
+      dayMinutes: { 2: 60, 3: 45, 4: 60, 6: 120, 0: 60 }, // Mon & Fri rest
       totalWeeks: 12,
       disciplineId: "gran_fondo",
       baseStyle: "general",
@@ -54,10 +58,12 @@ test("Plan Builder honors startDate, firstWorkoutDay, longRideDays, restDays and
   assert.ok(plan.phases.base > 0 && plan.phases.build > 0);
   const allDays = plan.weeks.flatMap((w) => w.days);
   assert.equal(allDays[0].date, "2026-12-21");
-  // Rest days (Mon=1, Fri=5) have zero workouts
-  for (const d of allDays) {
-    if (d.dow === 1 || d.dow === 5) assert.equal(d.workout, null);
-  }
+  // Rest days (Mon=1, Fri=5) have zero workouts, and every other day has one
+  for (const d of allDays) assert.equal(!d.workout, d.dow === 1 || d.dow === 5);
+  assert.deepEqual(plan.shape.long, [6]);
+  assert.deepEqual(plan.shape.hard, [2, 4]);
+  // Easy weeks and the taper keep the length too
+  assert.ok(allDays.filter((d) => d.dow === 6).every((d) => d.workout.durationMin === 120));
   // Day 1 Ramp Test placed on first open riding day (Tue 2026-12-22)
   assert.equal(plan.planMap["2026-12-22"], "aero-ramp-test");
   // Zero consecutive key-stress rides across entire 12-week plan
@@ -81,9 +87,7 @@ test("All 15 Training Plans.docx disciplines generate valid plans", () => {
     const plan = generateTrainingPlan(
       {
         startDate: "2027-01-04",
-        firstWorkoutDay: 1,
-        longRideDays: [6, 0],
-        weeklyHours: 6,
+        dayMinutes: { 1: 60, 4: 60, 6: 90, 0: 90 },
         totalWeeks: 12,
         disciplineId: disc.id,
         ftp: 220,
@@ -161,6 +165,18 @@ test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rid
   assert.equal(ill.levelDelta, 0);
   assert.equal(ill.uncorroboratedHard, false);
 
+  // A tired rider who takes it easier keeps the level, and it says nothing about FTP.
+  for (const ride of [{ minIntensityPct: 90 }, { seconds: 600 }, { rpe: 9 }]) {
+    const easier = evaluatePostRideAdaptation(
+      { seconds: w.durationSec, rpe: 5, feeling: "tired", ...ride },
+      w,
+      profile,
+      [],
+    );
+    assert.equal(easier.levelDelta, 0);
+    assert.equal(easier.uncorroboratedHard, false);
+  }
+
   // 3 of last 5 uncorroborated RPE 8+ rides trigger -4% FTP rescue (240W)
   const prior = [{ uncorroboratedHard: true }, { uncorroboratedHard: true }];
   const rescue = evaluatePostRideAdaptation(
@@ -183,38 +199,390 @@ test("Aerobic decoupling computes positive Pa:Hr drift when HR rises at constant
   assert.ok(drift > 8 && drift < 10, `Unexpected drift: ${drift}`);
 });
 
-test("Weekly budgets, first available day, hard-day spacing and Masters cap across disciplines", () => {
-  for (let i = 0; i < 120; i++) {
+test("Limits of each day, hard-day spacing and Masters cap across disciplines", () => {
+  for (let i = 0; i < 140; i++) {
+    const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => d === i % 7 || (i * 5 + d * 3) % 4 > 1);
+    const dayMinutes = Object.fromEntries(days.map((d) => [d, 30 + 15 * ((i + d) % 19)]));
     const config = {
       startDate: "2027-01-04",
-      weeklyHours: [2, 3, 4, 6, 9, 12, 8, 5][i % 8],
+      dayMinutes,
       totalWeeks: 4 + (i % 24),
-      firstWorkoutDay: i % 7,
       disciplineId: DISCIPLINES[i % DISCIPLINES.length].id,
+      baseStyle: ["general", "traditional", "polarized"][i % 3],
       mastersMode: !!(i % 3),
-      restDays: [5],
-      longRideDays: [6],
       includeRampTest: !!(i % 2),
     };
     const plan = generateTrainingPlan(config, library);
-    const first = plan.weeks[0].days.find((d) => d.workout);
-    assert.equal(first.dow, i % 7 === 5 ? 6 : i % 7);
-    assert.equal(!!first.workout.isRampTest, config.includeRampTest);
+    const { long: [long], hard: hardDays, maxHard } = plan.shape;
+    const total = Object.values(dayMinutes).reduce((n, m) => n + m);
+    assert.equal(maxHard, config.mastersMode || days.length <= 4 || total <= 240 ? 2 : 3);
+    if (days.length > 1) assert.equal(dayMinutes[long], Math.max(...Object.values(dayMinutes)));
+    assert.ok(hardDays.length >= 1 && !hardDays.includes(long));
+    const longEnough = days.some((d) => dayMinutes[d] >= 38);
+    const ramps = Object.values(plan.planMap).filter((id) => id === "aero-ramp-test").length;
+    assert.equal(ramps, config.includeRampTest && longEnough ? 1 : 0);
     let hard = false;
     for (const week of plan.weeks) {
       assert.equal(week.days.length, 7);
-      assert.ok(week.totalMin <= config.weeklyHours * 60);
-      const keys = week.days.filter((d) => d.workout?.isKeyStress);
-      assert.ok(
-        keys.length <= (config.mastersMode || config.weeklyHours <= 4 ? 2 : 3),
-      );
+      assert.ok(week.days.filter((d) => d.workout?.isKeyStress).length <= maxHard);
       for (const day of week.days) {
+        assert.equal(!!day.workout, day.dow in dayMinutes);
+        if (day.workout && !day.workout.isRampTest)
+          assert.equal(day.workout.durationMin, dayMinutes[day.dow]);
         assert.ok(!(hard && day.workout?.isKeyStress));
         hard = !!day.workout?.isKeyStress;
-        if (day.dow === 5) assert.equal(day.workout, null);
       }
     }
   }
+});
+
+test("A plan by weekly time has that time in every week, and long rides on the chosen days", () => {
+  for (let i = 0; i < 140; i++) {
+    const rideDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => d === i % 7 || (i * 5 + d * 3) % 4 > 1);
+    const longRideDays = rideDays.filter((d) => (i + d) % 3 === 0);
+    const n = rideDays.length;
+    const weeklyHours = Math.min(n * 5, n / 2 + (i % 21) / 2);
+    const config = { startDate: "2027-01-04", rideDays, longRideDays, weeklyHours, totalWeeks: 4 + (i % 24), disciplineId: DISCIPLINES[i % DISCIPLINES.length].id, mastersMode: !!(i % 3), includeRampTest: i % 4 === 0 };
+    const plan = generateTrainingPlan(config, library);
+    const about = JSON.stringify(config);
+    const { long, hard, testFits } = plan.shape;
+    if (n > 1) assert.deepEqual([...long].sort(), longRideDays, about);
+    assert.ok(hard.length >= 1, about);
+    assert.equal(Object.values(plan.planMap).includes("aero-ramp-test"), config.includeRampTest && testFits, about);
+    let before;
+    for (const week of plan.weeks) {
+      const rides = week.days.filter((d) => d.workout);
+      const minutes = Object.fromEntries(rides.map((d) => [d.dow, d.workout.durationMin]));
+      assert.deepEqual(rides.map((d) => d.dow).sort(), rideDays, about);
+      if (rides.some((d) => d.workout.isRampTest)) {
+        assert.ok(Math.abs(week.totalMin - Math.min(weeklyHours * 60, 38 + 300 * (n - 1))) <= 5, about);
+        continue;
+      }
+      assert.equal(week.totalMin, weeklyHours * 60, about);
+      const others = rideDays.filter((d) => !longRideDays.includes(d)).map((d) => minutes[d]);
+      if (n > 1) for (const d of longRideDays) assert.ok(minutes[d] >= Math.max(0, ...others), about);
+      assert.ok(Object.values(minutes).every((m) => m >= 30 && m <= 300), about);
+      if (week.weekRole !== "Build" && before) assert.deepEqual(minutes, before, about);
+      before = minutes;
+    }
+    assert.deepEqual(generateTrainingPlan(plan.config, library).planMap, plan.planMap, about);
+  }
+});
+
+test("With a weekly time, hard rides get longer with their intervals and long rides give the time", () => {
+  const plan = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [2, 4, 6], longRideDays: [6], weeklyHours: 4, totalWeeks: 12, disciplineId: "climbing_road" }, library);
+  const minutes = (dow) => plan.weeks.slice(0, 3).map((w) => w.days.find((d) => d.dow === dow).workout.durationMin);
+  assert.ok(minutes(2)[2] > minutes(2)[0] || minutes(4)[2] > minutes(4)[0]);
+  assert.ok(minutes(6)[2] < minutes(6)[0] && minutes(6)[2] > 90);
+  assert.equal(plan.config.dayMinutes, undefined);
+  // Only long days: one of them still gets intervals.
+  const weekend = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [6, 0], longRideDays: [6, 0], weeklyHours: 4 }, library).shape;
+  assert.deepEqual([weekend.long, weekend.hard], [[6, 0], [0]]);
+  // Without long days, all rides are about as long.
+  const even = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [1, 3, 5], longRideDays: [], weeklyHours: 3 }, library);
+  assert.deepEqual(even.shape.long, []);
+  for (const d of even.weeks[0].days) if (d.workout) assert.ok(d.workout.durationMin >= 50 && d.workout.durationMin <= 70);
+});
+
+/** Interval sessions of 45 to 90 minutes in small steps, in no useful order. */
+const sessions = [];
+for (const minutes of [12, 1, 20, 8, 3, 6, 16, 2, 10, 4, 5, 15])
+  for (const power of [101, 90, 113, 95, 92, 110, 98, 88, 117])
+    for (const repeats of [4, 2, 8, 3, 6, 5])
+      for (const total of [60, 90, 45]) {
+        const spare = total - 10 - repeats * (minutes + 3);
+        if (spare < 0 || (power > 105 && minutes > 5)) continue;
+        const work = Array.from({ length: repeats }, () => [["On", minutes * 60, power, 90], ["Off", 180, 50, 85]]).flat();
+        sessions.push(workout({ id: `${repeats}x${minutes}x${power}x${total}`, name: `${repeats}×${minutes}min (${total}min)`, blocks: [["Warm-up", (spare + 5) * 60, 60, 85], ...work, ["Cool-down", 300, 45, 80]] }));
+      }
+const wide = [...library.filter((w) => !w.isKeyStress), ...sessions];
+/** The effort of each hard ride of a kind, without easy weeks and the taper. */
+const steps = (plan, kind, role = "Build") =>
+  plan.weeks
+    .filter((w) => w.weekRole === role)
+    .flatMap((w) => w.days)
+    .filter((d) => d.slot === "Key " + kind.toUpperCase())
+    .map((d) => intervalEffort(d.workout, kind));
+
+test("Hard rides start at the rider's level and go up in small steps", () => {
+  for (const experience of ["beginner", "intermediate", "experienced"]) {
+    const plan = generateTrainingPlan(
+      { startDate: "2027-01-04", dayMinutes: { 2: 60, 4: 60, 6: 120 }, totalWeeks: 12, disciplineId: "climbing_road", experience },
+      wide,
+    );
+    const levels = defaultProgressionLevels(200, 75, experience);
+    for (const kind of ["sweet", "threshold"]) {
+      const rides = steps(plan, kind);
+      const hard = rides.map((r) => difficulty(r, kind));
+      assert.ok(rides.length >= 5, kind);
+      assert.ok(Math.abs(hard[0] - levels[kind]) < 1.2, `${experience} ${kind} starts at ${hard[0]}`);
+      for (let i = 1; i < rides.length; i++) {
+        const step = hard[i] - hard[i - 1];
+        // At the limit, another workout may be a little easier.
+        assert.ok(step > -0.5 && step < 1, `${experience} ${kind} step ${i}: ${step}`);
+      }
+      assert.ok(hard.at(-1) > hard[0] + 1, `${experience} ${kind} ends at ${hard.at(-1)}`);
+      const late = (what) => Math.max(...rides.slice(-3).map((r) => r[what]));
+      assert.ok(late("work") > rides[0].work && late("power") > rides[0].power, `${experience} ${kind}`);
+    }
+  }
+});
+
+test("Beginners get less work in a hard ride than experienced riders", () => {
+  const most = (experience, kind) =>
+    Math.max(
+      ...steps(
+        generateTrainingPlan(
+          { startDate: "2027-01-04", dayMinutes: { 2: 90, 4: 90, 6: 180 }, totalWeeks: 24, disciplineId: "climbing_road", experience },
+          wide,
+        ),
+        kind,
+      ).map((r) => r.work),
+    );
+  const beginner = [most("beginner", "threshold"), most("beginner", "vo2")];
+  assert.ok(beginner[0] <= 42 && beginner[1] <= 16, `${beginner}`);
+  assert.ok(most("experienced", "threshold") > most("beginner", "threshold"));
+});
+
+test("Easy weeks and the taper keep the ride length at a lower intensity", () => {
+  for (const [disciplineId, all] of [["climbing_road", wide], ["criterium", wide], ["gran_fondo", library], ["gravity", library]]) {
+    const dayMinutes = { 0: 90, 2: 60, 4: 60, 6: 120 };
+    const plan = generateTrainingPlan({ startDate: "2027-01-04", eventDate: "2027-04-25", dayMinutes, disciplineId }, all);
+    assert.deepEqual([...new Set(plan.weeks.map((w) => w.weekRole))], ["Build", "Deload", "Taper"]);
+    const training = {}; // The latest training ride on each day of the week
+    for (const { weekRole, days } of plan.weeks) {
+      const rides = days.filter((d) => d.workout);
+      for (const { dow, date, workout: ride, slot } of rides) {
+        const about = `${disciplineId} ${date} ${ride.name}`;
+        assert.equal(ride.durationMin, dayMinutes[dow], about);
+        if (weekRole === "Build") {
+          training[dow] = { ride, slot };
+          continue;
+        }
+        assert.ok(ride.ifVal < training[dow].ride.ifVal - 0.02, about);
+        if (!slot.startsWith("Key")) assert.ok(!ride.isKeyStress && ride.ifVal < 0.56, about);
+        else {
+          // The one ride with intervals: less power than on that day in training.
+          const effort = (r, s) => intervalEffort(r, s.slice(4).toLowerCase()).power;
+          assert.equal(weekRole, "Taper", about);
+          assert.ok(effort(ride, slot) < effort(training[dow].ride, training[dow].slot), about);
+          assert.ok(date <= "2027-04-21", about);
+        }
+      }
+      if (weekRole !== "Build") assert.ok(rides.filter((d) => d.slot.startsWith("Key")).length <= (weekRole === "Taper" ? 1 : 0));
+    }
+  }
+});
+
+test("Long plans keep some progress for the last weeks", () => {
+  const plan = generateTrainingPlan({ startDate: "2027-01-04", dayMinutes: { 2: 90, 4: 90, 6: 120 }, totalWeeks: 24, disciplineId: "tri_olympic", experience: "beginner" }, wide);
+  for (const kind of ["sweet", "threshold"]) {
+    const hard = steps(plan, kind).map((r) => difficulty(r, kind));
+    const half = Math.floor(hard.length / 2);
+    const about = `${kind} ${hard.map((n) => n.toFixed(1)).join(" ")}`;
+    assert.ok(hard.length >= 8, about);
+    assert.ok(hard[half] > hard[0] + 0.5 && Math.max(...hard.slice(half + 1)) > hard[half] + 0.5, about);
+  }
+});
+
+test("The taper has about half the work of the last hard rides", () => {
+  const above = (ride) => ride.intervals.reduce((n, b) => n + (b.pctFtp >= 84 ? b.durationSec / 60 : 0), 0);
+  for (const experience of ["beginner", "intermediate", "experienced"]) {
+    const plan = generateTrainingPlan({ startDate: "2027-01-04", dayMinutes: { 2: 60, 4: 60, 6: 120 }, totalWeeks: 12, disciplineId: "climbing_road", experience }, wide);
+    const hard = (role) => plan.weeks.filter((w) => w.weekRole === role).flatMap((w) => w.days).filter((d) => d.slot.startsWith("Key")).map((d) => above(d.workout));
+    const last = Math.max(...hard("Build").slice(-4));
+    for (const minutes of hard("Taper")) assert.ok(minutes <= last * 0.7, `${experience}: ${minutes} after ${last} min`);
+  }
+});
+
+test("Hard rides have the work that their name promises, and no more", () => {
+  const ride = (id, easy, ...blocks) => workout({ id, name: id, blocks: [["Warm-up", 1200, easy, 85], ...blocks, ["Cool-down", 300, 45, 80]] });
+  const reps = (rest, ...on) => on.flatMap(([minutes, pct]) => [["On", minutes * 60, pct, 90], ["Off", rest * 60, 50, 85]]);
+  const keys = (experience, ...hard) =>
+    generateTrainingPlan(
+      { startDate: "2027-01-04", dayMinutes: { 2: 90, 4: 90, 6: 120 }, totalWeeks: 12, disciplineId: "climbing_road", experience },
+      [...library.filter((w) => !w.isKeyStress), ...hard],
+    )
+      .weeks.flatMap((w) => w.days)
+      .filter((d) => /^Key (THRESHOLD|VO2|ANAEROBIC)/.test(d.slot))
+      .map((d) => d.workout.name);
+  const three = [[8, 95], [8, 95], [8, 95]];
+  // A little VO2 work, and 45 minutes just under threshold with it.
+  const both = ride("both", 55, ...reps(2, [2, 108], [2, 108], [2, 108], [2, 108]), ["Long", 2700, 97, 90]);
+  assert.equal(both.zone, 5);
+  assert.ok(!keys("beginner", both).length);
+  assert.ok(keys("experienced", both).includes("both"));
+  // Threshold by its average power, but most of it is below threshold.
+  const nearly = ride("nearly", 55, ...reps(4, [8, 92], [8, 92], [8, 101]));
+  assert.deepEqual(intervalEffort(nearly, "threshold"), intervalEffort(ride("real", 55, ...reps(4, ...three)), "threshold"));
+  assert.equal(keys("intermediate", nearly, ride("real", 55, ...reps(4, ...three)))[0], "real");
+  // The same intervals next week, but the easy part isn't easy any more.
+  const next = [[9, 95], [9, 95], [9, 95]];
+  assert.deepEqual(keys("intermediate", ride("first", 55, ...reps(4, ...three)), ride("harder", 88, ...reps(4, ...next)), ride("second", 55, ...reps(4, ...next))).slice(0, 2), ["first", "second"]);
+  // A minute of easy riding isn't enough for the next minute at 150%.
+  const minutes = Array.from({ length: 9 }, () => [1, 150]);
+  assert.deepEqual([...new Set(keys("experienced", ride("short rest", 55, ...reps(1, ...minutes)), ride("long rest", 55, ...reps(3, ...minutes))))], ["long rest"]);
+});
+
+test("Easy weeks come about every third or fourth week, and never just before the taper", () => {
+  for (const mastersMode of [false, true])
+    for (let totalWeeks = 4; totalWeeks <= 28; totalWeeks++) {
+      const plan = generateTrainingPlan({ startDate: "2027-01-04", dayMinutes: { 2: 60, 6: 90 }, totalWeeks, disciplineId: "criterium", mastersMode }, library);
+      const weeks = plan.weeks.map((w) => w.weekRole[0]).join("");
+      const about = `${totalWeeks} weeks: ${weeks}`;
+      assert.match(weeks, /^[BD]+T{1,2}$/, about);
+      assert.doesNotMatch(weeks, /^D|DT|DD|B{5}/, about);
+      if (mastersMode) assert.doesNotMatch(weeks, /B{4}/, about);
+      // Five weeks with extra recovery have no room for two.
+      if (!(mastersMode && totalWeeks === 5)) assert.doesNotMatch(weeks, /DB[DT]/, about);
+      assert.deepEqual(plan.shape.easyWeeks, plan.weeks.filter((w) => w.weekRole === "Deload").map((w) => w.week));
+      assert.equal(Object.values(plan.phases).reduce((n, w) => n + w), totalWeeks);
+    }
+});
+
+test("The taper takes 7 to 14 days before any event", () => {
+  const startDate = "2027-01-04";
+  for (let days = 28; days <= 196; days++) {
+    const eventDate = addDaysStr(startDate, days);
+    for (const disciplineId of ["general_fitness", "gran_fondo"]) {
+      const plan = generateTrainingPlan({ startDate, eventDate, dayMinutes: { 1: 60, 3: 60, 5: 60, 6: 90 }, disciplineId }, library);
+      const taper = plan.weeks.find((w) => w.weekRole === "Taper").days[0].date;
+      assert.ok(taper <= addDaysStr(eventDate, -7) && taper >= addDaysStr(eventDate, -14), `${disciplineId} ${days} days: from ${taper}`);
+    }
+  }
+  const open = generateTrainingPlan({ startDate, dayMinutes: { 1: 60 }, totalWeeks: 12 }, library);
+  assert.equal(open.phases.taper, 0);
+});
+
+test("Riders don't get the same hard workout three times in a row", () => {
+  for (const [level, minutes] of [[1, 45], [10, 60], [10, 90]]) {
+    const levels = Object.fromEntries(Object.keys(defaultProgressionLevels()).map((kind) => [kind, level]));
+    const plan = generateTrainingPlan({ startDate: "2027-01-04", dayMinutes: { 2: minutes, 4: minutes, 6: 120 }, totalWeeks: 24, disciplineId: "climbing_road" }, wide, levels);
+    const rides = {};
+    for (const { slot, workout: ride } of plan.weeks.flatMap((w) => w.days)) if (slot.startsWith("Key")) (rides[slot] ??= []).push(ride.id);
+    for (const [slot, ids] of Object.entries(rides))
+      for (let i = 2; i < ids.length; i++) assert.ok(ids[i] !== ids[i - 1] || ids[i] !== ids[i - 2], `${slot} ${ids[i]}`);
+  }
+});
+
+test("A plan leaves out workouts that nobody can finish", () => {
+  const ride = (id, minutes, pct) => workout({ id, name: id, blocks: [["Warm-up", 600, 55, 85], ["On", minutes * 60, pct, 90], ["Cool-down", 600, 45, 80]] });
+  const plan = generateTrainingPlan(
+    { startDate: "2027-01-04", dayMinutes: { 2: 60, 4: 60, 6: 90 }, totalWeeks: 12, disciplineId: "criterium" },
+    [...library.filter((w) => !w.isKeyStress), ride("too hard", 40, 120), ride("hard", 4, 112)],
+  );
+  const ids = Object.values(plan.planMap).join();
+  assert.ok(ids.includes("hard@") && !ids.includes("too hard"));
+});
+
+test("Levels go down with a higher FTP and follow the experience", () => {
+  const rider = { ftp: 200, weightKg: 75, experience: "intermediate", levelsFtp: 200, progressionLevels: { ...defaultProgressionLevels(200, 75), threshold: 6, vo2: 2.6 } };
+  assert.deepEqual(riderLevels(rider), rider.progressionLevels);
+  assert.equal(riderLevels(rider, { ftp: 210 }).threshold, 5);
+  assert.equal(riderLevels({ ...rider, ftp: 210 }).threshold, 5);
+  for (const ftp of ["", 0, NaN, undefined]) assert.deepEqual(riderLevels(rider, { ftp }), rider.progressionLevels);
+  // Not below the start of a new rider, and back again for the old FTP.
+  assert.equal(riderLevels(rider, { ftp: 400 }).threshold, defaultProgressionLevels(400, 75).threshold);
+  assert.equal(riderLevels(rider, { ftp: 210 }).vo2, 2.4);
+  // Riding with a lower FTP is meant to be easier.
+  assert.equal(riderLevels(rider, { ftp: 190 }).threshold, 6);
+  assert.equal(riderLevels({ ...rider, levelsFtp: undefined }, { ftp: 210 }).threshold, 6);
+  assert.equal(riderLevels(rider, { experience: "beginner" }).threshold, 1.5);
+  assert.equal(riderLevels(rider, { experience: "experienced" }).threshold, 6);
+  assert.equal(riderLevels(rider, { experience: "experienced" }).vo2, 3.5);
+  assert.deepEqual(riderLevels({ ftp: 200, weightKg: 75 }), defaultProgressionLevels(200, 75));
+  const after = evaluatePostRideAdaptation({ seconds: 3600, rpe: 6 }, { zone: 4, durationSec: 3600 }, { ...rider, ftp: 210 });
+  assert.equal(after.updatedLevels.threshold, 5.4);
+});
+
+test("Sweet spot above 90% of FTP keeps a sweet spot level", () => {
+  const level = (pct) => workout({ id: "l" + pct, name: "3×15", blocks: [["Warm-up", 600, 60, 85], ...Array.from({ length: 3 }, () => [["On", 900, pct, 90], ["Off", 300, 50, 85]]).flat(), ["Cool-down", 600, 45, 80]] }).level;
+  let last = level(80);
+  for (const pct of [84, 88, 90, 91, 92, 94, 95, 98, 102]) {
+    assert.ok(level(pct) >= last, `${pct}%: ${level(pct)} after ${last}`);
+    last = level(pct);
+  }
+});
+
+test("A shorter workout fills its day with easy riding before the cool-down", () => {
+  const short = workout({
+    id: "Domestique:over 45min.zwo",
+    name: "Threshold 45min — 2×10min @ 98%",
+    blocks: [["Warm-up", 600, 60, 85], ["On", 600, 98, 90], ["Off", 300, 50, 85], ["On", 600, 98, 90], ["Cool-down", 300, 70, 85], ["Cool-down", 300, 40, 80]],
+  });
+  const full = fitWorkout(short, 90);
+  assert.equal(full.name, "Threshold 90min — 2×10min @ 98%");
+  assert.deepEqual([full.durationMin, full.durationSec, full.zone, full.isKeyStress], [90, 5400, short.zone, true]);
+  assert.deepEqual(full.intervals.map((b) => b.pctFtp), [60, 98, 50, 98, 62, 70, 40]);
+  assert.equal(full.zones.reduce((n, s) => n + s), 5400);
+  assert.ok(full.tss > short.tss && full.ifVal < short.ifVal);
+  assert.equal(short.intervals.length, 6);
+  const named = (name) => fitWorkout({ ...short, name }, 90).name;
+  assert.equal(named("Easy Endurance 45"), "Easy Endurance 90");
+  assert.equal(named("Over-Under 45 min"), "Over-Under 90 min");
+  assert.equal(named("Cruise 2x45"), "Cruise 2x45");
+  assert.equal(named("Bursts 30/45"), "Bursts 30/45");
+  assert.equal(named("Threshold 45min/5min × 3"), "Threshold 45min/5min × 3");
+  // The calendar keeps the id only.
+  assert.equal(findWorkout([short], full.id), full);
+  assert.equal(findWorkout([short], short.id), short);
+  assert.equal(findWorkout([], full.id), undefined);
+  assert.equal(findWorkout([short], undefined), undefined);
+  // Nothing to add, or too long already.
+  assert.equal(fitWorkout(short, 45), short);
+  assert.equal(fitWorkout(short, 30), short);
+  // An endurance ride goes on at its own power, and a recovery ride stays easy.
+  const steady = (pct) => fitWorkout(workout({ id: "s" + pct, name: "Steady", blocks: [["Easy", 600, 45, 85], ["Steady", 3000, pct, 85], ["Easy", 300, 40, 85]] }), 120);
+  assert.deepEqual(steady(68).intervals.map((b) => [b.durationSec, b.pctFtp]), [[600, 45], [6300, 68], [300, 40]]);
+  assert.equal(steady(50).zone, 1);
+  assert.equal(Math.max(...steady(50).intervals.map((b) => b.pctFtp)), 50);
+});
+
+test("Hard rides keep away from the long ride where they can", () => {
+  const hard = (...days) =>
+    generateTrainingPlan(
+      { startDate: "2027-01-04", totalWeeks: 4, dayMinutes: { 6: 120, ...Object.fromEntries(days.map((d) => [d, 60])) } },
+      library,
+    ).shape.hard;
+  assert.deepEqual(hard(0, 2, 4), [2, 4]);
+  assert.deepEqual(hard(0, 2, 3, 4), [2, 4]);
+  assert.deepEqual(hard(0, 1, 2, 3, 4, 5), [1, 3]);
+  assert.deepEqual(hard(0, 3), [0, 3]);
+  assert.deepEqual(hard(0), [0]);
+  assert.deepEqual(hard(5, 0).length, 1);
+});
+
+test("Weekly hours of an earlier plan become days with limits", () => {
+  assert.deepEqual(defaultDayMinutes(), { 0: 90, 2: 60, 4: 60, 6: 90 });
+  for (let hours = 2; hours <= 16; hours += 0.5) {
+    const days = defaultDayMinutes({ weeklyHours: hours, firstWorkoutDay: 3, longRideDays: [0], restDays: [1, 5] });
+    assert.ok(days[3] && days[0] >= days[3] && !days[1] && !days[5]);
+    assert.ok(Object.values(days).reduce((n, m) => n + m) <= hours * 60);
+  }
+});
+
+test("A new plan takes the place of the old one from its start", () => {
+  const make = (startDate, dayMinutes) =>
+    generateTrainingPlan({ startDate, dayMinutes, totalWeeks: 4 }, library);
+  const old = make("2027-01-04", { 1: 60, 3: 60 });
+  const first = mergeSchedule({}, old);
+  assert.equal(first.added, 8);
+  // The rider changed one planned day, removed one, and added a day.
+  const plans = { ...first.next, "2027-01-13": "mine", "2027-01-15": "extra" };
+  delete plans["2027-01-20"];
+  const next = make("2027-01-11", { 2: 60, 3: 60 });
+  const { next: merged, dayMeta, added, kept } = mergeSchedule(plans, next, false, first);
+  assert.equal(merged["2027-01-04"], first.next["2027-01-04"]); // Before the new start
+  assert.equal(dayMeta["2027-01-04"].week, 1);
+  assert.equal(merged["2027-01-13"], "mine");
+  assert.equal(merged["2027-01-15"], "extra");
+  assert.equal(merged["2027-01-11"], undefined);
+  assert.equal(merged["2027-01-20"], next.planMap["2027-01-20"]);
+  assert.deepEqual([added, kept], [7, 1]);
+  assert.equal(mergeSchedule(plans, next, true, first).next["2027-01-13"], next.planMap["2027-01-13"]);
+  // Plans from an earlier version don't say which workout was theirs.
+  for (const meta of Object.values(first.dayMeta)) delete meta.id;
+  assert.equal(mergeSchedule(plans, next, false, first).next["2027-01-13"], next.planMap["2027-01-13"]);
 });
 
 test("Event day and unrelated calendar entries stay untouched when applying a plan", () => {
@@ -239,6 +607,32 @@ test("Event day and unrelated calendar entries stay untouched when applying a pl
     assert.equal(next[eventDate], "event");
     assert.equal(next["2028-01-01"], "future");
   }
+});
+
+test("The ramp test works from a guessed FTP", () => {
+  // What riders of each level can really do, in W/kg. The guess can be far off.
+  const real = { beginner: [1, 2.8], intermediate: [1.5, 3.9], experienced: [2, 5] };
+  for (const [experience, [low, high]] of Object.entries(real))
+    for (const weightKg of [52, 62, 75, 98])
+      for (let perKg = low; perKg <= high + 0.001; perKg += 0.1) {
+        const ftp = perKg * weightKg;
+        const guess = guessFtp(weightKg, experience);
+        const samples = [];
+        // The rider stops a few seconds into the first step that is too hard.
+        for (const step of createRampTestWorkout(guess).intervals) {
+          const watts = (guess * step.pctFtp) / 100;
+          const seconds = watts > ftp / 0.75 ? 5 : step.durationSec;
+          for (let i = 0; i < seconds; i++) samples.push([samples.length * 1000, watts, 150, 90]);
+          if (seconds === 5) break;
+        }
+        const result = calculateRampTestResult(samples);
+        const about = `${experience}, ${weightKg} kg, FTP ${Math.round(ftp)}, guess ${guess}`;
+        assert.ok(result?.sufficientData, about);
+        // A step is 6% of the guess, and the FTP is 75% of the best minute.
+        assert.ok(result.calculatedFtp <= ftp + guess * 0.005 + 1 && result.calculatedFtp >= ftp - guess * 0.046 - 1, about + ", found " + result.calculatedFtp);
+      }
+  assert.equal(guessFtp(undefined, undefined), 190);
+  assert.ok(guessFtp(20, "beginner") >= 50 && guessFtp(300, "experienced") <= 600);
 });
 
 test("Missing power and warmup spikes cannot supply a ramp FTP", () => {

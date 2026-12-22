@@ -14,6 +14,7 @@ Only use --ref with trusted revisions. This runs their PowerMatch class.
 Columns, in watts averaged over seeds:
   hold   duration-weighted absolute step bias after 15 s for steps of 30 s or more
   main   same after 6 s for the main set (all steps for Trainer Check 15)
+  worst  largest step bias among those in main
   10s    rolling mean absolute error after 6 s, complete windows within a step
   chg/m  command changes per minute that were not workout target changes
 """
@@ -39,11 +40,20 @@ FTP = 250
 
 # eta: drivetrain efficiency from crank to trainer. loss: fixed loss in watts.
 # ts/to: trainer scale and offset. ms: meter scale.
+# cold: extra trainer watts at the start that fade over about ten minutes.
+# wander: slow random change of the trainer offset, one standard deviation.
+# gears: the same for a new offset on every step, as if the rider shifted.
 BIASES = {
     "none": {"eta": 1.0, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.0},
     "proportional": {"eta": 0.975, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.01},
     "additive": {"eta": 1.0, "loss": 0, "ts": 1.0, "to": 10, "ms": 1.0},
+    "additive-low": {"eta": 1.0, "loss": 0, "ts": 1.0, "to": -10, "ms": 1.0},
     "mixed": {"eta": 0.97, "loss": 4, "ts": 1.0, "to": 0, "ms": 0.99},
+    "opposed": {"eta": 0.95, "loss": 0, "ts": 1.0, "to": 12, "ms": 1.0},
+    "warming": {"eta": 0.98, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.0, "cold": 10},
+    "warming-low": {"eta": 0.98, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.0, "cold": -10},
+    "wander": {"eta": 0.97, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.0, "wander": 3},
+    "gears": {"eta": 0.97, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.0, "gears": 3},
     "beyond-limit": {"eta": 1.0, "loss": 0, "ts": 1.0, "to": 0, "ms": 1.12},
 }
 
@@ -70,6 +80,17 @@ WORKOUTS = {
     "steady": [(300, 150), (1500, 200), (300, 130)],
     "5x5": [(600, 160), *[(300, 260), (180, 150)] * 5, (300, 130)],
     "30/30": [(600, 160), *[(30, 300), (30, 150)] * 10, (300, 130)],
+    "build": [
+        *[(180, w) for w in (120, 150, 180, 210, 240, 270, 130)],
+        *[(120, 250), (120, 220)] * 3,
+        (180, 120),
+    ],
+    # The sprints lie far above every hold the controller can learn from.
+    "sprints": [
+        *[(180, 110), (180, 130), (180, 150)],
+        *[(30, 330), (150, 120)] * 6,
+        (180, 110),
+    ],
     "ramp": [(600, 160), *[(15, 150 + 10 * i) for i in range(21)], (300, 130)],
     "trainer-check-15": [(s, round(FTP * p / 100)) for s, p in CHECK_15],
 }
@@ -87,6 +108,9 @@ def class_source(text):
 
 class PlainErg:
     phase = "off"
+
+    def __init__(self, *profile):
+        pass
 
     def correct(self, target, *args, **kwargs):
         return target
@@ -145,13 +169,19 @@ def rolling_errors(measured, start, stop, watts, skip):
 
 
 def ride(job):
-    source, bias, workout, seed, pause, aligned = job
+    source, bias, workout, seed, pause, aligned, *profile = job
     PowerMatch = build(source)
     rng = random.Random(seed)
     b = BIASES[bias]
     plan = WORKOUTS[workout]
     targets = [watts for seconds, watts in plan for _ in range(seconds)]
-    match = PowerMatch()
+    match = PowerMatch(*profile)
+    # A separate generator keeps the other noise identical across biases.
+    slow, offset = random.Random(f"wander {seed}"), 0.0
+    gears = random.Random(f"gears {seed}")
+    shift = []
+    for seconds, _ in plan:
+        shift += [gears.gauss(0, b.get("gears", 0))] * seconds
     trainer = Stream(rng, 1.0, 3.0)  # FTMS at 1 Hz with 3 s ERG smoothing
     meter = Stream(rng, 1.0, 0.7)  # Cycling Power at 1 Hz, about one revolution
     # For controllers with the 0.4.9 API, exercise the actual timing path
@@ -179,16 +209,16 @@ def ride(job):
     while second < len(targets):
         t += DT
         coasting = second in COASTS.get(workout, ())
+        offset = noise(slow, offset, 120, b.get("wander", 0))
+        extra = b["to"] + shift[second] + offset + b.get("cold", 0) * math.exp(-t / 200)
         # The trainer's ERG loop holds its own reading at the command.
-        goal = (
-            0.0 if coasting or not command else max(0.0, (command - b["to"]) / b["ts"])
-        )
+        goal = 0.0 if coasting or not command else max(0.0, (command - extra) / b["ts"])
         wheel += (goal - wheel) * (1 - math.exp(-DT / 1.2))
         rider = noise(rng, rider, 3, 0.025)
         actual = max(0.0, wheel * (1 + rider)) if goal else wheel * 0.2
         crank = (actual + (b["loss"] if actual > 5 else 0)) / b["eta"]
         trainer.tick(
-            t, actual * b["ts"] + (b["to"] if actual > 5 else 0) + rng.gauss(0, 2)
+            t, actual * b["ts"] + (extra if actual > 5 else 0) + rng.gauss(0, 2)
         )
         meter.tick(t, crank * b["ms"] * (1 + rng.gauss(0, 0.02)))
         cadence = noise(rng, cadence, 5, 1.5)
@@ -204,7 +234,7 @@ def ride(job):
             if hasattr(match, "pause"):
                 match.pause()
             else:
-                match = PowerMatch()
+                match = PowerMatch(*profile)
             pause_at = None
         target = targets[second]
         out = target
@@ -263,6 +293,7 @@ def ride(job):
     return (
         weighted(hold),
         weighted(main),
+        max(e for e, _ in main),
         fmean(rolling) if rolling else None,
         changes * 60 / len(targets),
     )
@@ -280,6 +311,9 @@ def main():
     )
     parser.add_argument("--bias", choices=BIASES, action="append")
     parser.add_argument("--workout", choices=WORKOUTS, action="append")
+    parser.add_argument(
+        "--profile", choices=("smooth", "balanced", "responsive"), help="response setting"
+    )
     parser.add_argument("--seeds", type=int, default=8)
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
@@ -304,20 +338,22 @@ def main():
         for pause in ((False, True) if workout == "5x5" else (False,))
     ]
     print(
-        "bias           workout                    model       hold    main     10s     chg/m"
+        "bias           workout                    model       hold    main   worst     10s     chg/m"
     )
+    # Revisions before 0.4.9 have no response settings.
+    profile = (args.profile,) if args.profile else ()
     pool = Pool(args.jobs) if args.jobs > 1 else None
     try:
         for bias, workout, pause in cases:
             label = workout + (" +pause" if pause else "")
             for name, source in variants.items():
                 jobs = [
-                    (source, bias, workout, seed, pause, args.aligned)
+                    (source, bias, workout, seed, pause, args.aligned, *profile)
                     for seed in range(args.seeds)
                 ]
                 runs = list(pool.map(ride, jobs) if pool else map(ride, jobs))
                 row = f"{bias:<15}{label:<19}{name:>13}"
-                for i, width in enumerate((8, 8, 8, 10)):
+                for i, width in enumerate((8, 8, 8, 8, 10)):
                     row += (
                         f"{mean(r[i] for r in runs):{width}.2f}"
                         if runs[0][i] is not None

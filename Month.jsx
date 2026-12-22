@@ -205,7 +205,7 @@ export default function Month({
                 >
                   Save FIT
                 </button>
-                {r.uploaded ? (
+                {!onUploadUnsynced ? null : r.uploaded ? (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
                     ✓ Intervals.icu
                   </span>

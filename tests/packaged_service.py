@@ -47,6 +47,12 @@ def exercise(port, secret):
     assert not status["owner"] and not status["devices"] and not status["ant"]
     denied = request("/api/control", {"owner": "test", "start": True, "watts": 50}, 400)
     assert "No signal" in denied["error"]
+    # Makes a certificate and listens, which needs more of the bundled libraries.
+    phones = request("/api/sync", {})
+    assert not phones["on"]
+    assert request("/api/sync", {"action": "on"})["on"]
+    assert len(request("/api/sync", {"action": "code"})["code"]) == 14
+    assert not request("/api/sync", {"action": "off"})["on"]
     ride = {"samples": [[1710000000000, 99, None, 78, 15.32]], "ftp": 215}
     assert request("/api/record", {"id": "pending", "action": "put", "data": ride})
     assert request("/api/record", {"id": "pending", "action": "get"}) == ride
@@ -72,6 +78,9 @@ def check(folder, wine):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
+        with socket.socket() as other:
+            other.bind(("", 0))
+            sync_port = other.getsockname()[1]
     with tempfile.TemporaryDirectory() as profile:
         secret = secrets.token_hex(32)
         data = "Z:" + profile.replace("/", "\\") if wine else profile
@@ -81,6 +90,7 @@ def check(folder, wine):
             "AERO_DATA": data,
             "AERO_FIT_DIR": "",
             "AERO_PORT": str(port),
+            "AERO_SYNC_PORT": str(sync_port),
             "AERO_SECRET": secret,
         }
         with subprocess.Popen(

@@ -1,0 +1,157 @@
+// The Settings screen of the Android app, and the sheets for its accounts.
+import React, { useState } from "react";
+import { Sheet } from "./AndroidShell";
+import { BackupSection } from "./Files.jsx";
+import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
+import { Group, Row, Status, Switch } from "./Menu.jsx";
+import { ComputerSheet } from "./PhoneSync.jsx";
+import { coaches } from "./Providers";
+import { RideOptions } from "./RideOptions";
+
+/** The switch comes first. Turned off, Aero neither uses nor shows the connection,
+ * and keeps the key. Keys are saved when the sheet closes. */
+export function IntervalsSheet({ p, on, onSwitch, sync, syncing, syncMessage, onClose }) {
+  const { data } = p;
+  const includeProfile = data.includeProfile !== false;
+  const key = data.intervals?.trim();
+  return (
+    <Sheet
+      label="Intervals.icu"
+      onClose={() => {
+        p.keep();
+        onClose();
+      }}
+      footer={
+        on && (
+          <button
+            disabled={!key || syncing}
+            onClick={async () => {
+              await p.keep();
+              sync(includeProfile);
+            }}
+          >
+            {syncing ? "Importing…" : key && p.saved ? "Import now" : "Connect"}
+          </button>
+        )
+      }
+    >
+      <div className="menu-rows">
+        <Switch label="Use Intervals.icu" checked={on} onChange={onSwitch} />
+        {on && (
+          <>
+            <IntervalsFields p={p} />
+            <Switch
+              label="Update my profile"
+              note="Name, weight and heart rate"
+              checked={includeProfile}
+              disabled={syncing}
+              onChange={(value) => p.set({ ...data, includeProfile: value })}
+            />
+            {key && <Row label="Disconnect" tone="danger" onClick={() => p.keep({ ...data, intervals: "" })} />}
+          </>
+        )}
+      </div>
+      {on && <Status text={syncMessage} />}
+    </Sheet>
+  );
+}
+
+export function CoachSheet({ p, on, onSwitch, onClose }) {
+  const { provider, data, settings } = p;
+  return (
+    <Sheet
+      label="AI coach"
+      onClose={() => {
+        p.keep();
+        onClose();
+      }}
+      footer={
+        on &&
+        provider !== "Local" && (
+          <button disabled={p.testing} onClick={p.test}>
+            {p.testing ? "Connecting…" : p.ready ? "Test" : "Connect"}
+          </button>
+        )
+      }
+    >
+      <div className="menu-rows">
+        <Switch label="Use an AI coach" checked={on} onChange={onSwitch} />
+        {on && (
+          <>
+            <CoachFields p={p} />
+            {settings.key && (
+              <Row
+                label="Remove key"
+                tone="danger"
+                onClick={() =>
+                  p.keep({
+                    ...data,
+                    provider: "Local",
+                    providers: { ...data.providers, [provider]: { ...settings, key: "" } },
+                  })
+                }
+              />
+            )}
+          </>
+        )}
+      </div>
+      {on && (
+        <Status text={p.result || coachPrivacy(p) || "Tell it how you feel before a ride, in your own words."} />
+      )}
+    </Sheet>
+  );
+}
+
+export default function MobileSettings({
+  profile,
+  setProfile,
+  route,
+  provider,
+  intervalsOn,
+  aiOn,
+  onAccount,
+  version,
+  onRestore,
+  onSynced,
+  notify,
+}) {
+  const connected = intervalsOn && !!provider.data.intervals?.trim();
+  const [syncOpen, setSyncOpen] = useState(false);
+  return (
+    <div className="menus">
+      <Group title="Riding">
+        <RideOptions profile={profile} setProfile={setProfile} route={route} />
+      </Group>
+      <Group title="Accounts">
+        <Row
+          label="Intervals.icu"
+          value={!intervalsOn ? "Off" : connected ? "Connected" : "Connect"}
+          onClick={() => onAccount("intervals")}
+        />
+        {connected && (
+          <Switch
+            label="Upload rides"
+            note="After each ride"
+            checked={profile.autoUploadIntervals !== false}
+            onChange={(on) => setProfile((prev) => ({ ...prev, autoUploadIntervals: on }))}
+          />
+        )}
+        <Row
+          label="AI coach"
+          value={!aiOn ? "Off" : provider.ready ? coaches[provider.provider] : "Set up"}
+          onClick={() => onAccount("coach")}
+        />
+        <Row
+          label="Computer"
+          value={window.aero.sync.status()?.name || "Connect"}
+          onClick={() => setSyncOpen(true)}
+        />
+      </Group>
+      <BackupSection notify={notify} onRestore={onRestore} />
+      <Group title="About">
+        <Row label="Version" value={version} />
+      </Group>
+      {syncOpen && <ComputerSheet onSynced={onSynced} onClose={() => setSyncOpen(false)} />}
+    </div>
+  );
+}

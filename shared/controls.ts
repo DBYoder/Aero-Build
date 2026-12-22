@@ -38,10 +38,12 @@ export class Pads {
   sources = new Map<string, string[]>();
   held = new Set<string>();
   pending = new Set<string>();
-  constructor(
-    private emit: (key: string) => void,
-    public combo = ["lb", "rb"],
-  ) {}
+  emit: (key: string) => void;
+  combo: string[];
+  constructor(emit: (key: string) => void, combo = ["lb", "rb"]) {
+    this.emit = emit;
+    this.combo = combo;
+  }
   update({ id, buttons, name }: ButtonPacket) {
     if (!name) this.sources.delete(id);
     else this.sources.set(id, buttons);
