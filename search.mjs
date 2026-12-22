@@ -608,7 +608,7 @@ function evaluate(w, b, levels) {
   return score;
 }
 
-const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
+export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
 export function alternativesFor(library, anchor, kind = "Similar") {
   if (anchor.isTrainerTest) {

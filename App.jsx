@@ -475,7 +475,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       window.scrollTo(0, 0);
       return;
     }
-    if (!session.resume && session.feeling == null) {
+    // A trainer test is about the trainer.
+    if (!session.resume && !session.workout.isTrainerTest && session.feeling == null) {
       setAsking(session);
       return;
     }
@@ -3358,7 +3359,10 @@ function AeroTrainerApp({ notice, onRestore }) {
             const { primaryId } = findWorkouts(query);
             return WORKOUT_LIBRARY.find((w) => w.id === primaryId);
           }}
-          onStart={(feeling, changes) => launch({ ...asking, ...changes, feeling })}
+          // The FTP of a ramp test belongs to that test only.
+          onStart={(feeling, changes) =>
+            launch({ ...asking, ...(changes?.workout && { ftp: undefined }), ...changes, feeling })
+          }
           onClose={() => setAsking(null)}
         />
       )}

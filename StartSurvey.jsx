@@ -7,7 +7,7 @@ import { useBack } from "./back.mjs";
 import { Row } from "./Menu.jsx";
 import { haptic, android } from "./platform.mjs";
 import { coaches } from "./Providers";
-import { coachQuery } from "./search.mjs";
+import { coachQuery, isTest } from "./search.mjs";
 
 const answers = [
   ["great", "Great", Smile],
@@ -70,7 +70,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [status, idea]);
-  const test = workout.isRampTest || workout.isTrainerTest;
+  const test = workout.isRampTest || isTest(workout);
   const easier = useMemo(() => {
     const found = feeling && suggest(coachQuery(`tired, up to ${workout.durationMin} min`));
     return found && found.id !== workout.id && found.tss < workout.tss ? found : null;
