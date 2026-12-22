@@ -249,8 +249,8 @@ export function Segments({ label, value, options, onChange }) {
   );
 }
 
-/** One round button for each day, from Monday. */
-export function Days({ label, names, value, onToggle }) {
+/** One round button for each day, from Monday. `only` has the days to choose from. */
+export function Days({ label, names, value, only, onToggle }) {
   return (
     <div className="menu-row menu-tall">
       <Text label={label} />
@@ -261,6 +261,7 @@ export function Days({ label, names, value, onToggle }) {
             type="button"
             aria-label={names[day]}
             aria-pressed={value.includes(day)}
+            disabled={only && !only.includes(day)}
             onClick={() => {
               haptic();
               onToggle(day);

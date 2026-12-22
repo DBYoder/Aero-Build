@@ -18,13 +18,13 @@ import {
 import Setup from "./Setup.jsx";
 
 /** What the chosen days make of a week. */
-function weekText({ days, limits, preview }) {
+function weekText({ days, preview }) {
   if (!days.length) return "Choose at least one day.";
-  const { long, hard } = preview.shape;
+  const { long, hard, weeklyHours } = preview.shape;
   const parts = [
-    `${span(days.reduce((n, day) => n + limits[day], 0))} a week`,
-    long !== undefined && "Long ride " + dayNames([long]),
-    hard.length > 0 && "Harder rides " + dayNames(hard),
+    `${span(weeklyHours * 60)} a week`,
+    long.length > 0 && (long.length > 1 ? "Long rides " : "Long ride ") + dayNames(long),
+    hard.length > 0 && (hard.length > 1 ? "Harder rides " : "Harder ride ") + dayNames(hard),
     days.length === 7 && "Keep a day free to recover",
   ];
   return parts.filter(Boolean).join(" • ");

@@ -59,7 +59,7 @@ test("Plan Builder honors the start, the days, their limits and 0 consecutive ke
   assert.equal(allDays[0].date, "2026-12-21");
   // Rest days (Mon=1, Fri=5) have zero workouts, and every other day has one
   for (const d of allDays) assert.equal(!d.workout, d.dow === 1 || d.dow === 5);
-  assert.equal(plan.shape.long, 6);
+  assert.deepEqual(plan.shape.long, [6]);
   assert.deepEqual(plan.shape.hard, [2, 4]);
   // Easy weeks and the taper keep the length too
   assert.ok(allDays.filter((d) => d.dow === 6).every((d) => d.workout.durationMin === 120));
@@ -212,7 +212,7 @@ test("Limits of each day, hard-day spacing and Masters cap across disciplines", 
       includeRampTest: !!(i % 2),
     };
     const plan = generateTrainingPlan(config, library);
-    const { long, hard: hardDays, maxHard } = plan.shape;
+    const { long: [long], hard: hardDays, maxHard } = plan.shape;
     const total = Object.values(dayMinutes).reduce((n, m) => n + m);
     assert.equal(maxHard, config.mastersMode || days.length <= 4 || total <= 240 ? 2 : 3);
     if (days.length > 1) assert.equal(dayMinutes[long], Math.max(...Object.values(dayMinutes)));
@@ -233,6 +233,54 @@ test("Limits of each day, hard-day spacing and Masters cap across disciplines", 
       }
     }
   }
+});
+
+test("A plan by weekly time has that time in every week, and long rides on the chosen days", () => {
+  for (let i = 0; i < 140; i++) {
+    const rideDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => d === i % 7 || (i * 5 + d * 3) % 4 > 1);
+    const longRideDays = rideDays.filter((d) => (i + d) % 3 === 0);
+    const n = rideDays.length;
+    const weeklyHours = Math.min(n * 5, n / 2 + (i % 21) / 2);
+    const config = { startDate: "2027-01-04", rideDays, longRideDays, weeklyHours, totalWeeks: 4 + (i % 24), disciplineId: DISCIPLINES[i % DISCIPLINES.length].id, mastersMode: !!(i % 3), includeRampTest: i % 4 === 0 };
+    const plan = generateTrainingPlan(config, library);
+    const about = JSON.stringify(config);
+    const { long, hard, testFits } = plan.shape;
+    if (n > 1) assert.deepEqual([...long].sort(), longRideDays, about);
+    assert.ok(hard.length >= 1, about);
+    assert.equal(Object.values(plan.planMap).includes("aero-ramp-test"), config.includeRampTest && testFits, about);
+    let before;
+    for (const week of plan.weeks) {
+      const rides = week.days.filter((d) => d.workout);
+      const minutes = Object.fromEntries(rides.map((d) => [d.dow, d.workout.durationMin]));
+      assert.deepEqual(rides.map((d) => d.dow).sort(), rideDays, about);
+      if (rides.some((d) => d.workout.isRampTest)) {
+        assert.ok(Math.abs(week.totalMin - Math.min(weeklyHours * 60, 38 + 300 * (n - 1))) <= 5, about);
+        continue;
+      }
+      assert.equal(week.totalMin, weeklyHours * 60, about);
+      const others = rideDays.filter((d) => !longRideDays.includes(d)).map((d) => minutes[d]);
+      if (n > 1) for (const d of longRideDays) assert.ok(minutes[d] >= Math.max(0, ...others), about);
+      assert.ok(Object.values(minutes).every((m) => m >= 30 && m <= 300), about);
+      if (week.weekRole !== "Build" && before) assert.deepEqual(minutes, before, about);
+      before = minutes;
+    }
+    assert.deepEqual(generateTrainingPlan(plan.config, library).planMap, plan.planMap, about);
+  }
+});
+
+test("With a weekly time, hard rides get longer with their intervals and long rides give the time", () => {
+  const plan = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [2, 4, 6], longRideDays: [6], weeklyHours: 4, totalWeeks: 12, disciplineId: "climbing_road" }, library);
+  const minutes = (dow) => plan.weeks.slice(0, 3).map((w) => w.days.find((d) => d.dow === dow).workout.durationMin);
+  assert.ok(minutes(2)[2] > minutes(2)[0] || minutes(4)[2] > minutes(4)[0]);
+  assert.ok(minutes(6)[2] < minutes(6)[0] && minutes(6)[2] > 90);
+  assert.equal(plan.config.dayMinutes, undefined);
+  // Only long days: one of them still gets intervals.
+  const weekend = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [6, 0], longRideDays: [6, 0], weeklyHours: 4 }, library).shape;
+  assert.deepEqual([weekend.long, weekend.hard], [[6, 0], [0]]);
+  // Without long days, all rides are about as long.
+  const even = generateTrainingPlan({ startDate: "2027-01-04", rideDays: [1, 3, 5], longRideDays: [], weeklyHours: 3 }, library);
+  assert.deepEqual(even.shape.long, []);
+  for (const d of even.weeks[0].days) if (d.workout) assert.ok(d.workout.durationMin >= 50 && d.workout.durationMin <= 70);
 });
 
 /** Interval sessions of 45 to 90 minutes in small steps, in no useful order. */

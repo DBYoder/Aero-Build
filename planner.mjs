@@ -425,14 +425,15 @@ function workoutMatchesCategory(w, cat) {
 /** Each kind of hard ride from level 1 to level 10: the minutes at work, the minutes
  * of an interval, and its power in % of FTP. `floor` is the power that counts as work,
  * `core` the power that most of the work should have,
- * `step` the rise in power for a new block, and `share` the most work in a ride. */
+ * `step` the rise in power for a new block, `share` the most work in a ride, and
+ * `rest` the minutes between two intervals. */
 const PROGRESS = {
-  tempo: { floor: 76, core: 76, step: 2, work: [16, 100], minutes: [8, 40], power: [78, 87], share: 0.67 },
-  sweet: { floor: 84, core: 86, step: 1.5, work: [15, 80], minutes: [5, 25], power: [88, 94], share: 0.67 },
-  threshold: { floor: 91, core: 95, step: 1.5, work: [12, 60], minutes: [4, 20], power: [95, 102], share: 0.6 },
-  vo2: { floor: 106, core: 106, step: 2.5, work: [8, 30], minutes: [1, 5], power: [108, 118], share: 0.33 },
-  anaerobic: { floor: 118, core: 121, step: 7, work: [2, 10], minutes: [0.4, 1.2], power: [122, 150], share: 0.15 },
-  sprint: { floor: 121, core: 140, step: 10, work: [1, 5], minutes: [0.15, 0.6], power: [150, 200], share: 0.08 },
+  tempo: { floor: 76, core: 76, step: 2, work: [16, 100], minutes: [8, 40], power: [78, 87], share: 0.67, rest: 4 },
+  sweet: { floor: 84, core: 86, step: 1.5, work: [15, 80], minutes: [5, 25], power: [88, 94], share: 0.67, rest: 4 },
+  threshold: { floor: 91, core: 95, step: 1.5, work: [12, 60], minutes: [4, 20], power: [95, 102], share: 0.6, rest: 5 },
+  vo2: { floor: 106, core: 106, step: 2.5, work: [8, 30], minutes: [1, 5], power: [108, 118], share: 0.33, rest: 3.5 },
+  anaerobic: { floor: 118, core: 121, step: 7, work: [2, 10], minutes: [0.4, 1.2], power: [122, 150], share: 0.15, rest: 4 },
+  sprint: { floor: 121, core: 140, step: 10, work: [1, 5], minutes: [0.15, 0.6], power: [150, 200], share: 0.08, rest: 4 },
 };
 /** The most minutes at work that coaches give a rider in one session. */
 const MOST_WORK = {
@@ -665,27 +666,49 @@ export function defaultDayMinutes({
 
 /** Which day gets the long ride, and which get hard rides: apart from each other,
  * and away from the long ride where possible. */
-function shapeWeek(dayMinutes, mostHard) {
-  const days = [6, 0, 5, 4, 3, 2, 1].filter((d) => dayMinutes[d] > 0);
-  // The longest day. The weekend goes first when two are equal.
-  const long =
-    days.length > 1
-      ? days.reduce((best, d) => (dayMinutes[d] > dayMinutes[best] ? d : best))
-      : undefined;
+function shapeWeek(rideDays, mostHard, long, spare = []) {
+  const days = [6, 0, 5, 4, 3, 2, 1].filter((d) => rideDays.includes(d));
   let hard = [];
   let best = -1;
   for (let set = 0; set < 128; set++) {
-    const some = days.filter((d) => d !== long && (set >> d) & 1);
+    const some = days.filter((d) => (!long.includes(d) || spare.includes(d)) && (set >> d) & 1);
     if (some.length > mostHard || some.some((a) => some.some((b) => a !== b && daysApart(a, b) < 2)))
       continue;
     // A hard ride next to the long one is only for a week without better days.
-    const near = some.filter((d) => long !== undefined && daysApart(d, long) < 2).length;
+    const near = some.filter((d) => long.some((l) => l !== d && daysApart(d, l) < 2)).length;
     if (near > 1) continue;
     const score = some.length * 10 - near * (some.length > 2 ? 11 : 5);
     if (score > best) [best, hard] = [score, some];
   }
-  const afterLong = (d) => (d - (long ?? 0) + 7) % 7;
+  // Only long days: all but the first of them can have intervals.
+  if (!hard.length && !spare.length && long.length > 1)
+    return shapeWeek(rideDays, mostHard, long, long.slice(1));
+  const afterLong = (d) => (d - (long[0] ?? 0) + 7) % 7;
   return { days, long, hard: hard.sort((a, b) => afterLong(a) - afterLong(b)) };
+}
+
+const SHORTEST = 30;
+const LONGEST = 300;
+/** Divides the minutes of a week between its days, in steps of 5 minutes. */
+function shareTime(total, wanted) {
+  const share = {};
+  let open = Object.keys(wanted);
+  let left = total;
+  let fixed;
+  do {
+    const sum = open.reduce((n, d) => n + wanted[d], 0);
+    for (const d of open) share[d] = (left * wanted[d]) / sum;
+    const short = open.filter((d) => share[d] < SHORTEST);
+    fixed = short.length ? short : open.filter((d) => share[d] > LONGEST);
+    for (const d of fixed) left -= share[d] = short.length ? SHORTEST : LONGEST;
+    open = open.filter((d) => !fixed.includes(d));
+  } while (fixed.length && open.length);
+  const minutes = Object.fromEntries(Object.keys(share).map((d) => [d, Math.floor(share[d] / 5) * 5]));
+  const lost = (d) => share[d] - minutes[d];
+  const next = Object.keys(share).sort((a, b) => lost(b) - lost(a));
+  let over = Math.round((total - Object.values(minutes).reduce((n, m) => n + m, 0)) / 5);
+  for (const d of next) if (over-- > 0) minutes[d] += 5;
+  return minutes;
 }
 
 /** The easy weeks among `weeks` of training: about every `cycle` weeks. Before a taper,
@@ -707,7 +730,12 @@ function easyWeeks(weeks, cycle, taper) {
 export function generateTrainingPlan(config, library, progressionLevels = null) {
   const {
     startDate = dayKey(),
-    dayMinutes = defaultDayMinutes(config), // The length of the ride on each day, 0=Sun..6=Sat
+    // Either the length of the ride on each day, 0=Sun..6=Sat, or the time of a week
+    // for `rideDays`, with the longest rides on `longRideDays`.
+    dayMinutes: given = defaultDayMinutes(config),
+    rideDays = null,
+    weeklyHours: hours = 5,
+    longRideDays = [],
     totalWeeks: rawWeeks = 12,
     eventDate = "",
     disciplineId = "general_fitness",
@@ -735,21 +763,36 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   const phases = allocatePhases(totalWeeks, discipline.id, lastDays);
   const isMastersOrBeginner = mastersMode || experience === "beginner";
   const cycleLen = isMastersOrBeginner ? 3 : 4; // 2:1 vs 3:1
-  const weeklyHours = Object.values(dayMinutes).reduce((n, m) => n + m, 0) / 60;
+  const days = rideDays
+    ? [0, 1, 2, 3, 4, 5, 6].filter((d) => rideDays.includes(d))
+    : Object.keys(given).map(Number).filter((d) => given[d] > 0);
+  const weekMinutes = rideDays
+    ? Math.max(SHORTEST * days.length, Math.min(LONGEST * days.length, Math.round(hours * 12) * 5))
+    : days.reduce((n, d) => n + given[d], 0);
+  const weeklyHours = weekMinutes / 60;
   const isPolarized = baseStyle === "polarized" || weeklyHours >= 9.5;
 
-  const rideCount = Object.values(dayMinutes).filter((m) => m > 0).length;
-  const maxKeySessions = isMastersOrBeginner || rideCount <= 4 || weeklyHours <= 4 ? 2 : 3;
-  const shape = shapeWeek(dayMinutes, maxKeySessions);
+  const maxKeySessions = isMastersOrBeginner || days.length <= 4 || weeklyHours <= 4 ? 2 : 3;
+  let long = [];
+  if (days.length > 1) {
+    // The longest day. The weekend goes first when two are equal.
+    const longest = [6, 0, 5, 4, 3, 2, 1].reduce((best, d) => (given[d] > (given[best] || 0) ? d : best));
+    long = rideDays ? [6, 0, 5, 4, 3, 2, 1].filter((d) => days.includes(d) && longRideDays.includes(d)) : [longest];
+  }
+  const shape = shapeWeek(days, maxKeySessions, long);
+  // A week by time starts from these lengths.
+  const dayMinutes = rideDays
+    ? shareTime(
+        weekMinutes,
+        Object.fromEntries(days.map((d) => [d, long.includes(d) ? 1.55 : shape.hard.includes(d) ? 1 : 0.9])),
+      )
+    : given;
 
   const weeks = [];
   const planMap = {};
   const dayMeta = {};
   const recent = {}; // The latest workouts of each category
   const rampWorkout = createRampTestWorkout(ftp);
-  // On the first day with time for it. Rides before the test are easy.
-  let rampDue =
-    includeRampTest && Object.values(dayMinutes).some((m) => m >= rampWorkout.durationMin);
   let prevDayWasKey = false;
 
   const easy = easyWeeks(totalWeeks - phases.taper, cycleLen, phases.taper);
@@ -798,6 +841,38 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       part: weeks.length > 1 ? Math.max(0, done - 1) / (weeks.length - 1) : 0,
     };
   };
+  /** The ride lengths of each week. By time, a hard ride gets what its intervals need,
+   * the other rides get the rest, and an easy week is like the week before. */
+  const lengths = [];
+  outline.forEach(({ weekRole, keyFocus }, wk) => {
+    if (!rideDays || !days.length || (wk && weekRole !== "Build")) return lengths.push(lengths[wk - 1] ?? dayMinutes);
+    const needed = {};
+    shape.hard.forEach((d, i) => {
+      const cat = keyFocus[i];
+      if (!PROGRESS[cat] || long.includes(d)) return;
+      const most = dayMinutes[d] * 1.1;
+      const { work, minutes } = aimFor(cat, most, progressOf(cat, wk), weekRole, experience);
+      const need = 25 + work + (Math.max(1, Math.round(work / minutes)) - 1) * PROGRESS[cat].rest;
+      needed[d] = Math.max(dayMinutes[d] * 0.85, Math.min(most, need));
+    });
+    // The ramp test is short, so the other rides of that week get its time.
+    const first = new Date(startDate + "T12:00:00").getDay();
+    const test =
+      !wk && includeRampTest
+        ? [0, 1, 2, 3, 4, 5, 6].map((n) => (first + n) % 7).find((d) => dayMinutes[d] >= rampWorkout.durationMin)
+        : undefined;
+    const riding = days.filter((d) => d !== test);
+    const time = Math.min(LONGEST * riding.length, weekMinutes - (test === undefined ? 0 : 40));
+    const sum = (list, minutes) => list.reduce((n, d) => n + minutes[d], 0);
+    const others = riding.filter((d) => !needed[d]);
+    const more = (time - sum(riding.filter((d) => needed[d]), needed)) / sum(others, dayMinutes);
+    const wanted = Object.fromEntries(riding.map((d) => [d, needed[d] || dayMinutes[d] * more]));
+    lengths.push({ ...shareTime(time, wanted), ...(test !== undefined && { [test]: 40 }) });
+  });
+  // On the first day with time for it. Rides before the test are easy.
+  const testFits = Object.values(lengths[0]).some((m) => m >= rampWorkout.durationMin);
+  let rampDue = includeRampTest && testFits;
+
   const last = {};
   const usual = {}; // The latest training ride on each day of the week
 
@@ -809,7 +884,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     for (let offset = 0; offset < 7; offset++) {
       const dk = addDaysStr(startDate, wk * 7 + offset);
       const dow = new Date(dk + "T12:00:00").getDay();
-      const limit = dayMinutes[dow];
+      const limit = lengths[wk][dow];
       if (!(limit > 0) || (eventDate && dk >= eventDate)) {
         prevDayWasKey = false;
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
@@ -817,7 +892,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       }
 
       const role =
-        dow === shape.long
+        long.includes(dow) && !shape.hard.includes(dow)
           ? "LONG"
           : shape.hard.includes(dow)
             ? `KEY_${shape.hard.indexOf(dow) + 1}`
@@ -912,7 +987,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     config: {
       ...config,
       startDate,
-      dayMinutes,
+      ...(rideDays ? { rideDays: days, weeklyHours, longRideDays: long } : { dayMinutes }),
       totalWeeks,
       disciplineName: discipline.name,
       mesocycle: isMastersOrBeginner ? "2:1 Masters/Recovery" : "3:1 Standard",
@@ -920,7 +995,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     },
     phases,
     /** How a normal week looks, for the rider. */
-    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours },
+    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours, byWeek: !!rideDays, testFits },
     weeks,
     planMap,
     dayMeta,

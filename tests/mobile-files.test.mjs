@@ -195,10 +195,13 @@ describe("backup", () => {
     });
   });
 
-  test("keeps a real training plan whole", async () => {
+  for (const [name, time] of [
+    ["exact days", { dayMinutes: { 0: 180, 2: 60, 4: 60, 5: 45, 6: 240 } }],
+    ["a weekly time", { rideDays: [0, 2, 4, 5, 6], weeklyHours: 9.5, longRideDays: [6, 0] }],
+  ]) test("keeps a real training plan whole, with " + name, async () => {
     const levels = defaultProgressionLevels(250, 61.5, "experienced");
     const plan = generateTrainingPlan(
-      { startDate: "2026-12-21", dayMinutes: { 0: 180, 2: 60, 4: 60, 5: 45, 6: 240 }, totalWeeks: 28,
+      { startDate: "2026-12-21", ...time, totalWeeks: 28,
         eventDate: "2027-06-01", disciplineId: "gran_fondo", includeRampTest: true, ftp: 250, weightKg: 61.5 },
       BUILTIN.map(buildWorkout),
       levels,

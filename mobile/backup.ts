@@ -164,10 +164,11 @@ const readers: Record<string, (value: any) => unknown> = {
         disciplineId: text(40),
         baseStyle: text(40),
         dayMinutes: map(number(0, 600), /^[0-6]$/),
-        weeklyHours: number(0, 40), // This and the days below: from before dayMinutes.
+        rideDays: days, // Instead of dayMinutes in a plan by weekly time
+        weeklyHours: number(0, 40),
         totalWeeks: number28,
         eventDate: text(10),
-        firstWorkoutDay: number(0, 6),
+        firstWorkoutDay: number(0, 6), // This and restDays are from older plans.
         longRideDays: days,
         restDays: days,
       }),

@@ -41,6 +41,14 @@ public class PlanTest {
             app.tap(day("Fri"));
             app.waitFor("document.querySelectorAll('.welcome input[type=range]').length", "4");
             app.picture("Plan days");
+            // The time of a week has one slider, and its own days for long rides.
+            String per = "[...document.querySelectorAll('.welcome .segments button')].find((b) => b.textContent === '";
+            app.tap(per + "Week')");
+            app.waitFor("document.querySelectorAll('.welcome input[type=range]').length", "1");
+            app.waitFor("document.querySelectorAll('.welcome .day-picks').length", "2");
+            app.picture("Plan week");
+            app.tap(per + "Day')");
+            app.waitFor("document.querySelectorAll('.welcome input[type=range]').length", "4");
             app.tap(NEXT);
             app.waitFor(TITLE, "\"How fit are you?\"");
             app.tap(NEXT);

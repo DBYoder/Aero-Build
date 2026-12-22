@@ -32,7 +32,7 @@ export const shortDate = (date) =>
 export const span = (minutes) =>
   minutes < 60
     ? minutes + " min"
-    : Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + (minutes % 60) : "");
+    : Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") : "");
 export const dayNames = (days) => fromMonday(days).map((day) => DAY_NAMES[day]).join(", ");
 export const weekLabel = (week) => (week.weekRole === "Deload" ? "Easy week" : week.phase);
 
@@ -73,12 +73,36 @@ export function GoalFields({ plan }) {
   );
 }
 
-/** The days to ride, and the longest ride on each. */
+/** The days to ride, with a length for each or the time of a week. */
 export function DayFields({ plan }) {
+  const byWeek = plan.timeMode === "week";
   return (
     <>
+      <Segments
+        label="Set time per"
+        value={plan.timeMode}
+        options={[
+          ["days", "Day"],
+          ["week", "Week"],
+        ]}
+        onChange={plan.setTimeMode}
+      />
       <Days label="Ride on" names={DAY_NAMES} value={plan.days} onToggle={plan.toggleDay} />
-      {fromMonday(plan.days).map((day) => (
+      {byWeek && plan.days.length > 0 && (
+        <>
+          <Slide
+            label="Time per week"
+            text={span(plan.weeklyHours * 60)}
+            value={plan.weeklyHours}
+            min={plan.minHours}
+            max={plan.maxHours}
+            step={0.5}
+            onChange={plan.setWeeklyHours}
+          />
+          <Days label="Long rides on" names={DAY_NAMES} value={plan.longDays} only={plan.days} onToggle={plan.toggleLong} />
+        </>
+      )}
+      {!byWeek && fromMonday(plan.days).map((day) => (
         <Slide
           key={day}
           label={DAY_NAMES[day]}
@@ -168,14 +192,14 @@ const everyWeeks = (weeks) => {
   return weeks.length ? `Every ${least === most ? most : least + "–" + most} weeks` : "None";
 };
 export function HowBuilt({ preview }) {
-  const { long, hard, easyWeeks } = preview.shape;
+  const { long, hard, easyWeeks, byWeek } = preview.shape;
   return (
     <>
       <Phases phases={preview.phases} />
-      {long !== undefined && <Row label="Long ride" value={DAY_NAMES[long]} />}
-      {hard.length > 0 && <Row label="Harder rides" value={dayNames(hard)} />}
+      {long.length > 0 && <Row label={long.length > 1 ? "Long rides" : "Long ride"} value={dayNames(long)} />}
+      {hard.length > 0 && <Row label={hard.length > 1 ? "Harder rides" : "Harder ride"} value={dayNames(hard)} />}
       <Row label="Easy week" value={everyWeeks(easyWeeks)} />
-      <Row label="Same ride length" note="Intervals get longer and harder" />
+      <Row label={byWeek ? "Same time every week" : "Same ride length"} note="Intervals get longer and harder" />
     </>
   );
 }
