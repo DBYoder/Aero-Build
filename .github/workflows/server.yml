@@ -1,0 +1,34 @@
+name: Account server
+on:
+  pull_request:
+    branches: [main]
+    paths: ['server/**', 'shared/account.ts', '.github/workflows/server.yml']
+  push:
+    branches: [main]
+    paths: ['server/**', 'shared/account.ts', '.github/workflows/server.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
