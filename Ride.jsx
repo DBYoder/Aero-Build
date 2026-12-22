@@ -4,6 +4,8 @@ import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.m
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
 import { useBack } from "./back.mjs";
+import { cancel, later } from "./clock.mjs";
+import ControllerPanel from "./ControllerPanel";
 import { android } from "./platform.mjs";
 import { usePadNavigation } from "./usePadNavigation";
 import { api, recordings } from "./services.mjs";
@@ -103,7 +105,7 @@ export function useRide({
     }
     s.running = false;
     s.generation++;
-    clearTimeout(s.timer);
+    cancel(s.timer);
     playing(false);
     if (!active) return checkpoint();
     setReleasing(true);
@@ -233,7 +235,7 @@ export function useRide({
         }
         // Don't manufacture samples in a burst after a slow response.
         due = Math.max(due + 1000, performance.now() + 750);
-        s.timer = setTimeout(pulse, due - performance.now());
+        s.timer = later(pulse, due - performance.now());
       } catch (e) {
         if (s.running && gen === s.generation) {
           setFault(e.message + " • Paused");
@@ -275,7 +277,7 @@ export function useRide({
     return () => {
       window.aero?.ride(false, false);
       if (s.running) release();
-      clearTimeout(s.timer);
+      cancel(s.timer);
     };
   }, []);
   return {
@@ -339,7 +341,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
         </div>
         <div className="flex gap-2 flex-wrap">
           {(android
-            ? ["Sensors", "Workout"]
+            ? ["Sensors", "Workout", "Controls"]
             : ["Sensors", "Workout", "Plex", "Controls", "Diagnostics"]
           ).map(
             (name) => (
@@ -358,7 +360,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             ),
           )}
         </div>
-        {!android && (
+        {(!android || Object.keys(hw.state.controllers).length > 0) && (
           <p className="text-xs text-slate-300">
             LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes
             and stays paused
@@ -409,7 +411,8 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
           </div>
         )}
         {page === "Plex" && <MediaPanel hw={{ ...hw, quick: true }} />}
-        {page === "Controls" && <InputPanel hw={hw} compact />}
+        {page === "Controls" &&
+          (android ? <ControllerPanel hw={hw} compact /> : <InputPanel hw={hw} compact />)}
         {page === "Diagnostics" && <Diagnostics hw={hw} />}
       </div>
       <div className="sticky bottom-0 bg-[#111923]/95 backdrop-blur-xl p-4 border-t border-white/10 flex gap-3 justify-between items-center">

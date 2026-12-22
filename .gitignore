@@ -34,3 +34,5 @@ __MACOSX/
 .coverage
 rider-v1.json
 dist-mobile/
+*.jks
+*.keystore

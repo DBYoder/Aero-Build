@@ -1,6 +1,8 @@
 // Android stand-in for window.aero (desktop/preload.cts). Plex, displays,
 // and updates are desktop features: the config below turns the Plex controls
 // off, and actions a rider can trigger say they are missing.
+import type { PadRouter } from "./pads.ts";
+
 const missing = (what: string) => () =>
   Promise.reject(new Error(`${what} is not available on Android yet`));
 const done = () => Promise.resolve();
@@ -17,23 +19,35 @@ export interface Device {
   ready(): Promise<void>;
   ride(options: { active: boolean }): Promise<void>;
   haptic(options: { kind: "tap" | "confirm" }): Promise<void>;
+  status(options: RideStatus): Promise<void>;
+  /** An ANT+ trainer comes with the message that releases it, in Base64. */
+  hold(options: { address: string; message?: string }): Promise<void>;
+  letGo(): Promise<void>;
+}
+
+/** The ride notification. */
+export interface RideStatus {
+  running: boolean;
+  title: string;
+  text: string;
 }
 
 export function installBridge(
   target: Record<string, unknown>,
   vault: KeyVault | null = null,
   device: Device | null = null,
+  pads: PadRouter | null = null,
 ) {
+  const desktop = () => ({
+    displays: [],
+    config: { plexEnabled: false, diagnostics: false, ...pads?.controls() },
+    vault: vault !== null,
+    open: false,
+  });
   target.aero = {
     platform: "android",
-    displays: () =>
-      Promise.resolve({
-        displays: [],
-        config: { plexEnabled: false, diagnostics: false },
-        vault: vault !== null,
-        open: false,
-      }),
-    listen: () => () => {},
+    displays: async () => desktop(),
+    listen: pads?.listen ?? (() => () => {}),
     // The WebView keeps localStorage, so the profile is already there.
     readProfile: () => Promise.resolve({}),
     savePreference: () => Promise.resolve(true),
@@ -48,13 +62,21 @@ export function installBridge(
       else await vault.set({ value: JSON.stringify(data) });
       return true;
     },
-    ride: (active: boolean) => device?.ride({ active }) ?? done(),
+    ride: (active: boolean, settings: boolean) => {
+      pads?.ride(active, settings);
+      return device?.ride({ active }) ?? done();
+    },
     ready: () => device?.ready() ?? done(),
     haptic: (kind: "tap" | "confirm") => device?.haptic({ kind }) ?? done(),
+    rideStatus: (status: RideStatus) => device?.status(status) ?? done(),
     uiError: done,
     recordShortcut: done,
     media: done,
-    configure: missing("Display settings"),
+    // Only the controller layout can change here.
+    configure: async (config: object) => {
+      pads?.configure(config);
+      pads?.send({ type: "desktop", ...desktop() });
+    },
     open: missing("Plex"),
     closeMedia: done,
     toggle: missing("Plex"),

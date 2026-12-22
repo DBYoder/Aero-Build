@@ -17,6 +17,9 @@ public class MainActivity extends BridgeActivity {
         SplashScreen splash = SplashScreen.installSplashScreen(this);
         registerPlugin(KeyVaultPlugin.class);
         registerPlugin(DevicePlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
+        registerPlugin(FilesPlugin.class);
+        registerPlugin(AntUsbPlugin.class);
         super.onCreate(savedInstanceState);
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);

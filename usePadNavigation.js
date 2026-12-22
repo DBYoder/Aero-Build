@@ -88,8 +88,10 @@ export function usePadNavigation(enabled, { dialog, onBack }) {
       if (key === "b" || key === "back") {
         if (back.current) {
           el.blur();
-          back.current();
-        } else if (key === "back" && pages.length) {
+          // false: nothing was open.
+          if (back.current() !== false) return;
+        }
+        if (key === "back" && pages.length) {
           enter(pages.find((p) => p.dataset.padPage === "settings"));
         } else focus(active || list[0]);
         return;
