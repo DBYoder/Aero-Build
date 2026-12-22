@@ -23,13 +23,14 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **Behind other apps** a ride goes on, with a notification. If the ride screen freezes, a native guard releases the trainer after 8 seconds of silence.
 - **Export and share:** FIT, TCX and CSV files, through the share sheet or to a folder you choose.
 - **Backup and restore** in Settings: one compressed file, without API keys. A restore adds only the rides and workouts this phone doesn't have. Google cloud backup is off. Phone-to-phone transfer is on.
+- **Sync with your computer:** rides and imported workouts, both ways, over your home network. In Aero on the computer, turn on **Phone sync** in Settings and choose **Pair a phone**. On the phone, open **Computer** in Settings. After that, **Sync now** copies what the other side misses.
 - **Coach providers:** Gemini, OpenAI, Anthropic, Ollama and OpenAI-compatible servers, with the same requests and checks as the desktop. A server needs https with a publicly trusted certificate. Plain http works only for a server on the phone itself. Android 17 asks for Nearby devices before the app can reach a server on your home network.
 - **Saved API keys,** encrypted with a key in the Android Keystore and left out of backups.
 
 ## Not yet
 
 - **Plex** and the second screen. The app has no use for them on a phone.
-- **Sync:** rides, plans and workouts exist only on the phone. Uninstalling the app deletes them, so make a backup first.
+- **Sync of plans, favorites and the profile.** These stay on each device. Uninstalling the app deletes them, so make a backup first.
 - **With the screen off,** Android pauses the scan. A sensor that dropped out returns once the screen is on again.
 - **An unfinished ride** isn't part of a backup. After a restore on a new phone, import Domestique again for workouts that you planned from it.
 
@@ -68,6 +69,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `fit.ts` | FIT export, as `fit_bytes()` in `storage.py`. |
 | `files.ts`, `FilesPlugin.java`, `../Files.jsx` | Sharing files and saving them to a folder. |
 | `backup.ts` | Backup and restore. |
+| `sync.ts`, `LanPlugin.java`, `../PhoneSync.jsx`, `../sync.py` | Sync: the phone's side, its requests to the one paired computer, the screens of both, and the computer's side. |
 | `async.ts`, `errors.ts`, `pymath.ts` | Shared helpers. |
 
 The desktop build doesn't include any of this. `main.tsx` loads `install.ts` only in mobile mode, and Vite drops the Android branches of shared screens. Both orientations use one set of elements, placed by the media queries in the Android section of `styles.css`.
@@ -75,10 +77,11 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 ## Tests
 
 - `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers, workout file parsers, FIT export, coach requests and replies, ANT+ messages, Zwift controllers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links and a fake ANT+ stick.
-- `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
+- `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`. `tests/test_sync.py` runs `sync.ts` in Node against the real `sync.py`.
 - `npm run check:mobile` type-checks this folder. `tests/names.test.mjs` finds undefined names in the screens.
 - `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage, ride storage, the library download, the file picker, sharing, backup and restore, a coach server on the phone, plugging in an ANT+ stick, both orientations and the Back button on a connected phone or emulator. It needs internet access, and it deletes any keys saved in the app. CI runs it on an emulator and attaches screenshots to the run.
 - `tests/virtual_trainer.py` is a Bluetooth trainer and heart rate strap for the emulator. With it, CI also rides a workout, freezes the app to see the trainer released, and checks that sensors return after a restart without a tap.
+- `tests/sync_server.py` is a computer to sync with. With it, CI pairs, syncs both ways, and checks that the app refuses a computer with another certificate.
 
 `CapacitorHttp` is enabled in `capacitor.config.json`, so `fetch` streams through Android's own HTTP client. GitHub's archive server doesn't allow requests from a web page.
 
@@ -114,12 +117,13 @@ Use one phone, one trainer and one power meter. Record:
 5. **Leave the app.** Switch to another app for five minutes, then turn the screen off for five more. The intervals should go on both times, and the recording should have no gap.
 6. **Recording.** Check that the ride appears in the ride history. Share the FIT file to Garmin Connect or Strava.
 7. **Backup.** Back up, and restore on a second phone.
-8. **Controllers.** Connect a Zwift controller and a gamepad. Try the menus and a ride.
-9. **ANT+,** if you have a stick:
-   - Open **Devices** without the stick, then plug it in and allow access.
-   - Scan, and connect a trainer, power meter and strap.
-   - Try ERG, grade, resistance and PowerMatch.
-   - Pull the stick out at low power. The ride should pause. Plug it back in, and check that the sensors return.
-   - Plug it in during a Bluetooth ride. The ride should go on.
-   - Let the sensors sleep, then wake them.
-   - Ride for an hour.
+8. **Sync.** Pair with your computer over Wi-Fi and sync. Check that each side shows the other's rides.
+9. **Controllers.** Connect a Zwift controller and a gamepad. Try the menus and a ride.
+10. **ANT+,** if you have a stick:
+    - Open **Devices** without the stick, then plug it in and allow access.
+    - Scan, and connect a trainer, power meter and strap.
+    - Try ERG, grade, resistance and PowerMatch.
+    - Pull the stick out at low power. The ride should pause. Plug it back in, and check that the sensors return.
+    - Plug it in during a Bluetooth ride. The ride should go on.
+    - Let the sensors sleep, then wake them.
+    - Ride for an hour.

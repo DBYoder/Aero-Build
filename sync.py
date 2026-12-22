@@ -283,7 +283,11 @@ class PhoneSync:
             op = req.match_info.get("op")
             if not op:
                 raise Refused(404, "Not found")
-            phone = None if op == "pair" else self.known(req)
+            phone = None
+            if op != "pair":
+                phone = self.known(req)
+            elif not req.content_length or req.content_length > 4096:
+                raise Refused(400, "Unreadable request")
             status, reply = 200, await handler(req, phone)
         except Refused as error:
             status, reply = error.status, {"error": str(error)}

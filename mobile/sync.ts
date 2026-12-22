@@ -206,8 +206,10 @@ export function createSync({
   const run = ({ signal, onProgress }: Options = {}): Promise<Result> =>
     alone(async () => {
       const computer = saved();
-      const { value: key } = await vault.get({ name: "sync" });
-      if (!computer || !key) throw new Refusal("Pair with your computer first");
+      if (!computer) throw new Refusal("Pair with your computer first");
+      const { value: key } = await vault.get({ name: "sync" }).catch(() => ({ value: null }));
+      // A transfer to a new phone leaves the key behind.
+      if (!key) throw new Refusal("Disconnect, then pair again");
       await allowed(computer.host);
       const send = (path: string, body?: unknown) => {
         signal?.throwIfAborted();

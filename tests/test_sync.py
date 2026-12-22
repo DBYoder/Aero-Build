@@ -220,6 +220,8 @@ class SyncTests(ServerCase):
             self.assertEqual(await self.ask("list", key=key, raw=raw), (400, {"error": "Unreadable request"}))
         with patch.object(sync, "MAX_TEXT", 100):
             self.assertEqual((await self.ask("list", {"a": "x" * 200}, key))[0], 400)
+        self.assertEqual((await self.ask("pair", raw=b"x" * 5000))[0], 400)
+        self.assertEqual((await self.ask("list", raw=b"x" * 5000))[0], 401)
         self.assertEqual((await self.ask("delete", key=key))[0], 404)
         self.assertEqual((await self.ask("", key=key))[0], 404)
         with patch.object(sync, "record", side_effect=RuntimeError("secret")):

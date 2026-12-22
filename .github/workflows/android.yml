@@ -82,7 +82,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install "bumble[android]==0.0.236"
+      - run: pip install "bumble[android]==0.0.236" $(grep -E "^(aiohttp|cryptography)==" requirements.txt)
       - run: npm ci
       - run: npm run android:sync
       - name: Allow hardware acceleration
@@ -102,10 +102,11 @@ jobs:
           script: |
             adb shell svc bluetooth enable
             nohup python ../tests/virtual_trainer.py > "$RUNNER_TEMP/trainer.log" 2>&1 &
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual
-      - name: Virtual trainer log
+            PYTHONPATH=.. nohup python ../tests/sync_server.py > "$RUNNER_TEMP/sync.log" 2>&1 &
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual -Pandroid.testInstrumentationRunnerArguments.computer=10.0.2.2
+      - name: Virtual trainer and computer logs
         if: always()
-        run: tail -60 "$RUNNER_TEMP/trainer.log"
+        run: tail -n 60 "$RUNNER_TEMP/trainer.log" "$RUNNER_TEMP/sync.log"
       # Gradle hides why a test failed, and also passes when no test ran. grep fails if none are listed.
       - name: List device tests
         if: always()
