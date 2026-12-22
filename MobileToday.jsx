@@ -3,6 +3,7 @@ import React from "react";
 import { CalendarPlus, Play, Shuffle } from "lucide-react";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
+import { workoutKcal } from "./training.mjs";
 
 const times = ["Any", "30m", "45m", "60m", "90m"];
 const focuses = [
@@ -39,7 +40,8 @@ function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedul
       <p style={{ color: zone.color }}>{zone.name}</p>
       <h2>{workout.name}</h2>
       <p className="menu-note">
-        {workout.durationMin} min • {workout.tss} TSS • Level {workout.level}
+        {workout.durationMin} min • {workout.tss} TSS • {workoutKcal(workout, ftp, coach.intensityScale)} kcal • Level{" "}
+        {workout.level}
         {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
       </p>
       <IntervalProfileChart
@@ -99,7 +101,8 @@ export default function MobileToday({
   onDismissRescue,
 }) {
   const [ready, color] = readiness[light.state];
-  const facts = [
+  // The numbers belong to Intervals.icu. Without it, `load` is false.
+  const facts = !load ? [] : [
     ["Fitness", load.ctl],
     ["Fatigue", load.atl],
     ["Form", load.tsb > 0 ? "+" + load.tsb : load.tsb],
@@ -187,10 +190,12 @@ export default function MobileToday({
             />
           )}
         </div>
-        <Group title="You today">
-          <Row label={ready} note={light.brief}>
-            <i className="zone-dot" style={{ background: color }} />
-          </Row>
+        <Group title={load ? "You today" : "Plan"}>
+          {load && (
+            <Row label={ready} note={light.brief}>
+              <i className="zone-dot" style={{ background: color }} />
+            </Row>
+          )}
           {facts.length > 0 && (
             <dl className="ride-facts">
               {facts.map(([name, value, unit]) => (

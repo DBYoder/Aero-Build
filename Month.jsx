@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ZONES, formatTime } from "./IntervalProfileChart";
+import { workoutKcal } from "./training.mjs";
 
 const dateKey = (d) =>
   [
@@ -10,6 +11,7 @@ const dateKey = (d) =>
   ].join("-");
 export default function Month({
   today,
+  ftp,
   plans,
   planMeta,
   logs,
@@ -169,7 +171,7 @@ export default function Month({
             <b className="text-slate-300 mr-auto">
               {current.meta ? `${current.meta.phase} W${current.meta.week} (${current.meta.slot}) • ` : "Planned • "}
               {current.plan.name} • {current.plan.durationMin} min •{" "}
-              {current.plan.tss} TSS
+              {current.plan.tss} TSS • {workoutKcal(current.plan, ftp)} kcal
             </b>
             <button
               className="action text-emerald-300"

@@ -10,8 +10,11 @@ import {
   targetPower,
   rideSummary,
   dayKey,
+  rideKcal,
+  workoutKcal,
 } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
+import { createRampTestWorkout } from "../planner.mjs";
 const library = BUILTIN.map(workout);
 test("Recovered rides keep the recorded FTP, start date, active time and modified intervals", () => {
   const start = new Date(2026, 2, 10, 23, 59, 59).getTime();
@@ -117,4 +120,18 @@ test("TCX omits missing sensors and preserves measured zero power", () => {
   assert.match(xml, /<Watts>0<\/Watts>/);
   assert.equal(xml.match(/<HeartRateBpm>/g).length, 1);
   assert.match(xml, /<TotalTimeSeconds>2</);
+});
+
+test("calories are about one for each kJ at the pedals", () => {
+  const hour = workout({ id: "k", name: "K", blocks: [["Easy", 1800, 50], ["Hard", 1800, 100]] });
+  // 1800 s at 100 W and 1800 s at 200 W are 540 kJ.
+  assert.equal(workoutKcal(hour, 200), 540);
+  assert.equal(workoutKcal(hour, 300), 810);
+  assert.equal(workoutKcal(hour, 200, 90), 490);
+  assert.equal(rideKcal(150, 3600), 540);
+  assert.equal(rideKcal(0, 60), 0);
+  assert.equal(rideKcal(null, 3600), null);
+  // Riders stop the ramp test long before its last step.
+  const ramp = createRampTestWorkout(200);
+  assert.ok(workoutKcal(ramp, 200) < workoutKcal({ ...ramp, isRampTest: false }, 200) / 2);
 });
