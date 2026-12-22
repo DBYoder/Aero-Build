@@ -447,6 +447,8 @@ const MOST_WORK = {
 };
 const LEVELS_A_WEEK = 0.5;
 const HARD = ["sweet", "threshold", "vo2", "anaerobic", "sprint"];
+/** Before an event, a hard ride goes down one zone. */
+const EASIER = { sprint: "anaerobic", anaerobic: "vo2", vo2: "threshold", threshold: "sweet", sweet: "tempo" };
 
 const efforts = new WeakMap();
 /** The usual interval of a workout in minutes, its power, and the minutes at work. */
@@ -510,7 +512,7 @@ function aimFor(category, limit, progress, weekRole, experience) {
     minutes: Math.min(work, at(kind.minutes, start + Math.max(step, LEVELS_A_WEEK / 2) * longer)),
     power: Math.min(kind.power[1], at(kind.power, 1 + (start - 1) / 3) + kind.step * harder),
   };
-  // Before an event: half the work at the same power.
+  // Before an event: half the work.
   return weekRole === "Taper" ? { ...goal, work: work / 2, minutes: goal.minutes / 2 } : goal;
 }
 
@@ -537,8 +539,9 @@ function workoutsIn(library, category) {
 }
 
 /** `library` has the workouts, `fits` says which are allowed, and
- * `last` has the effort of the latest ride in each category. */
-function pickWorkout({ library, fits, category, limit, aim, recentIds, last }) {
+ * `last` has the effort of the latest ride in each category. The intensity of the
+ * whole ride stays `below` the given one, if it has intervals. */
+function pickWorkout({ library, fits, category, limit, aim, recentIds, last, below = 9 }) {
   const fallbacks = {
     sprint: ["sprint", "anaerobic", "vo2"],
     anaerobic: ["anaerobic", "vo2", "threshold"],
@@ -583,7 +586,8 @@ function pickWorkout({ library, fits, category, limit, aim, recentIds, last }) {
         off += Math.abs(w.ifVal - goal.intensity) * 40;
       }
       if (off < least && recentIds.includes(w.id)) off += 2;
-      if (off < least) [least, best] = [off, w];
+      if (off >= least || (goal.minutes && below < 9 && fitWorkout(w, limit).ifVal > below)) continue;
+      [least, best] = [off, w];
     }
     if (best) return [best, cat];
   }
@@ -694,7 +698,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     const isDeload = phase !== "Taper" && (wk + 1) % cycleLen === 0;
     const weekRole = phase === "Taper" ? "Taper" : isDeload ? "Deload" : "Build";
 
-    let keyFocus;
+    let keyFocus = [];
     if (phase === "Base") {
       keyFocus =
         baseStyle === "traditional"
@@ -706,9 +710,6 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       keyFocus = isPolarized ? ["vo2", "threshold", "endurance"] : discipline.keyZonesBuild;
     } else if (phase === "Specialty") {
       keyFocus = discipline.keyZonesSpec;
-    } else {
-      // As in the event, only less of it.
-      keyFocus = [discipline.keyZonesSpec.find((cat) => HARD.includes(cat)) || "threshold"];
     }
     return { phase, weekRole, keyFocus };
   });
@@ -736,10 +737,12 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     };
   };
   const last = {};
+  const usual = {}; // The latest training ride on each day of the week
 
   for (let wk = 0; wk < totalWeeks; wk++) {
     const { phase, weekRole, keyFocus } = outline[wk];
     let hardDays = 0;
+    let sharpened = false;
     const weekDays = [];
     for (let offset = 0; offset < 7; offset++) {
       const dk = addDaysStr(startDate, wk * 7 + offset);
@@ -767,16 +770,19 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         continue;
       }
 
-      // Easy weeks and the taper are easier, not shorter.
+      // Easy weeks and the taper have full rides at a lower intensity.
       let cat = "endurance";
-      if (weekRole === "Deload") {
-        if (role !== "LONG") cat = "recovery";
-      } else if (weekRole === "Taper") {
-        // One short hard ride a week, but not in the last three days.
+      if (weekRole === "Build") {
+        if (role.startsWith("KEY_")) cat = keyFocus[role.at(-1) - 1];
+      } else {
+        cat = "recovery";
+        // The taper has one ride a week with some intervals, but not in the last three days.
         const left = eventDate ? daysBetween(dk, eventDate) : totalWeeks * 7 - wk * 7 - offset;
-        cat = !hardDays && role !== "LONG" && left > 3 ? keyFocus[0] : "recovery";
-      } else if (role.startsWith("KEY_")) {
-        cat = keyFocus[role.at(-1) - 1];
+        const easier = EASIER[usual[dow]?.cat];
+        if (weekRole === "Taper" && !sharpened && left > 3 && easier) {
+          cat = easier;
+          sharpened = true;
+        }
       }
 
       // Hard cross-day spacing guardrail: never place two key-stress rides back to back
@@ -796,12 +802,17 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         aim: (c) => aimFor(c, limit, progressOf(c, wk), weekRole, experience),
         recentIds: recentIds.slice(-6),
         last: weekRole === "Build" ? last : {},
+        below: weekRole === "Taper" ? (usual[dow]?.ifVal ?? 9) - 0.03 : 9,
       });
       if (found) {
         const picked = fitWorkout(found, limit);
-        if (weekRole === "Build" && PROGRESS[foundIn]) last[foundIn] = intervalEffort(found, foundIn);
+        if (weekRole === "Build") {
+          usual[dow] = { cat: foundIn, ifVal: picked.ifVal };
+          if (PROGRESS[foundIn]) last[foundIn] = intervalEffort(found, foundIn);
+        }
         if (picked.isKeyStress) hardDays++;
-        if (picked.zone <= 2) cat = picked.zone === 1 ? "recovery" : "endurance";
+        // The label is for the workout found, which may be of another category.
+        cat = picked.zone > 2 ? foundIn : picked.zone === 1 ? "recovery" : "endurance";
         recentIds.push(found.id);
         planMap[dk] = picked.id;
         prevDayWasKey = Boolean(picked.isKeyStress);

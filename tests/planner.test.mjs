@@ -291,23 +291,33 @@ test("Beginners get less work in a hard ride than experienced riders", () => {
   assert.ok(most("experienced", "threshold") > most("beginner", "threshold"));
 });
 
-test("The taper keeps one hard ride a week, with less work", () => {
-  const plan = generateTrainingPlan(
-    { startDate: "2027-01-04", eventDate: "2027-04-25", dayMinutes: { 2: 60, 4: 60, 6: 120 }, disciplineId: "climbing_road" },
-    wide,
-  );
-  const taper = plan.weeks.filter((w) => w.weekRole === "Taper");
-  const before = steps(plan, "threshold").at(-1);
-  assert.ok(taper.length);
-  for (const week of taper) {
-    const hard = week.days.filter((d) => d.workout?.isKeyStress);
-    assert.equal(hard.length, 1);
-    // Three easy days before the event.
-    assert.ok(hard[0].date <= "2027-04-21");
-  }
-  for (const ride of steps(plan, "threshold", "Taper")) {
-    assert.ok(ride.work < before.work * 0.7);
-    assert.ok(ride.power >= before.power - 3);
+test("Easy weeks and the taper keep the ride length at a lower intensity", () => {
+  for (const [disciplineId, all] of [["climbing_road", wide], ["criterium", wide], ["gran_fondo", library], ["gravity", library]]) {
+    const dayMinutes = { 0: 90, 2: 60, 4: 60, 6: 120 };
+    const plan = generateTrainingPlan({ startDate: "2027-01-04", eventDate: "2027-04-25", dayMinutes, disciplineId }, all);
+    assert.deepEqual([...new Set(plan.weeks.map((w) => w.weekRole))], ["Build", "Deload", "Taper"]);
+    const training = {}; // The latest training ride on each day of the week
+    for (const { weekRole, days } of plan.weeks) {
+      const rides = days.filter((d) => d.workout);
+      for (const { dow, date, workout: ride, slot } of rides) {
+        const about = `${disciplineId} ${date} ${ride.name}`;
+        assert.equal(ride.durationMin, dayMinutes[dow], about);
+        if (weekRole === "Build") {
+          training[dow] = { ride, slot };
+          continue;
+        }
+        assert.ok(ride.ifVal < training[dow].ride.ifVal - 0.02, about);
+        if (!slot.startsWith("Key")) assert.ok(!ride.isKeyStress && ride.ifVal < 0.56, about);
+        else {
+          // The one ride with intervals: less power than on that day in training.
+          const effort = (r, s) => intervalEffort(r, s.slice(4).toLowerCase()).power;
+          assert.equal(weekRole, "Taper", about);
+          assert.ok(effort(ride, slot) < effort(training[dow].ride, training[dow].slot), about);
+          assert.ok(date <= "2027-04-21", about);
+        }
+      }
+      if (weekRole !== "Build") assert.ok(rides.filter((d) => d.slot.startsWith("Key")).length <= (weekRole === "Taper" ? 1 : 0));
+    }
   }
 });
 
