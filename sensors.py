@@ -152,6 +152,9 @@ class PowerMatch:
         "balanced": (5, 5, 20, 4, 2),
         "responsive": (4, 4, 15, 3, 3),
     }
+    # Seconds a hold can shape the correction, and how strongly the fit prefers
+    # a proportional difference (watts squared of spread between the holds).
+    memory, prior = 300, 2000
 
     def __init__(self, profile="balanced"):
         self.delay, self.fast, self.horizon, self.period, self.step = self.profiles[
@@ -160,6 +163,7 @@ class PowerMatch:
         self.ratio = 0.0
         self.last_active = None
         self.learned = None
+        self.holds = []
         self.pause()
 
     def pause(self):
@@ -175,6 +179,42 @@ class PowerMatch:
         limit = min(20, round(target * 0.08))
         return max(-limit, min(limit, 2000 - target, value))
 
+    def note(self, target, bias, now):
+        """Keep a verified difference. The newest replaces others near its target."""
+        self.learned = (target, bias, now)
+        self.holds = [
+            h
+            for h in self.holds
+            if abs(h[0] - target) > target * 0.03 and now - h[2] < self.memory
+        ]
+        self.holds.append(self.learned)
+
+    def fit(self, target, now):
+        """The difference to expect at a new target, or None from one hold.
+
+        One hold cannot tell a fixed difference from a proportional one. Holds
+        at different targets can. Fit a line through them, pulled towards a
+        proportional difference until they lie tens of watts apart. Older holds
+        count for less, because the difference drifts as a trainer warms up.
+        """
+        weight = watts = bias = 0.0
+        rows = [(1 - (now - t) / self.memory, p, b) for p, b, t in self.holds]
+        rows = [row for row in rows if row[0] > 0]
+        if len(rows) < 2:
+            return None
+        for w, p, b in rows:
+            weight += w
+            watts += w * p
+            bias += w * b
+        watts /= weight
+        bias /= weight
+        spread = self.prior
+        slope = self.prior * bias / watts
+        for w, p, b in rows:
+            spread += w * (p - watts) * (p - watts)
+            slope += w * (p - watts) * (b - bias)
+        return bias + slope / spread * (target - watts)
+
     def hold(self):
         self.phase = "holding"
         return self.plan + self.offset
@@ -184,6 +224,7 @@ class PowerMatch:
     ):
         if self.last_active is not None and now - self.last_active > 120:
             self.ratio = 0.0
+            self.holds = []
             self.learned = self.last_active = None
             self.pause()
         coasting = min(trainer, meter) < 30
@@ -192,6 +233,11 @@ class PowerMatch:
         if target != self.plan:
             self.pause()
             self.plan = target
+            # Scale the last correction to the target, or replace it with the
+            # fit. Without a correction there is nothing to carry.
+            fit = self.fit(target, now)
+            if self.ratio and fit is not None:
+                self.ratio = self.bounded(target, fit) / target
             self.offset = self.bounded(target, round(self.ratio * target))
             self.settle = self.review = now + self.delay
             return target + self.offset
@@ -293,7 +339,7 @@ class PowerMatch:
                 bias = mean(clipped)
             if abs(bias - self.offset) <= deadband:
                 if all(abs(v - bias) <= deadband for v in checks):
-                    self.learned = (target, bias, now)
+                    self.note(target, bias, now)
                 self.phase = "steady"
                 return target + self.offset
             direction = 1 if bias > self.offset else -1
@@ -306,7 +352,7 @@ class PowerMatch:
             len(self.window) >= 12
             and abs(median(p[1] for p in self.window) - bias) <= deadband
         ):
-            self.learned = (target, bias, now)
+            self.note(target, bias, now)
         self.review = now + self.period
         step = max(-self.step, min(self.step, round((bias - self.offset) * 0.5)))
         offset = self.bounded(target, self.offset + step)

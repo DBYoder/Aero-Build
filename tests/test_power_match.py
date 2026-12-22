@@ -93,6 +93,55 @@ class Response(unittest.TestCase):
         self.assertEqual(m.ratio, 0)
         self.assertIsNone(m.learned)
 
+    def rides(self, match, gap, plan, now=0):
+        """Hold each target. The trainer reads gap(watts) more than the meter."""
+        for target, seconds in plan:
+            v = target
+            for _ in range(seconds):
+                v = match.correct(target, v, v - gap(v), now, cadence=90)
+                now += 1
+        return now
+
+    def test_two_holds_separate_a_fixed_difference_from_a_proportional_one(self):
+        for gap, expected in [
+            (lambda w: 10, 310),
+            (lambda w: -10, 290),
+            (lambda w: w * 0.04, 312),
+            (lambda w: 4 + w * 0.02, 310),
+        ]:
+            m = PowerMatch()
+            now = self.rides(m, gap, [(150, 60)])
+            # One hold cannot tell them apart.
+            self.assertIsNone(m.fit(300, now))
+            now = self.rides(m, gap, [(260, 60)], now)
+            self.assertAlmostEqual(m.correct(300, 300, 300, now), expected, delta=1)
+
+    def test_close_or_old_holds_leave_the_correction_proportional(self):
+        m = PowerMatch()
+        now = self.rides(m, lambda w: 10, [(200, 60), (208, 60)])
+        self.assertEqual(len(m.holds), 2)
+        self.assertAlmostEqual(m.fit(300, now), 10 * 300 / 204, delta=0.5)
+        m = PowerMatch()
+        plan = [(150, 60), (260, 60), (150, 60), (260, 60)]
+        now = self.rides(m, lambda w: 10, plan)
+        for wait in (0, 360):
+            now = self.rides(m, lambda w: 10, [(260, wait)], now)
+            self.assertEqual(m.fit(270, now) is None, wait > 0)
+            # Nudging the target must not bring back an older, larger ratio.
+            before = m.offset
+            self.assertAlmostEqual(m.correct(270, 270, 270, now), 270 + before, delta=1)
+            now += 1
+
+    def test_fitted_correction_stays_bounded_and_expires(self):
+        m = PowerMatch()
+        now = self.rides(m, lambda w: w * 0.2 - 20, [(140, 60), (220, 90)])
+        self.assertEqual(len(m.holds), 2)
+        self.assertGreater(m.fit(400, now), 40)
+        self.assertEqual(m.correct(400, 400, 400, now), 420)
+        self.assertGreaterEqual(m.correct(60, 60, 60, now + 1), 55)
+        self.assertEqual(m.correct(300, 300, 300, now + 130), 300)
+        self.assertEqual(m.holds, [])
+
     def test_opposite_bias_relearns_after_settling(self):
         m = PowerMatch()
         v = 200
