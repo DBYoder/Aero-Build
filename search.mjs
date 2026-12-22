@@ -653,7 +653,8 @@ export function alternativesFor(library, anchor, kind = "Similar") {
   return rows.sort((a, b) => a.cost - b.cost).map(({ w }) => w);
 }
 
-export function searchLibrary(library, q, { duration, zones, levels } = {}) {
+/** `levels` are the rider's own, and `level` is the one that they filter by. */
+export function searchLibrary(library, q, { duration, zones, levels, level } = {}) {
   // Score each alternative on its own scale and interleave by rank. Otherwise
   // a request preferring longer sessions can bury every short alternative.
   const groups = q.branches.map((branch) => {
@@ -693,6 +694,8 @@ export function searchLibrary(library, q, { duration, zones, levels } = {}) {
         if (order && longer) return order === "long" ? -longer : longer;
         const exact = ({ w }) => w.durationMin === duration?.target;
         if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
+        const near = ({ w }) => Math.abs(w.level - level) <= 0.5;
+        if (level != null && near(a) !== near(b)) return near(a) ? -1 : 1;
       }
       return b.score - a.score;
     });

@@ -200,7 +200,7 @@ try {
   const slider = (name) => w.getByRole("slider", { name, exact: true });
   const duration = slider("Duration"),
     stress = slider("Training stress"),
-    intensity = slider("Intensity factor");
+    level = slider("Level");
   const changeRange = async (el, n) =>
     el.evaluate((control, v) => {
       Object.getOwnPropertyDescriptor(
@@ -209,7 +209,7 @@ try {
       ).set.call(control, String(v));
       control.dispatchEvent(new Event("input", { bubbles: true }));
     }, n);
-  for (const el of [duration, stress, intensity])
+  for (const el of [duration, stress, level])
     assert.equal(await el.getAttribute("aria-valuetext"), "Off");
   await changeRange(duration, 15);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 15 min");
@@ -218,12 +218,12 @@ try {
   await changeRange(duration, 180);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await changeRange(stress, 60);
-  await changeRange(intensity, 0.85);
+  await changeRange(level, 4);
   await w.getByText("Minimums & exact ranges").click();
   await w.getByLabel("Minimum TSS").fill("41");
   await changeRange(stress, 15);
   assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
-  assert.equal(await intensity.getAttribute("aria-valuetext"), "≤ 0.85");
+  assert.equal(await level.getAttribute("aria-valuetext"), "4 ± 1");
   assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await w.getByText("Minimums & exact ranges").click();
   await click("Show all");

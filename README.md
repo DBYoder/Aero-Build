@@ -37,7 +37,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 ## Linux beta 0.4.4
 
 - **Target** ranks rides near your duration and rewards sustained time at the requested intensity. Try “an hour forty-five endurance” or “an hour thirty threshold”. Workouts may run longer than the target.
-- **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the IF and TSS limits still apply.
+- **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the level and TSS limits still apply.
 - **Time in zone** is separate from total duration. Try “two hours with 30 minutes at threshold”. Both are approximate targets. Workout cards show actual work time and difficulty. Threshold counts blocks above 94% through 105% FTP, separately from Sweet Spot.
 - **Alternatives** searches all sources for a similar training focus. Compare easier, harder, shorter or longer rides and return to your filters with **Back to results**.
 - **Smart Coach** considers progression and readiness. Select **Use my request** to override a recovery suggestion for this request. Library searches work independently unless you select **Coach matches**.
@@ -60,7 +60,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 - Aero looks for a missing sensor for up to 20 minutes. After that, scan again or select **Retry** to bring it back. Disconnect a sensor to forget it. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
 - An interrupted ride reopens paused at its recorded FTP. You can also save the recorded portion without reconnecting the trainer.
 - **Devices & Plex** can swap the workout and media displays. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
-- Duration, intensity factor (IF) and training stress score (TSS) filters start at **Off**. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
+- Duration, level and training stress score (TSS) filters start at **Off**. A level is how hard a workout is within its zone, from 1 to 10. The filter lists that level first, then one level up and down. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
 
 ## Install
 

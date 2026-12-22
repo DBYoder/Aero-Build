@@ -668,12 +668,12 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   const searchResults = useMemo(
     () =>
-      libQuery || libZones.length || ranges.minutes
+      libQuery || libZones.length || ranges.minutes || ranges.level
         ? searchLibrary(WORKOUT_LIBRARY, libQuery || parseQuery(""), {
-            duration: ranges.minutes, zones: libZones,
+            duration: ranges.minutes, zones: libZones, level: ranges.level?.target,
           })
         : WORKOUT_LIBRARY,
-    [libQuery, libZones, ranges.minutes, WORKOUT_LIBRARY],
+    [libQuery, libZones, ranges.minutes, ranges.level, WORKOUT_LIBRARY],
   );
   const filteredLibrary = useMemo(() => {
     if (alternativeView)

@@ -29,7 +29,7 @@ export default function WorkoutFilters({ ranges, setRanges }) {
               <div className="flex items-center justify-between gap-1 text-xs font-bold">
                 <label htmlFor={"filter-" + id} className="text-slate-300">
                   {def.label}
-                  {id !== "minutes" ? " (" + def.unit + ")" : ""}
+                  {id === "tss" ? " (" + def.unit + ")" : ""}
                 </label>
                 <output
                   htmlFor={"filter-" + id}

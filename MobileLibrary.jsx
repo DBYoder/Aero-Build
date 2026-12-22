@@ -73,7 +73,7 @@ function Filters({ f, count, onClose, importing, adding, hasDomestique, onDomest
         {Object.entries(sliders).map(([id, def]) => (
           <Slide
             key={id}
-            label={{ minutes: "Duration", ifVal: "Intensity (IF)", tss: "Stress (TSS)" }[id]}
+            label={{ minutes: "Duration", level: "Level", tss: "Stress (TSS)" }[id]}
             text={f.ranges[id] ? rangeText(id, f.ranges[id]) : "Any"}
             value={sliderPosition(id, f.ranges[id])}
             min={offPosition(id)}
