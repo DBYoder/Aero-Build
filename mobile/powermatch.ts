@@ -56,6 +56,11 @@ export const PROFILES: Record<string, [number, number, number, number, number]> 
   responsive: [4, 4, 15, 3, 3],
 };
 
+// Seconds a hold can shape the correction, and how strongly the fit prefers
+// a proportional difference (watts squared of spread between the holds).
+const MEMORY = 300;
+const PRIOR = 2000;
+
 /** Adjust the ERG setpoint. Only repeated, settled discrepancies qualify. */
 export class PowerMatch {
   delay: number;
@@ -66,6 +71,7 @@ export class PowerMatch {
   ratio = 0;
   lastActive: number | null = null;
   learned: [number, number, number] | null = null;
+  holds: [number, number, number][] = [];
   plan: number | null = null;
   previous: Pair | null = null;
   cadence: number | null = null;
@@ -94,6 +100,45 @@ export class PowerMatch {
     return Math.max(-limit, Math.min(limit, 2000 - target, value)) || 0;
   }
 
+  /** Keep a verified difference. The newest replaces others near its target. */
+  private note(target: number, bias: number, now: number) {
+    this.learned = [target, bias, now];
+    this.holds = this.holds.filter(
+      ([p, , t]) => Math.abs(p - target) > target * 0.03 && now - t < MEMORY,
+    );
+    this.holds.push(this.learned);
+  }
+
+  /** The difference to expect at a new target, or null from one hold.
+   *
+   * One hold cannot tell a fixed difference from a proportional one. Holds
+   * at different targets can. Fit a line through them, pulled towards a
+   * proportional difference until they lie tens of watts apart. Older holds
+   * count for less, because the difference drifts as a trainer warms up. */
+  fit(target: number, now: number): number | null {
+    let weight = 0;
+    let watts = 0;
+    let bias = 0;
+    const rows = this.holds
+      .map(([p, b, t]) => [1 - (now - t) / MEMORY, p, b])
+      .filter(([w]) => w > 0);
+    if (rows.length < 2) return null;
+    for (const [w, p, b] of rows) {
+      weight += w;
+      watts += w * p;
+      bias += w * b;
+    }
+    watts /= weight;
+    bias /= weight;
+    let spread = PRIOR;
+    let slope = (PRIOR * bias) / watts;
+    for (const [w, p, b] of rows) {
+      spread += w * (p - watts) * (p - watts);
+      slope += w * (p - watts) * (b - bias);
+    }
+    return bias + (slope / spread) * (target - watts);
+  }
+
   private hold(target: number) {
     this.phase = "holding";
     return target + this.offset;
@@ -112,6 +157,7 @@ export class PowerMatch {
   ): number {
     if (this.lastActive !== null && now - this.lastActive > 120) {
       this.ratio = 0;
+      this.holds = [];
       this.learned = this.lastActive = null;
       this.pause();
     }
@@ -120,6 +166,11 @@ export class PowerMatch {
     if (target !== this.plan) {
       this.pause();
       this.plan = target;
+      // Scale the last correction to the target, or replace it with the
+      // fit. Without a correction there is nothing to carry.
+      const fit = this.fit(target, now);
+      if (this.ratio && fit !== null)
+        this.ratio = PowerMatch.bounded(target, fit) / target;
       this.offset = PowerMatch.bounded(target, pyRound(this.ratio * target));
       this.settle = this.review = now + this.delay;
       return target + this.offset;
@@ -230,7 +281,7 @@ export class PowerMatch {
       }
       if (Math.abs(bias - this.offset) <= deadband) {
         if (checks.every((v) => Math.abs(v - bias) <= deadband))
-          this.learned = [target, bias, now];
+          this.note(target, bias, now);
         this.phase = "steady";
         return target + this.offset;
       }
@@ -244,7 +295,7 @@ export class PowerMatch {
       this.window.length >= 12 &&
       Math.abs(median(this.window.map((p) => p[1])) - bias) <= deadband
     )
-      this.learned = [target, bias, now];
+      this.note(target, bias, now);
     this.review = now + this.period;
     const step = Math.max(
       -this.step,
