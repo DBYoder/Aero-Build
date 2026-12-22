@@ -96,6 +96,24 @@ export default function WorkoutHUD({
     };
   }, []);
 
+  // Android's notification, for a rider who has another app on screen.
+  useEffect(() => {
+    if (!android || !(isPlaying || ride.hasPoints)) return;
+    window.aero.rideStatus({
+      running: isPlaying,
+      title: workout.name + " • " + formatTime(totalSec - elapsedSec) + " left",
+      text: isPlaying
+        ? `${currentWatts ?? "–"} W • Target ${targetWatts} W • ${formatTime(blockRemaining)} ${currentBlock?.name || ""}`
+        : fault || "Paused. The trainer is released.",
+    });
+  }, [isPlaying, elapsedSec, targetWatts, fault]);
+  useEffect(() => {
+    if (!android) return;
+    const pause = () => command.current("pause");
+    window.addEventListener("aero:pause", pause);
+    return () => window.removeEventListener("aero:pause", pause);
+  }, []);
+
   // Audio countdown beeps for final 3 seconds of each interval
   useEffect(() => {
     if (profile.audioCues === false || !isPlaying || blockRemaining < 1 || blockRemaining > 3) return;

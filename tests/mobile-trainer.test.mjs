@@ -80,6 +80,30 @@ describe("sources and control (as test_integration.Sources)", () => {
     assert.equal(t.status().watts, undefined);
   });
 
+  test("the native guard holds only while the trainer is under control", async () => {
+    const t = sources();
+    const calls = [];
+    t.guard = { hold: (address) => calls.push(address), letGo: () => calls.push(null) };
+    await t.control("rider", 180, { start: true });
+    now += 1;
+    await t.control("rider", 180);
+    await t.control("rider", null);
+    assert.deepEqual(calls, ["trainer", "trainer", null]);
+    // An unconfirmed stop leaves the guard to try again.
+    await t.control("rider", 180, { start: true });
+    t.clients.trainer.write = async () => {
+      throw Error("Signal lost");
+    };
+    await assert.rejects(t.control("rider", null));
+    assert.deepEqual(calls.slice(3), ["trainer"]);
+    // Free ride sends no trainer commands, so there is nothing to release.
+    const free = sources();
+    free.guard = { hold: assert.fail, letGo: assert.fail };
+    free.configure({ mode: "free" });
+    await free.control("rider", 180, { start: true });
+    await free.control("rider", null);
+  });
+
   test("passive meter never controls the trainer", async () => {
     const t = sources();
     const trainer = t.clients.trainer;

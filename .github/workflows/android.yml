@@ -60,6 +60,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install "bumble[android]==0.0.236"
       - run: npm ci
       - run: npm run android:sync
       - name: Allow hardware acceleration
@@ -74,7 +78,15 @@ jobs:
           arch: x86_64
           profile: pixel_7
           working-directory: android
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -packet-streamer-endpoint default
+          # A simulated trainer and strap join the emulator's Bluetooth.
+          script: |
+            adb shell svc bluetooth enable
+            nohup python ../tests/virtual_trainer.py > "$RUNNER_TEMP/trainer.log" 2>&1 &
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual
+      - name: Virtual trainer log
+        if: always()
+        run: tail -60 "$RUNNER_TEMP/trainer.log"
       # Gradle hides why a test failed, and also passes when no test ran. grep fails if none are listed.
       - name: List device tests
         if: always()

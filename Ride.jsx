@@ -4,6 +4,7 @@ import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.m
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
 import { useBack } from "./back.mjs";
+import { cancel, later } from "./clock.mjs";
 import ControllerPanel from "./ControllerPanel";
 import { android } from "./platform.mjs";
 import { usePadNavigation } from "./usePadNavigation";
@@ -104,7 +105,7 @@ export function useRide({
     }
     s.running = false;
     s.generation++;
-    clearTimeout(s.timer);
+    cancel(s.timer);
     playing(false);
     if (!active) return checkpoint();
     setReleasing(true);
@@ -234,7 +235,7 @@ export function useRide({
         }
         // Don't manufacture samples in a burst after a slow response.
         due = Math.max(due + 1000, performance.now() + 750);
-        s.timer = setTimeout(pulse, due - performance.now());
+        s.timer = later(pulse, due - performance.now());
       } catch (e) {
         if (s.running && gen === s.generation) {
           setFault(e.message + " • Paused");
@@ -276,7 +277,7 @@ export function useRide({
     return () => {
       window.aero?.ride(false, false);
       if (s.running) release();
-      clearTimeout(s.timer);
+      cancel(s.timer);
     };
   }, []);
   return {

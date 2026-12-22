@@ -161,6 +161,8 @@ export class Trainer {
   waitingSince: Record<string, number> = {};
   sent: number | null = null;
   pads = new Controllers();
+  /** Releases the trainer if this code stops running (RideGuard.java). */
+  guard: { hold(address: string): void; letGo(): void } = { hold() {}, letGo() {} };
 
   constructor(radio: Radio, clock: () => number = () => performance.now() / 1000) {
     this.radio = radio;
@@ -659,6 +661,7 @@ export class Trainer {
       if (this.owner && this.route.mode !== "free") {
         await this.command(8, frame.stop());
         this.releaseUnconfirmed = false;
+        this.guard.letGo();
       }
     } catch (e) {
       this.releaseUnconfirmed = true;
@@ -817,6 +820,7 @@ export class Trainer {
           this.sent = value;
           this.target = value;
           this.releaseUnconfirmed = false;
+          this.guard.hold(this.clients.trainer.address);
         }
         this.last = this.clock();
         this.alert = "";

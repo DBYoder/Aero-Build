@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -12,6 +13,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,9 +21,32 @@ import java.util.concurrent.atomic.AtomicReference;
 /** The running app, driven from outside through its WebView. */
 final class AppScreen implements AutoCloseable {
 
+    /** A trainer that follows its target, so a ride can start without Bluetooth. */
+    private static final String TRAINER = """
+        (() => {
+          const real = __aeroService.call;
+          let target = null;
+          __aeroService.call = async (op, body = {}) => {
+            if (op !== 'status' && op !== 'control') return real(op, body);
+            if (op === 'control') target = body.watts;
+            const watts = target ?? 96;
+            return { ...(await real('status', {})), watts, rpm: 88, hr: 147, kph: 31.4, target,
+              owner: target != null, devices: { trainer: 'Test trainer' }, wanted: { trainer: 'x' },
+              raw: { trainer: { watts, rpm: 88, kph: 31.4 } },
+              sources: { watts: 'trainer', rpm: 'trainer', kph: 'trainer' },
+              features: { erg: true, grade: true, resistance: true },
+              ageMs: {}, powerAgeMs: { trainer: 100 }, powerFrame: null, fitDir: '' };
+          };
+          window.sameApp = true;
+        })()""";
+
     private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
 
     AppScreen() throws Exception {
+        // Android's one-time "Viewing full screen" message would take the first Back.
+        shell("settings put secure immersive_mode_confirmations confirmed");
+        for (String permission : new String[] { "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "POST_NOTIFICATIONS" })
+            shell("pm grant app.aero.trainer android.permission." + permission);
         waitFor("typeof window.__aeroService?.call", "\"function\"");
     }
 
@@ -48,6 +73,23 @@ final class AppScreen implements AutoCloseable {
         app.onActivity(action);
     }
 
+    void simulateTrainer() throws Exception {
+        run(TRAINER);
+    }
+
+    /** From any tab. */
+    void startRide() throws Exception {
+        String button = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('%s'))";
+        // A ride that an earlier test left unfinished blocks the next one.
+        run("window.confirm = () => true; " + String.format(button, "Discard") + "?.click()");
+        run(String.format(button, "Library") + ".click()");
+        waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
+        run(String.format(button, "Ride Now") + ".click()");
+        waitFor("document.querySelector('.ride-play')?.disabled", "false");
+        tap("document.querySelector('.ride-play')");
+        waitFor("document.querySelector('.ride-play')?.textContent.trim()", "\"Pause\"");
+    }
+
     void turn(boolean landscape) throws Exception {
         with((activity) -> activity.setRequestedOrientation(landscape
             ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -59,6 +101,13 @@ final class AppScreen implements AutoCloseable {
     /** The phone's own Back, not a page event. */
     void back() {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    }
+
+    static void shell(String command) throws Exception {
+        try (InputStream out = new ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
+            while (out.read() >= 0);
+        }
     }
 
     /** Saved with the test results, so a person can check the real screen. */
