@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createApp, type Options } from "../app.ts";
 import { connect, migrate } from "../database.ts";
+import type { Mail } from "../mail.ts";
 import {
   newState,
   note,
@@ -16,7 +17,6 @@ import {
 } from "../../shared/account.ts";
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/postgres";
-export const CODE = "test-invite";
 /** The real time, which the tests move. */
 export const TIME = { now: 1.8e12 };
 export const PASSWORD = "correct horse battery";
@@ -32,8 +32,10 @@ export async function start(options: Options = {}) {
   const db = connect(url.href);
   await migrate(db);
   const errors: unknown[] = [];
+  /** What the server sent. */
+  const sent: Mail[] = [];
   const server = createApp(db, {
-    signUpCode: CODE,
+    send: async (mail) => void sent.push(mail),
     log: (_, e) => errors.push(e),
     now: () => TIME.now,
     ...options,
@@ -62,11 +64,19 @@ export async function start(options: Options = {}) {
     db,
     base,
     errors,
+    sent,
     call,
     good,
     async signUp(email = `rider${++riders}@example.com`, platform = "android") {
       const device = { name: "Test", platform };
-      const body = { email, password: PASSWORD, code: CODE, device };
+      // As if it came by email. accounts.test.ts has the real way.
+      const code = String(riders).padStart(8, "0");
+      await db.query("INSERT INTO codes VALUES (lower(trim($1)), $2, 0, $3)", [
+        email,
+        createHash("sha256").update(code).digest(),
+        new Date(8e15),
+      ]);
+      const body = { email, password: PASSWORD, code, device };
       // Each rider has another address, so that the limit doesn't stop the tests.
       const { key } = await good("POST", "/v1/accounts", body, undefined, "10.1.0." + riders);
       return { email, key: key as string };

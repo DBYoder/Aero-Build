@@ -176,7 +176,8 @@ describe("The phone's service", () => {
   test("a server without encryption is refused", async () => {
     const { call, sent } = phone(() => ok());
     for (const server of ["http://aero.example", "https://a@b.example", "https://aero.example/x?", "aero"])
-      await assert.rejects(call({ action: "sign-in", server, email: "a", password: "b" }), /Unknown server/);
+      for (const action of ["sign-in", "create", "recover", "code"])
+        await assert.rejects(call({ action, server, email: "a", password: "b" }), /Unknown server/);
     assert.equal(sent.length, 0);
   });
   test("what is known stays only for the same account", async () => {
@@ -290,7 +291,7 @@ function device(handlers = {}) {
   });
   return { account, calls, state };
 }
-const form = { email: "Rider@Example.com ", password: "correct horse" };
+const form = { way: "in", email: "Rider@Example.com ", password: "correct horse" };
 
 describe("When the account syncs", () => {
   test("not without an account, and one sync at a time", async () => {

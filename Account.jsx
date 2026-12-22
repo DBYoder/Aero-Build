@@ -24,87 +24,153 @@ export function when(last) {
   );
 }
 
-/** What the form has, and the button that sends it. */
+const LONG_ENOUGH = 10; // As on the server.
+const EMPTY = { way: "in", password: "", code: "" };
+
+/** Signing in, a new account or a new password: the page to show, and its button. New
+ * accounts and passwords need a code that Aero emails. */
 export function useSignIn() {
   const { email } = useAccount();
-  const [form, setForm] = useState({ create: false, email, password: "", code: "" });
+  const [form, setForm] = useState({ ...EMPTY, email });
+  const [sent, setSent] = useState(false); // The code
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [note, setNote] = useState("");
   useEffect(() => {
     if (email) setForm((old) => ({ ...old, email: old.email || email }));
   }, [email]);
-  const { create, password, code } = form;
-  const ready = !busy && !!form.email.trim() && !!password && (!create || !!code.trim());
-  async function send() {
-    if (!ready) return;
-    const other = account.other(form.email);
-    if (other && !confirm(`This ${here} has rides from ${other}. Add them to this account?`)) return;
+  const { way, password, code } = form;
+  const address = form.email.trim();
+  function set(values) {
+    setProblem("");
+    setNote("");
+    setForm((old) => ({ ...old, ...values }));
+  }
+  function open(way) {
+    setSent(false);
+    set({ way, password: "", code: "" });
+  }
+  async function run(work) {
+    if (busy) return;
     setBusy(true);
     setProblem("");
+    setNote("");
     try {
-      await account.signIn(form);
-      setForm((old) => ({ ...old, password: "", code: "" }));
+      await work();
     } catch (e) {
       setProblem(e.message);
     } finally {
       setBusy(false);
     }
   }
-  return {
-    form,
-    problem,
-    set: (values) => {
-      setProblem("");
-      setForm((old) => ({ ...old, ...values }));
-    },
-    send,
-    button: {
-      label: busy ? (create ? "Creating…" : "Signing in…") : create ? "Create account" : "Sign in",
-      run: send,
-      disabled: !ready,
-    },
+  const weak = () => {
+    if (password.length < LONG_ENOUGH) throw Error(`Use a password of at least ${LONG_ENOUGH} characters`);
   };
-}
+  const sendCode = () =>
+    run(async () => {
+      if (way === "new") weak();
+      await account.sendCode({ way, email: address });
+      if (sent) setNote("Sent again. Only the newest code works.");
+      setSent(true);
+    });
+  const signIn = () =>
+    run(async () => {
+      if (way !== "in") weak();
+      const other = account.other(address);
+      if (other && !confirm(`This ${here} has rides from ${other}. Add them to this account?`)) return;
+      await account.signIn({ way, email: address, password, code });
+      setSent(false);
+      setForm((old) => ({ ...old, ...EMPTY }));
+    });
 
-export function SignInFields({ sign }) {
-  const { create, email, password, code } = sign.form;
-  return (
-    <>
+  const fields = {
+    way: (
       <Segments
+        key="way"
         label="Account"
-        value={create}
+        value={way}
         options={[
-          [false, "I have one"],
-          [true, "New"],
+          ["in", "I have one"],
+          ["new", "New"],
         ]}
-        onChange={(create) => sign.set({ create })}
+        onChange={open}
       />
+    ),
+    email: (
       <TextField
+        key="email"
         label="Email"
         type="email"
         autoComplete="username"
-        value={email}
-        onChange={(email) => sign.set({ email })}
+        value={form.email}
+        onChange={(email) => set({ email })}
       />
+    ),
+    password: (
       <TextField
-        label="Password"
-        note={create && "10 characters or more. Aero can’t email you a new one."}
+        key="password"
+        label={way === "forgot" ? "New password" : "Password"}
+        note={way !== "in" && `${LONG_ENOUGH} characters or more`}
         type="password"
-        autoComplete={create ? "new-password" : "current-password"}
+        autoComplete={way === "in" ? "current-password" : "new-password"}
         value={password}
-        onChange={(password) => sign.set({ password })}
-        onEnter={create ? undefined : sign.send}
+        onChange={(password) => set({ password })}
+        onEnter={way === "in" ? signIn : undefined}
       />
-      {create && (
-        <TextField
-          label="Invite code"
-          value={code}
-          onChange={(code) => sign.set({ code })}
-          onEnter={sign.send}
-        />
-      )}
-    </>
-  );
+    ),
+    forgot: <Row key="forgot" label="Forgot password?" onClick={() => open("forgot")} />,
+    code: (
+      <TextField
+        key="code"
+        label="Code"
+        note={`Emailed to ${address}`}
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        value={code}
+        onChange={(code) => set({ code })}
+      />
+    ),
+    again: <Row key="again" label="Send a new code" note="Not there? Check your spam folder first." disabled={busy} onClick={sendCode} />,
+  };
+  const page =
+    way === "in"
+      ? {
+          title: "Your Aero account",
+          show: ["way", "email", "password", "forgot"],
+          main: { label: busy ? "Signing in…" : "Sign in", run: signIn, disabled: !address || !password },
+        }
+      : !sent
+        ? {
+            title: way === "new" ? "Your Aero account" : "Forgot password?",
+            show: way === "new" ? ["way", "email", "password"] : ["email"],
+            hint: way === "new" ? "Aero emails you a code to confirm the address." : "Aero emails you a code.",
+            main: {
+              label: busy ? "Sending…" : way === "new" ? "Continue" : "Send code",
+              run: sendCode,
+              disabled: !address || (way === "new" && !password),
+            },
+            back: way === "forgot" ? () => open("in") : null,
+          }
+        : {
+            title: "Check your email",
+            show: way === "new" ? ["code", "again"] : ["code", "password", "again"],
+            main: {
+              label: way === "new" ? (busy ? "Creating…" : "Create account") : busy ? "Saving…" : "Save and sign in",
+              run: signIn,
+              disabled: !code.trim() || !password,
+            },
+            back: () => {
+              setSent(false);
+              set({ code: "" });
+            },
+          };
+  return {
+    title: page.title,
+    body: page.show.map((name) => fields[name]),
+    status: problem || note || page.hint,
+    main: { ...page.main, disabled: busy || page.main.disabled },
+    back: page.back ?? null,
+  };
 }
 
 /** One page of the account: its title, its rows, what to say, and its button. */
@@ -113,6 +179,7 @@ function useAccountPage() {
   const sign = useSignIn();
   const [page, setPage] = useState(""); // "password", "delete" or the account itself
   const [password, setPassword] = useState("");
+  const [current, setCurrent] = useState("");
   const [devices, setDevices] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -125,6 +192,7 @@ function useAccountPage() {
   function open(next) {
     setPage(next);
     setPassword("");
+    setCurrent("");
     setMessage("");
   }
   const load = () => account.overview().then((data) => setDevices(data.devices));
@@ -149,32 +217,38 @@ function useAccountPage() {
 
   if (!info.on)
     return {
-      title: "Aero account",
-      body: <SignInFields sign={sign} />,
+      ...sign,
       status:
-        sign.problem ||
-        (info.again && "Sign in again to go on syncing.") ||
-        "Your rides, plan and profile on every device.",
-      main: sign.button,
+        sign.status ||
+        (sign.back ? "" : info.again ? "Sign in again to go on syncing." : "Your rides, plan and profile on every device."),
     };
   if (page === "password") {
-    const save = () => run(() => account.changePassword(password), "Password changed. Other devices need it now.");
+    const save = () => run(() => account.changePassword(current, password), "Password changed. Other devices need it now.");
     return {
-      title: "New password",
+      title: "Change password",
       back: () => open(""),
       body: (
-        <TextField
-          label="New password"
-          note="10 characters or more"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={setPassword}
-          onEnter={save}
-        />
+        <>
+          <TextField
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={setCurrent}
+          />
+          <TextField
+            label="New password"
+            note={`${LONG_ENOUGH} characters or more`}
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={setPassword}
+            onEnter={save}
+          />
+        </>
       ),
       status: message || "This signs out your other devices.",
-      main: { label: busy ? "Saving…" : "Save", run: save, disabled: busy || password.length < 10 },
+      main: { label: busy ? "Saving…" : "Save", run: save, disabled: busy || !current || password.length < LONG_ENOUGH },
     };
   }
   if (page === "delete") {

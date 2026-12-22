@@ -81,8 +81,13 @@ export function createAccountService({
     }
   }
 
-  async function signIn({ server, email, password, code, keep }: Body, path: string) {
+  /** The address goes to no other server than an encrypted one. */
+  function check(server: string) {
     if (!/^https:\/\/[\w.-]+(:\d+)?$/.test(server)) throw new Refusal("Unknown server");
+  }
+
+  async function signIn({ server, email, password, code, keep }: Body, path: string) {
+    check(server);
     const device = { name, platform: "android" };
     const { key, account } = await ask({ server }, "POST", path, {
       data: { email, password, code, device },
@@ -169,13 +174,23 @@ export function createAccountService({
         return signIn(body, "/v1/accounts");
       case "sign-in":
         return signIn(body, "/v1/devices");
+      case "recover":
+        return signIn(body, "/v1/password");
+      case "code":
+        check(body.server);
+        await ask({ server: body.server }, "POST", "/v1/codes", {
+          data: { email: body.email, for: body.for },
+        });
+        return {};
       case "overview":
         return request("GET", "/v1/account");
       case "remove":
         await request("DELETE", "/v1/devices/" + body.device);
         return {};
       case "password":
-        await request("PUT", "/v1/account/password", { data: { password: body.password } });
+        await request("PUT", "/v1/account/password", {
+          data: { current: body.current, password: body.password },
+        });
         return {};
       case "sign-out":
         // Without a connection the key stays valid, but this phone forgets it.

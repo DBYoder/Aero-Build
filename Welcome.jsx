@@ -3,7 +3,7 @@
 // What the rider turns off here stays out of every screen. Settings can change it.
 import React, { useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { SignInFields, useSignIn } from "./Account.jsx";
+import { useSignIn } from "./Account.jsx";
 import { account as own, useAccount } from "./account.mjs";
 import { useBack } from "./back.mjs";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
@@ -67,7 +67,8 @@ export default function Welcome({
     setStep(next);
   }
   function back() {
-    if (open) setOpen(false);
+    if (open && step === 0 && sign.back) sign.back();
+    else if (open) setOpen(false);
     else go(step - 1);
   }
   useBack(step > 0 || open, back);
@@ -143,14 +144,8 @@ export default function Welcome({
         }
       : open
         ? {
-            title: "Your Aero account",
-            body: (
-              <div className="menu-rows">
-                <SignInFields sign={sign} />
-              </div>
-            ),
-            status: sign.problem,
-            main: sign.button,
+            ...sign,
+            body: <div className="menu-rows">{sign.body}</div>,
             other: { label: "Later", run: () => go(step + 1) },
           }
         : {
@@ -160,7 +155,6 @@ export default function Welcome({
                 items={[
                   "Your rides, plan and profile on every phone and computer",
                   "Syncs by itself",
-                  "New accounts need an invite code",
                 ]}
               />
             ),
@@ -340,7 +334,7 @@ export default function Welcome({
     <Setup
       name="Set up Aero"
       head={step === 0 && !open ? "Welcome to Aero" : `Step ${step + 1} of ${view.length}`}
-      page={step + "-" + open}
+      page={step + "-" + open + (step ? "" : sign.title)}
       view={view[step]}
       onBack={step > 0 || open ? back : null}
     />

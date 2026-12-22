@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { migrate } from "../database.ts";
-import { CODE, pack, PASSWORD, start, type Aero } from "./aero.ts";
+import { createSend } from "../mail.ts";
+import { pack, PASSWORD, start, TIME, type Aero } from "./aero.ts";
 
 let aero: Aero;
 before(async () => void (aero = await start()));
@@ -19,30 +22,141 @@ test("a rider creates an account and signs in on another device", async () => {
   assert.notEqual(phone.key, computer);
 });
 
-test("an account needs the invite code, an email address and a good password", async () => {
-  const body = { email: "new@example.com", password: PASSWORD, code: CODE, device };
-  const post = async (change: object, ip: string) =>
-    (await aero.call("POST", "/v1/accounts", { ...body, ...change }, undefined, ip)).status;
-  assert.equal(await post({ code: "wrong" }, "10.9.0.1"), 403);
-  assert.equal(await post({ code: undefined }, "10.9.0.1"), 403);
-  assert.equal(await post({ email: "new" }, "10.9.0.1"), 400);
-  assert.equal(await post({ email: 5 }, "10.9.0.1"), 400);
-  assert.equal(await post({ password: "short" }, "10.9.0.1"), 400);
-  assert.equal(await post({ device: { platform: "toaster" } }, "10.9.0.1"), 400);
-  assert.equal((await aero.db.query("SELECT FROM accounts WHERE email = 'new@example.com'")).rowCount, 0);
-  // The dash and the capitals are only there to read it.
-  assert.equal(await post({ code: " TEST invite " }, "10.9.0.1"), 200);
-  assert.equal(await post({}, "10.9.0.1"), 409);
+const ask = (email: string, why: string, ip: string, server = aero) =>
+  server.call("POST", "/v1/codes", { email, for: why }, undefined, ip);
+/** The code in the last email, as the rider types it. */
+const mailed = (to: string) => {
+  const mail = aero.sent.at(-1)!;
+  assert.equal(mail.to, to);
+  const code = /^\d{4} \d{4}$/m.exec(mail.text)?.[0];
+  assert.ok(code && mail.subject.endsWith(code), mail.text);
+  return code;
+};
+const accounts = async (email: string) =>
+  (await aero.db.query("SELECT FROM accounts WHERE email = $1", [email])).rowCount;
+
+test("an account needs the code from the email and a good password", async () => {
+  const email = "new@example.com";
+  const post = async (change: object) =>
+    (await aero.call("POST", "/v1/accounts", { email, password: PASSWORD, device, ...change }, undefined, "10.9.0.1")).status;
+  assert.equal(await post({ code: "00000000" }), 403);
+  assert.deepEqual(await ask(" New@Example.com", "account", "10.9.0.1"), { status: 200, data: {} });
+  const code = mailed(email);
+  assert.equal(await post({}), 403);
+  assert.equal(await post({ code: "wrong" }), 403);
+  assert.equal(await post({ code, email: "other@example.com" }), 403);
+  assert.equal(await post({ code, password: "short" }), 400);
+  assert.equal(await post({ code, device: { platform: "toaster" } }), 400);
+  assert.equal(await accounts(email), 0);
+  // The space is only there to read it.
+  assert.equal(await post({ code: code.replace(" ", "") + " " }), 200);
+  assert.equal(await accounts(email), 1);
+  // It worked once.
+  assert.equal(await post({ code }), 403);
 });
 
-test("without an invite code on the server, nobody can sign up", async () => {
-  for (const signUpCode of [undefined, "", "-"]) {
-    const closed = await start({ signUpCode });
-    const body = { email: "new@example.com", password: PASSWORD, device };
-    for (const code of ["undefined", "", "-", undefined])
-      assert.equal((await closed.call("POST", "/v1/accounts", { ...body, code })).status, 403);
-    await closed.stop();
-  }
+test("a code can't be guessed and doesn't last", async () => {
+  const email = "guess@example.com";
+  const post = async (code: string) =>
+    (await aero.call("POST", "/v1/accounts", { email, password: PASSWORD, device, code }, undefined, "10.9.1.1")).status;
+  await ask(email, "account", "10.9.1.1");
+  const first = mailed(email);
+  const wrong = first === "0000 0000" ? "1" : "0000 0000";
+  for (let i = 0; i < 5; i++) assert.equal(await post(wrong), 403);
+  assert.equal(await post(first), 403, "after five wrong ones");
+  await ask(email, "account", "10.9.1.1");
+  const second = mailed(email);
+  assert.equal(await post(first), 403, "only the newest counts");
+  TIME.now += 16 * 60_000;
+  assert.equal(await post(second), 403, "after 15 minutes");
+  await ask(email, "account", "10.9.1.1");
+  assert.equal(await post(mailed(email)), 200);
+});
+
+test("only the owner of an address hears whether it has an account", async () => {
+  const { email } = await aero.signUp();
+  const codes = async () => (await aero.db.query("SELECT FROM codes")).rowCount;
+  const before = await codes();
+  const taken = await ask(email, "account", "10.9.2.1");
+  assert.match(aero.sent.at(-1)!.subject, /already have/);
+  const unknown = await ask("nobody@example.com", "password", "10.9.2.1");
+  assert.match(aero.sent.at(-1)!.subject, /No Aero account/);
+  assert.equal(await codes(), before);
+  assert.deepEqual(taken, await ask("someone@example.com", "account", "10.9.2.1"));
+  assert.deepEqual(unknown, await ask(email, "password", "10.9.2.1"));
+});
+
+test("emails go to one real address, and not too many", async () => {
+  const count = aero.sent.length;
+  for (const wrong of ["new", "a b@example.com", "Name <a@example.com>", "x<a@example.com", "a,b@example.com", "a@b@example.com", "a@example", 5, null])
+    assert.equal((await ask(wrong as string, "account", "10.9.3.1")).status, 400, String(wrong));
+  assert.equal(aero.sent.length, count);
+  const flood = async (email: string, ip: string) => (await ask(email, "account", ip)).status;
+  for (let i = 0; i < 3; i++) assert.equal(await flood("flood@example.com", "10.9.3." + (2 + i)), 200);
+  assert.equal(await flood(" Flood@example.com", "10.9.3.9"), 429);
+  for (let i = 0; i < 10; i++) assert.equal(await flood(`flood${i}@example.com`, "10.9.3.10"), 200);
+  assert.equal(await flood("flood10@example.com", "10.9.3.10"), 429);
+});
+
+test("all emails together have a limit too", async () => {
+  const busy = await start();
+  const statuses = [];
+  for (let i = 0; i < 61; i++) statuses.push((await ask(`r${i}@example.com`, "account", "10.8.0." + i, busy)).status);
+  await busy.stop();
+  assert.deepEqual([statuses.indexOf(429), busy.sent.length], [60, 60]);
+});
+
+test("a server without an email service says so", async () => {
+  const silent = await start({ send: undefined });
+  const { status, data } = await ask("new@example.com", "account", "10.9.4.1", silent);
+  await silent.stop();
+  assert.deepEqual([status, data.error], [503, "Aero can’t send email yet. Try again later."]);
+  const broken = await start({ send: () => Promise.reject(Error("500")) });
+  const failed = await ask("new@example.com", "account", "10.9.4.1", broken);
+  await broken.stop();
+  assert.match(failed.data.error, /couldn’t be sent/);
+  assert.equal(broken.errors.length, 1);
+});
+
+test("a rider who forgot the password gets back in, and nobody else", async () => {
+  const { email, key } = await aero.signUp();
+  await aero.good("POST", "/v1/sync", { since: 0, changes: [{ kind: "favorite", id: "a", value: true, base: 0, age: 0 }] }, key);
+  await ask(email, "password", "10.9.5.1");
+  const code = mailed(email);
+  const recover = (change: object) =>
+    aero.call("POST", "/v1/password", { email, password: "another good one", code, device, ...change }, undefined, "10.9.5.1");
+  assert.equal((await recover({ code: "1" })).status, 403);
+  assert.equal((await recover({ password: "short" })).status, 400);
+  assert.equal((await aero.call("GET", "/v1/account", undefined, key)).status, 200);
+  const { status, data } = await recover({});
+  assert.equal(status, 200);
+  assert.equal(aero.sent.at(-1)!.subject, "Your Aero password was changed");
+  assert.equal((await aero.call("GET", "/v1/account", undefined, key)).status, 401, "the other devices are out");
+  assert.equal((await aero.good("POST", "/v1/sync", { since: 0, changes: [] }, data.key)).changes.length, 1);
+  assert.equal((await recover({})).status, 403);
+  const signIn = async (password: string) =>
+    (await aero.call("POST", "/v1/devices", { email, password, device }, undefined, "10.9.5.2")).status;
+  assert.deepEqual([await signIn(PASSWORD), await signIn("another good one")], [401, 200]);
+});
+
+test("the email service gets the key and the address, and its errors stay short", async () => {
+  const got: any[] = [];
+  const service = createServer(async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    got.push([req.method, req.headers.authorization, JSON.parse(body)]);
+    const bad = got.length > 1;
+    res.writeHead(bad ? 422 : 200, { "content-type": "application/json" });
+    res.end(JSON.stringify(bad ? { name: "validation_error", message: "rider@example.com is bad" } : { id: "1" }));
+  });
+  await new Promise<void>((done) => service.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(service.address() as AddressInfo).port}/emails`;
+  const send = createSend("re_KEY", "Aero <aero@example.com>", url);
+  const mail = { to: "rider@example.com", subject: "Hi", text: "1234" };
+  await send(mail);
+  assert.deepEqual(got[0], ["POST", "Bearer re_KEY", { ...mail, to: [mail.to], from: "Aero <aero@example.com>" }]);
+  await assert.rejects(send(mail), { message: "The email service answered 422 validation_error" });
+  service.close();
 });
 
 test("wrong passwords are refused, and soon not even checked", async () => {
@@ -96,14 +210,28 @@ test("a rider can sign out a lost device, but not somebody else's", async () => 
 test("a new password signs out the other devices", async () => {
   const { email, key } = await aero.signUp();
   const other = await aero.signIn(email);
-  assert.equal((await aero.call("PUT", "/v1/account/password", { password: "short" }, key)).status, 400);
-  await aero.good("PUT", "/v1/account/password", { password: "another good one" }, key);
+  const change = (current: string, password: string) =>
+    aero.call("PUT", "/v1/account/password", { current, password }, key);
+  assert.equal((await change(PASSWORD, "short")).status, 400);
+  assert.deepEqual(await change("wrong", "another good one"), { status: 403, data: { error: "Wrong password" } });
+  assert.equal((await aero.call("GET", "/v1/account", undefined, other)).status, 200);
+  assert.equal((await change(PASSWORD, "another good one")).status, 200);
+  assert.deepEqual([aero.sent.at(-1)!.to, aero.sent.at(-1)!.subject], [email, "Your Aero password was changed"]);
   assert.equal((await aero.call("GET", "/v1/account", undefined, other)).status, 401);
   assert.equal((await aero.call("GET", "/v1/account", undefined, key)).status, 200);
   const signIn = async (password: string) =>
     (await aero.call("POST", "/v1/devices", { email, password, device }, undefined, "10.9.0.4")).status;
   assert.equal(await signIn(PASSWORD), 401);
   assert.equal(await signIn("another good one"), 200);
+});
+
+test("a lost device can't try out passwords", async () => {
+  const { key } = await aero.signUp();
+  const change = async (current: string) =>
+    (await aero.call("PUT", "/v1/account/password", { current, password: "another good one" }, key)).status;
+  for (let i = 0; i < 10; i++) assert.equal(await change("wrong " + i), 403);
+  assert.equal(await change(PASSWORD), 429);
+  assert.equal((await aero.call("POST", "/v1/account/delete", { password: PASSWORD }, key)).status, 429);
 });
 
 test("closing an account deletes everything in it, and only that", async () => {

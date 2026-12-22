@@ -334,7 +334,7 @@ export function Days({ label, names, value, only, onToggle }) {
 }
 
 /** A long value below its label. The caller keeps every keystroke. */
-export function TextField({ label, note, value, onChange, type = "text", placeholder, autoComplete = "off", onEnter }) {
+export function TextField({ label, note, value, onChange, type = "text", placeholder, autoComplete = "off", inputMode, onEnter }) {
   return (
     <label className="menu-row menu-tall">
       <Text label={label} note={note} />
@@ -342,6 +342,7 @@ export function TextField({ label, note, value, onChange, type = "text", placeho
         className="menu-input menu-input-full"
         type={type}
         autoComplete={autoComplete}
+        inputMode={inputMode}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}

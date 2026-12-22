@@ -1,15 +1,16 @@
 // The API that Aero on Android and on the desktop talks to. Their native side makes
 // the requests, so web pages have no access: there are no CORS headers and no cookies.
 import { createServer, type IncomingMessage } from "node:http";
-import { changePassword, close, known, overview, signIn, signOut, signUp } from "./accounts.ts";
+import { changePassword, close, known, overview, recover, sendCode, signIn, signOut, signUp } from "./accounts.ts";
 import type { Database } from "./database.ts";
 import { createLimiter } from "./limiter.ts";
+import { type Mail, mails, type Send } from "./mail.ts";
 import { Refused } from "./refused.ts";
 import { loadRecording, RIDE, saveRecording, sync } from "./sync.ts";
 
 export type Options = {
-  /** Riders need it to create an account. */
-  signUpCode?: string | undefined;
+  /** Without it, nobody can create an account or replace a forgotten password. */
+  send?: Send | undefined;
   /** Bytes for each account. */
   quota?: number;
   log?: (message: string, error: unknown) => void;
@@ -46,9 +47,21 @@ async function json(req: IncomingMessage, most = 4096) {
 
 export function createApp(
   db: Database,
-  { signUpCode, quota = 500_000_000, log = logError, now = Date.now }: Options = {},
+  { send, quota = 100_000_000, log = logError, now = Date.now }: Options = {},
 ) {
   const count = createLimiter(now);
+
+  async function email(mail: Mail) {
+    if (!send) throw new Refused(503, "Aero can’t send email yet. Try again later.");
+    try {
+      await send(mail);
+    } catch (e) {
+      log("Email", e);
+      throw new Refused(503, "The email couldn’t be sent. Try again later.");
+    }
+  }
+  /** Good to know for the rider, but the password is changed already. */
+  const tellChanged = (to: string) => void email({ to, ...mails.changed() }).catch(() => {});
 
   async function answer(req: IncomingMessage): Promise<unknown> {
     const { pathname } = new URL(req.url ?? "/", "http://aero");
@@ -59,15 +72,23 @@ export function createApp(
     }
     // Railway sets this header itself. A client can't choose it.
     const from = String(req.headers["x-real-ip"] ?? req.socket.remoteAddress);
-    if (route === "POST /v1/accounts") {
-      count("from " + from, 30);
-      return signUp(db, await json(req), signUpCode);
-    }
-    if (route === "POST /v1/devices") {
+    if (/^POST \/v1\/(codes|accounts|devices|password)$/.test(route)) {
       count("from " + from, 30);
       const body = await json(req);
-      count("email " + String(body?.email).trim().toLowerCase(), 100);
-      return signIn(db, body);
+      const address = String(body?.email).trim().toLowerCase();
+      if (route === "POST /v1/codes") {
+        // Nobody's mailbox gets flooded, and the email service has a limit too.
+        count("mail to " + address, 3);
+        count("mail from " + from, 10);
+        count("mail", 60);
+        return sendCode(db, body, email, now);
+      }
+      count("email " + address, 100);
+      if (route === "POST /v1/accounts") return signUp(db, body, now);
+      if (route === "POST /v1/devices") return signIn(db, body);
+      const answer = await recover(db, body, now);
+      tellChanged(address);
+      return answer;
     }
 
     const key = /^Bearer ([\w-]{43})$/.exec(req.headers.authorization ?? "")?.[1];
@@ -76,9 +97,12 @@ export function createApp(
     if (route === "POST /v1/sync")
       return sync(db, who.account, await json(req, MAX_JSON), { quota, now });
     if (route === "GET /v1/account") return overview(db, who, quota);
-    if (route === "PUT /v1/account/password") return changePassword(db, who, await json(req));
+    if (route === "PUT /v1/account/password") {
+      count("password of " + who.account, 10);
+      return tellChanged(await changePassword(db, who, await json(req)));
+    }
     if (route === "POST /v1/account/delete") {
-      count("delete " + who.account, 10);
+      count("password of " + who.account, 10);
       return close(db, who, await json(req));
     }
     const [, folder, id = ""] = /^\/v1\/(recordings|devices)\/([\w-]+)$/.exec(pathname) ?? [];

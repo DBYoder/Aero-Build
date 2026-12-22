@@ -33,13 +33,15 @@ const downloads = await noDownloads(app);
 /** Stands in for the account server, behind account.py. */
 const account = { email: null, asked: [] };
 await app.context().route("**/api/account", (route) => {
-  const { action, email, server } = route.request().postDataJSON();
+  const { action, email, server, ...sent } = route.request().postDataJSON();
   account.asked.push(action);
-  if (action === "sign-in") Object.assign(account, { email, server });
+  account.sent = sent;
+  if (action === "sign-in" || action === "recover") Object.assign(account, { email, server });
   if (action === "sign-out") account.email = null;
   const answers = {
     status: { email: account.email, account: account.email && "A" },
     "sign-in": { email, account: "A" },
+    recover: { email, account: "A" },
     local: { rides: {}, workouts: {}, state: null },
     sync: { version: 0, changes: [], more: false, refused: [] },
     overview: {
@@ -356,6 +358,20 @@ try {
   await panel.getByRole("button", { name: "Back", exact: true }).click();
   await panel.getByRole("button", { name: /^Sign out Your rides/ }).click();
   await panel.getByText("I have one").waitFor();
+  await panel.getByRole("button", { name: "Forgot password?" }).click();
+  await panel.getByRole("button", { name: "Send code" }).click();
+  await panel.getByText("Emailed to ada@example.com").waitFor();
+  assert.equal(account.sent.for, "password");
+  await panel.getByLabel(/^Code/).fill("1234 5678");
+  await panel.getByLabel(/^New password/).fill("another good one");
+  await shot("account-code");
+  await panel.getByRole("button", { name: "Save and sign in" }).click();
+  await panel.getByText("Synced just now").waitFor();
+  assert.ok(account.asked.includes("recover"));
+  await panel.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await panel.getByRole("button", { name: "New", exact: true }).click();
+  await shot("account-new");
+  await panel.getByRole("button", { name: "I have one" }).click();
   await shot("settings");
   await click("Workout Play / pause shortcut");
   await w.keyboard.press("Control+KeyJ");

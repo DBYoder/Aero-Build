@@ -9,6 +9,9 @@ import android.content.Context;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
@@ -62,13 +65,11 @@ public class AccountTest {
             app.run("[...document.querySelectorAll('.sheet .segments button')].find((b) => b.textContent === 'New').click()");
             app.run(type("Email", email));
             app.run(type("Password", "correct horse battery"));
-            app.waitFor("Boolean([...document.querySelectorAll('.sheet label')].find((l) => l.textContent.startsWith('Invite')))", "true");
-            app.run(type("Invite code", "test invite"));
-            app.waitFor(button("Create account") + ".disabled", "false");
+            app.waitFor(button("Continue") + "?.disabled", "false");
             app.picture("Account new");
 
-            // Android doesn't know the certificate. The password must not get out.
-            app.run(button("Create account") + ".click()");
+            // Android doesn't know the certificate. Nothing must get out.
+            app.run(button("Continue") + ".click()");
             app.waitFor(SHEET + ".includes('Can’t reach your account')", "true", 30);
             assertFalse(key.exists());
 
@@ -76,6 +77,11 @@ public class AccountTest {
             trusting.init(null, new TrustManager[] { ANY }, null);
             HttpsURLConnection.setDefaultSSLSocketFactory(trusting.getSocketFactory());
             HttpsURLConnection.setDefaultHostnameVerifier((host, session) -> true);
+            app.run(button("Continue") + ".click()");
+            app.waitFor("document.querySelector('.sheet h2')?.textContent", "\"Check your email\"", 30);
+            app.picture("Account code");
+            app.run(type("Code", code()));
+            app.waitFor(button("Create account") + ".disabled", "false");
             app.run(button("Create account") + ".click()");
             app.waitFor(SHEET + ".includes('Synced just now')", "true", 30);
             app.picture("Account");
@@ -109,6 +115,13 @@ public class AccountTest {
         try (AppScreen app = new AppScreen()) {
             app.await("__aeroService.call('record', { action: 'delete', id: 'for-the-account' })", "true", 30);
             app.restart("localStorage.removeItem('aero:account')");
+        }
+    }
+
+    /** From the last email that the server sent. */
+    private static String code() throws Exception {
+        try (InputStream mail = new URL("https://10.0.2.2:8443/mail").openStream()) {
+            return new String(mail.readAllBytes(), StandardCharsets.UTF_8).substring(0, 9);
         }
     }
 

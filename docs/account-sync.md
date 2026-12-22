@@ -70,22 +70,27 @@ what it doesn't know, and doesn't show it.
 
 ## API
 
-All but the first two need `Authorization: Bearer <key>`. Errors are `{"error": "…"}` with
+All but the first four need `Authorization: Bearer <key>`. Errors are `{"error": "…"}` with
 a text for the rider.
 
 | Request | |
 | --- | --- |
+| `POST /v1/codes` | Email a code: `email`, and `for` an `account` or a `password` |
 | `POST /v1/accounts` | Create an account: `email`, `password`, `code`, `device` → `key`, `account` |
+| `POST /v1/password` | Replace a forgotten password: the same → `key`, `account`. Signs out all devices |
 | `POST /v1/devices` | Sign in: `email`, `password`, `device` → `key`, `account` |
 | `GET /v1/account` | Email, devices and space used |
 | `DELETE /v1/devices/{id}` | Sign out a device; `this` for the one that asks |
-| `PUT /v1/account/password` | Set a new password. Signs out the other devices |
+| `PUT /v1/account/password` | Change the password: `current`, `password`. Signs out the other devices |
 | `POST /v1/account/delete` | Delete the account and all its data: `password` |
 | `POST /v1/sync` | Send changes and get what is new |
 | `PUT`, `GET /v1/recordings/{ride}` | A ride's recording |
 
 Passwords are stored as scrypt hashes and keys as SHA-256 hashes. After too many tries,
 sign-in stops for 15 minutes. Web pages can't use the API.
+
+A code has 8 digits, works once and for 15 minutes, and stops after five wrong tries. The
+app never says whether an address has an account. The email does.
 
 ## Running it
 
@@ -95,13 +100,14 @@ The apps use the address in `account.mjs`. For a server of your own, build them 
 | Variable | |
 | --- | --- |
 | `DATABASE_URL` | The PostgreSQL database. Its tables are created on start |
-| `SIGNUP_CODE` | Riders need it to create an account. Without it, nobody can |
-| `QUOTA_MB` | Space for each account. 500 if not set, which is thousands of hours of rides |
+| `RESEND_API_KEY` | For the emails, from [Resend](https://resend.com). Without it, nobody can create an account |
+| `MAIL_FROM` | The sender, such as `Aero <aero@example.com>`. Its domain has to be verified at Resend |
+| `QUOTA_MB` | Space for each account. 100 if not set, which is thousands of hours of rides |
 
 ```sh
 cd server
 npm install
-DATABASE_URL=postgres://… SIGNUP_CODE=… npm start
+DATABASE_URL=postgres://… RESEND_API_KEY=… MAIL_FROM=… npm start
 TEST_DATABASE_URL=postgres://… npm test   # Creates databases of its own, and removes them
 ```
 
@@ -114,8 +120,7 @@ and fills an empty account again.
 
 ## Not in yet
 
-- **Email.** Aero sends none, so a forgotten password can only be replaced on a device
-  that is still signed in, and addresses aren't confirmed.
+- **Another email address** for an account that exists.
 - **More than one server.** The limit on sign-in tries is in the memory of one.
 - **Encryption that hides the data from the owner of the server.** Whoever runs it can
-  read the database, so riders need a privacy policy before it opens to the public.
+  read the database. Anyone can create an account, so it needs a privacy policy.

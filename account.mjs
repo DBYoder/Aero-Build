@@ -178,11 +178,12 @@ export function createAccount({ call, now = Date.now }) {
   const begin = (email, id) => put({ account: { email, id, on: true, edited: {}, last: null } });
 
   const name = (email) => email.trim().toLowerCase();
-  async function signIn({ create, email, password, code }) {
+  /** `way` is "in", "new", or "forgot" for a new password. */
+  async function signIn({ way, email, password, code }) {
     const kept = setting("account");
     // The same account goes on where it stopped. An address can get a new account.
     const keep = kept?.on ? kept.id : null;
-    const { account } = await ask(create ? "create" : "sign-in", {
+    const { account } = await ask({ in: "sign-in", new: "create", forgot: "recover" }[way], {
       server: SERVER,
       email: name(email),
       password,
@@ -239,6 +240,9 @@ export function createAccount({ call, now = Date.now }) {
     /** The app comes to the front, goes away, or has a connection again. */
     wake: () => (now() - (info.last ?? 0) > FRESH ? sync() : undefined),
     rest: () => (timer ? sync() : undefined),
+    /** Emails a code to the rider, for a new account or a new password. */
+    sendCode: ({ way, email }) =>
+      ask("code", { server: SERVER, email: name(email), for: way === "new" ? "account" : "password" }),
     signIn,
     /** Whose data is here, if it isn't from this rider. */
     other: (email) => {
@@ -249,7 +253,7 @@ export function createAccount({ call, now = Date.now }) {
     close: (password) => leave("delete", { password }),
     overview: () => ask("overview"),
     remove: (id) => ask("remove", { device: id }),
-    changePassword: (password) => ask("password", { password }),
+    changePassword: (current, password) => ask("password", { current, password }),
   };
 }
 

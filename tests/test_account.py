@@ -84,8 +84,9 @@ class AccountTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_only_an_encrypted_server(self):
         for server in ("http://aero.example", "https://a@b.example", "https://aero.example/x?", "aero"):
-            with self.assertRaisesRegex(ValueError, "Unknown server"):
-                await self.sign_in(server=server)
+            for action in ("sign-in", "create", "recover", "code"):
+                with self.assertRaisesRegex(ValueError, "Unknown server"):
+                    await self.sign_in(action=action, server=server)
         self.assertEqual(self.requests, [])
 
     async def test_errors_and_a_refused_key(self):

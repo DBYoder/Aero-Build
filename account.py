@@ -77,10 +77,15 @@ class Account:
             self.forget()
         raise self.refusal(answer)
 
-    async def sign_in(self, body, path):
-        server = body["server"]
+    @staticmethod
+    def check(server):
+        """The address goes to no other server than an encrypted one."""
         if not re.fullmatch(r"https://[\w.-]+(:\d+)?|http://127\.0\.0\.1:\d+", server):
             raise ValueError("Unknown server")
+        return server
+
+    async def sign_in(self, body, path):
+        server = self.check(body["server"])
         sent = {k: body.get(k) for k in ("email", "password", "code")}
         sent["device"] = {"name": socket.gethostname()[:60], "platform": "desktop"}
         status, answer = await self.ask(server, "POST", path, body=sent)
@@ -131,12 +136,22 @@ class Account:
             return await self.sign_in(body, "/v1/accounts")
         if action == "sign-in":
             return await self.sign_in(body, "/v1/devices")
+        if action == "recover":
+            return await self.sign_in(body, "/v1/password")
+        if action == "code":
+            server = self.check(body["server"])
+            sent = {"email": body["email"], "for": body["for"]}
+            status, answer = await self.ask(server, "POST", "/v1/codes", body=sent)
+            if status != 200:
+                raise self.refusal(answer)
+            return {}
         if action == "overview":
             return json.loads(await self.request("GET", "/v1/account"))
         if action == "remove":
             await self.request("DELETE", "/v1/devices/" + body["device"])
         elif action == "password":
-            await self.request("PUT", "/v1/account/password", {"password": body["password"]})
+            sent = {"current": body["current"], "password": body["password"]}
+            await self.request("PUT", "/v1/account/password", sent)
         elif action in ("sign-out", "delete"):
             if action == "delete":
                 await self.request("POST", "/v1/account/delete", {"password": body["password"]})

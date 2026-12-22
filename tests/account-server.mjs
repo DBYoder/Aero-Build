@@ -17,9 +17,12 @@ execFileSync("openssl", [
 ], { stdio: "ignore" });
 const db = connect(process.env.DATABASE_URL);
 await migrate(db);
-const app = createApp(db, { signUpCode: "TEST-INVITE" });
+let mail = "";
+const app = createApp(db, { send: async ({ text }) => void (mail = text) });
 const port = Number(process.argv[2]);
 createServer({ cert: readFileSync(cert), key: readFileSync(key) }, (req, res) => {
+  // The test reads its mail here.
+  if (req.url === "/mail") return res.end(mail);
   res.on("finish", () => console.log(req.method, req.url, res.statusCode));
   app.emit("request", req, res);
 })

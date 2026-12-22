@@ -104,12 +104,13 @@ const rows = async () => (await api("import-files")).rows;
 
 const commands = {
   start: () => account.start(),
-  signIn: (form) => account.signIn(form).then(() => account.sync()),
+  sendCode: (form) => account.sendCode(form),
+  signIn: (form) => account.signIn({ way: "in", ...form }).then(() => account.sync()),
   signOut: () => account.signOut(),
   close: ({ password }) => account.close(password),
   overview: () => account.overview(),
   remove: ({ id }) => account.remove(id),
-  password: ({ password }) => account.changePassword(password),
+  password: ({ current, password }) => account.changePassword(current, password),
   sync: () => account.sync(),
   pause: ({ on }) => account.pause(on),
   other: ({ email }) => account.other(email),
