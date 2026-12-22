@@ -36,6 +36,7 @@ import {
 import Month from "./Month";
 import Planner from "./Planner.jsx";
 import MobileCalendar from "./MobileCalendar.jsx";
+import { InterruptedRide, RideCompleteSheet, ScheduleSheet, shortDay } from "./MobileDialogs.jsx";
 import MobileLibrary from "./MobileLibrary.jsx";
 import MobilePlanner from "./MobilePlanner.jsx";
 import MobileProfile from "./MobileProfile.jsx";
@@ -261,6 +262,10 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [libSort, setLibSort] = useState("recommended");
   useBack(!!alternativeView && activeTab === "library", () => setAlternativeView(null));
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
+  const [addTo, setAddTo] = useState("");
+  useEffect(() => {
+    if (activeTab !== "library") setAddTo("");
+  }, [activeTab]);
   useBack(!!scheduleModalWorkout, () => setScheduleModalWorkout(null));
 
   // Active Live Workout Session & Post-Ride RPE Modal
@@ -646,6 +651,10 @@ function AeroTrainerApp({ notice, onRestore }) {
     if (android)
       coachStatus.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [providerStatus, alternative]);
+  function scheduleOn(key, workout) {
+    setPlans((old) => ({ ...old, [key]: workout.id }));
+    showToast("Added to " + shortDay(key));
+  }
   function applyAlternative() {
     setPref(alternative);
     setAlternative(null);
@@ -751,6 +760,29 @@ function AeroTrainerApp({ notice, onRestore }) {
   };
   const [history, setHistory] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pendingUnfinished =
+    pending?.elapsedSec <
+    (pending?.intervals ?? pending?.workout.intervals)?.reduce((n, b) => n + b.durationSec, 0);
+  const resumePending = () =>
+    launch({ workout: pending.workout, scale: pending.intensityPct, resume: pending });
+  const savePending = () =>
+    setRpeSummary(rideSummary({ ...pending, ftp: pending.ftp ?? profile.ftp }));
+  async function discardPending() {
+    if (!confirm(android ? "Discard this ride?" : "Discard this interrupted ride?")) return;
+    await recordings("delete", "pending");
+    setPending(null);
+  }
+  function discardRide() {
+    if (!confirm(android ? "Discard this ride?" : "Discard this recording?")) return;
+    recordings("delete", "pending")
+      .then(() => {
+        setPending(null);
+        setApplyRampFtp(false);
+        setFailureCause("");
+        setRpeSummary(null);
+      })
+      .catch((e) => showToast(e.message));
+  }
   async function handleSaveRpe() {
     if (!rpeSummary || saving) return;
     setSaving(true);
@@ -1171,53 +1203,31 @@ function AeroTrainerApp({ notice, onRestore }) {
             (activeTab === "today" ? "today" : "")
           }
         >
-          {pending && (
+          {android && pending && (
+            <InterruptedRide
+              ride={pending}
+              unfinished={pendingUnfinished}
+              onResume={resumePending}
+              onSave={savePending}
+              onDiscard={discardPending}
+            />
+          )}
+          {!android && pending && (
             <div className="glass-1 p-4 rounded-2xl text-sm flex flex-wrap gap-3 items-center">
               <b>Interrupted ride • {pending.workout.name}</b>
               <span>
                 {formatTime(pending.samples.length)} recorded • FTP{" "}
                 {pending.ftp ?? profile.ftp} W
               </span>
-              {pending.elapsedSec <
-                (pending.intervals ?? pending.workout.intervals).reduce(
-                  (n, b) => n + b.durationSec,
-                  0,
-                ) && (
-                <button
-                  className="action text-emerald-300"
-                  onClick={() =>
-                    launch({
-                      workout: pending.workout,
-                      scale: pending.intensityPct,
-                      resume: pending,
-                    })
-                  }
-                >
+              {pendingUnfinished && (
+                <button className="action text-emerald-300" onClick={resumePending}>
                   Resume paused
                 </button>
               )}
-              <button
-                className="action text-cyan-300"
-                onClick={() =>
-                  setRpeSummary(
-                    rideSummary({
-                      ...pending,
-                      ftp: pending.ftp ?? profile.ftp,
-                    }),
-                  )
-                }
-              >
+              <button className="action text-cyan-300" onClick={savePending}>
                 Save recorded ride
               </button>
-              <button
-                className="action"
-                onClick={async () => {
-                  if (confirm("Discard this interrupted ride?")) {
-                    await recordings("delete", "pending");
-                    setPending(null);
-                  }
-                }}
-              >
+              <button className="action" onClick={discardPending}>
                 Discard
               </button>
             </div>
@@ -1770,6 +1780,12 @@ function AeroTrainerApp({ notice, onRestore }) {
               setFavorites={setFavorites}
               ftp={profile.ftp}
               onRide={(workout) => launch({ workout, scale: 100, layout: "single" })}
+              addTo={addTo}
+              onCancelAdd={() => setAddTo("")}
+              onAdd={(workout) => {
+                scheduleOn(addTo, workout);
+                setActiveTab("calendar");
+              }}
               onSchedule={setScheduleModalWorkout}
             />
           )}
@@ -1788,9 +1804,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               ftp={profile.ftp}
               launch={launch}
               onAdd={(key) => {
-                setScheduleDate(key);
                 setActiveTab("library");
-                showToast("Pick a workout to schedule");
+                setAddTo(key);
               }}
               waiting={intervalsApiKey ? logs.filter((l) => !l.uploaded).length : 0}
               uploading={!!sending}
@@ -3120,7 +3135,21 @@ function AeroTrainerApp({ notice, onRestore }) {
       )}
 
       {/* SCHEDULE TO CALENDAR MODAL */}
-      {scheduleModalWorkout && (
+      {android && scheduleModalWorkout && (
+        <ScheduleSheet
+          workout={scheduleModalWorkout}
+          today={today}
+          first={scheduleDate}
+          plans={plans}
+          library={CALENDAR_LIBRARY}
+          onClose={() => setScheduleModalWorkout(null)}
+          onAdd={(key) => {
+            scheduleOn(key, scheduleModalWorkout);
+            setScheduleModalWorkout(null);
+          }}
+        />
+      )}
+      {!android && scheduleModalWorkout && (
         <div
           role="dialog"
           aria-modal="true"
@@ -3202,7 +3231,23 @@ function AeroTrainerApp({ notice, onRestore }) {
       )}
 
       {/* POST-RIDE RPE SUMMARY MODAL */}
-      {rpeSummary && (
+      {android && rpeSummary && (
+        <RideCompleteSheet
+          ride={rpeSummary}
+          ramp={rpeSummary.workout.isRampTest && calculateRampTestResult(rpeSummary.samples, profile.ftpToMapRatio)}
+          applyFtp={applyRampFtp}
+          setApplyFtp={setApplyRampFtp}
+          effort={selectedRpe}
+          setEffort={setSelectedRpe}
+          cause={failureCause}
+          setCause={setFailureCause}
+          saving={saving}
+          uploads={!!intervalsApiKey && profile.autoUploadIntervals !== false}
+          onSave={handleSaveRpe}
+          onDiscard={discardRide}
+        />
+      )}
+      {!android && rpeSummary && (
         <div
           role="dialog"
           aria-modal="true"
@@ -3338,18 +3383,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             <button
               className="text-slate-300 text-sm"
               disabled={saving}
-              onClick={() => {
-                if (confirm("Discard this recording?")) {
-                  recordings("delete", "pending")
-                    .then(() => {
-                      setPending(null);
-                      setApplyRampFtp(false);
-                      setFailureCause("");
-                      setRpeSummary(null);
-                    })
-                    .catch((e) => showToast(e.message));
-                }
-              }}
+              onClick={discardRide}
             >
               Discard ride
             </button>

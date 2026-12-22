@@ -5,6 +5,7 @@ import { MoreOnScroll, Sheet } from "./AndroidShell";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Choice, Group, Row, Slide, Switch } from "./Menu.jsx";
+import { shortDay } from "./MobileDialogs.jsx";
 
 const kinds = ["Similar", "Easier", "Harder", "Shorter", "Longer"];
 const sorts = [
@@ -21,7 +22,7 @@ const sources = [
   ["Local", "Your files"],
 ];
 
-function Card({ workout: w, ftp, favorite, onRide, onSchedule, onFavorite, onAlternatives, onRemove }) {
+function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite, onAlternatives, onRemove }) {
   const zone = ZONES[w.zone];
   return (
     <article className="workout-card" data-workout-seconds={w.durationSec}>
@@ -33,11 +34,13 @@ function Card({ workout: w, ftp, favorite, onRide, onSchedule, onFavorite, onAlt
       <IntervalProfileChart intervals={w.intervals} ftp={ftp} height={70} mode="compact" />
       <div className="card-actions">
         <button type="button" onClick={onRide}>
-          Ride now
+          {addTo ? "Add to " + addTo : "Ride now"}
         </button>
-        <button type="button" className="round-button" aria-label={"Schedule " + w.name} onClick={onSchedule}>
-          <CalendarPlus size={20} />
-        </button>
+        {!addTo && (
+          <button type="button" className="round-button" aria-label={"Schedule " + w.name} onClick={onSchedule}>
+            <CalendarPlus size={20} />
+          </button>
+        )}
         <button type="button" className="round-button" aria-label={"Workouts like " + w.name} onClick={onAlternatives}>
           <Shuffle size={20} />
         </button>
@@ -156,10 +159,22 @@ export default function MobileLibrary({
   ftp,
   onRide,
   onSchedule,
+  addTo,
+  onAdd,
+  onCancelAdd,
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="library">
+      {addTo && (
+        <div className="menu-rows">
+          <Row label={"Add to " + shortDay(addTo)}>
+            <button type="button" className="menu-action" onClick={onCancelAdd}>
+              Cancel
+            </button>
+          </Row>
+        </div>
+      )}
       {alternatives ? (
         <div className="menu-rows">
           <Row label={"Like " + alternatives.anchor.name} note={list.length + " workouts"}>
@@ -210,7 +225,7 @@ export default function MobileLibrary({
               {message}
             </p>
           )}
-          {!hasDomestique && !importing && (
+          {!hasDomestique && !importing && !addTo && (
             <div className="menu-rows">
               <Row label="Get 4,000 more workouts" note="Free, from Domestique • 19 MB">
                 <button type="button" className="menu-action" onClick={onDomestique}>
@@ -231,7 +246,8 @@ export default function MobileLibrary({
             workout={w}
             ftp={ftp}
             favorite={favorites.includes(w.id)}
-            onRide={() => onRide(w)}
+            addTo={addTo && shortDay(addTo)}
+            onRide={() => (addTo ? onAdd(w) : onRide(w))}
             onSchedule={() => onSchedule(w)}
             onAlternatives={() => onAlternatives(w)}
             onFavorite={() =>
