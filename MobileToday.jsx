@@ -99,7 +99,8 @@ export default function MobileToday({
   onDismissRescue,
 }) {
   const [ready, color] = readiness[light.state];
-  const facts = [
+  // The numbers belong to Intervals.icu. Without it, `load` is false.
+  const facts = !load ? [] : [
     ["Fitness", load.ctl],
     ["Fatigue", load.atl],
     ["Form", load.tsb > 0 ? "+" + load.tsb : load.tsb],
@@ -187,10 +188,12 @@ export default function MobileToday({
             />
           )}
         </div>
-        <Group title="You today">
-          <Row label={ready} note={light.brief}>
-            <i className="zone-dot" style={{ background: color }} />
-          </Row>
+        <Group title={load ? "You today" : "Plan"}>
+          {load && (
+            <Row label={ready} note={light.brief}>
+              <i className="zone-dot" style={{ background: color }} />
+            </Row>
+          )}
           {facts.length > 0 && (
             <dl className="ride-facts">
               {facts.map(([name, value, unit]) => (

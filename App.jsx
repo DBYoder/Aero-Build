@@ -500,8 +500,8 @@ function AeroTrainerApp({ notice, onRestore }) {
   const { time: timeChip, focus: vibeChip } = selectedChips(pref);
   const [swap, setSwap] = useState(false);
   const loadState = useMemo(
-    () => computeLocalLoadState(logs, activities, today, wellness),
-    [logs, activities, today, wellness],
+    () => computeLocalLoadState(logs, activities, today, intervalsOn ? wellness : null),
+    [logs, activities, today, wellness, intervalsOn],
   );
   const trafficLight = useMemo(
     () => evaluateReadiness(loadState, recentLogs, tiredToday),
@@ -511,6 +511,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => (plans[today] ? findWorkout(CALENDAR_LIBRARY, plans[today]) : null),
     [plans, today, CALENDAR_LIBRARY],
   );
+  const swapHint = trafficLight.state !== "GREEN" && !!todayPlannedWorkout?.isKeyStress;
   function applyGeneratedPlan(preview, replaceFuture = false) {
     const { next, dayMeta, added } = mergeSchedule(plans, preview, replaceFuture, planMeta);
     if (!added) {
@@ -1031,7 +1032,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
           <nav className="space-y-1.5">
             {[
-              { id: "today", label: "Today's Coach", icon: Sparkles },
+              { id: "today", label: aiOn ? "Today's Coach" : "Today", icon: Sparkles },
               { id: "planner", label: "Plan Builder", icon: Flame },
               { id: "calendar", label: "Calendar", icon: CalendarIcon },
               { id: "library", label: "Workout Library", icon: Library },
@@ -1123,18 +1124,20 @@ function AeroTrainerApp({ notice, onRestore }) {
             <div>
               <h1 className="text-base sm:text-lg font-extrabold tracking-tight capitalize">
                 {activeTab === "today"
-                  ? "Today's Smart Coach"
+                  ? aiOn ? "Today's Smart Coach" : "Today"
                   : activeTab === "planner"
                     ? "Training Plan Builder"
                     : activeTab === "devices"
                       ? "Devices, Controllers & Plex"
                       : activeTab}
               </h1>
-              <p className="text-[11px] text-[#A1A7B8] hidden sm:block">
-                {wellness?.day === today ? "Intervals.icu" : "Local"} • CTL{" "}
-                {loadState.ctl} • ATL {loadState.atl} • TSB{" "}
-                {loadState.tsb > 0 ? `+${loadState.tsb}` : loadState.tsb}
-              </p>
+              {intervalsOn && (
+                <p className="text-[11px] text-[#A1A7B8] hidden sm:block">
+                  {wellness?.day === today ? "Intervals.icu" : "Local"} • CTL{" "}
+                  {loadState.ctl} • ATL {loadState.atl} • TSB{" "}
+                  {loadState.tsb > 0 ? `+${loadState.tsb}` : loadState.tsb}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1250,7 +1253,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               time={timeChip}
               focus={vibeChip}
               onAdjust={adjustCoach}
-              load={loadState}
+              load={intervalsOn && loadState}
               light={trafficLight}
               planned={todayPlannedWorkout}
               onStartPlanned={() =>
@@ -1271,29 +1274,28 @@ function AeroTrainerApp({ notice, onRestore }) {
           )}
           {!android && activeTab === "today" && (
             <>
-              {/* Wellness */}
-              <div className="glass-1 rounded-3xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-                      {aiOn && provider.ready
-                        ? provider.provider + " + local matching"
-                        : "Local coach"}{" "}
-                      • {WORKOUT_LIBRARY.length} workouts
-                    </span>
+              {/* The plan for today, in a card with the fitness and the coach if they are on */}
+              <div className={"space-y-4 " + (aiOn || intervalsOn ? "glass-1 rounded-3xl p-4 sm:p-5" : "")}>
+                {(aiOn || intervalsOn) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                        {!aiOn
+                          ? "Intervals.icu"
+                          : (provider.ready
+                              ? provider.provider + " + local matching"
+                              : "Local coach") + ` • ${WORKOUT_LIBRARY.length} workouts`}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setShowApiPanel((v) => !v)}
+                      className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-[#A1A7B8] flex items-center gap-1"
+                    >
+                      <Key className="w-3 h-3" /> API Keys & Sync
+                    </button>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {(aiOn || intervalsOn) && (
-                      <button
-                        onClick={() => setShowApiPanel((v) => !v)}
-                        className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-[#A1A7B8] flex items-center gap-1"
-                      >
-                        <Key className="w-3 h-3" /> API Keys & Sync
-                      </button>
-                    )}
-                  </div>
-                </div>
+                )}
 
                 {showApiPanel && (aiOn || intervalsOn) && (
                   <ProviderPanel
@@ -1307,8 +1309,8 @@ function AeroTrainerApp({ notice, onRestore }) {
                   />
                 )}
 
-                {/* Daily readiness from Intervals.icu */}
-                <div className={"grid grid-cols-2 gap-2.5 tabular wellness " + (intervalsOn ? "sm:grid-cols-5" : "sm:grid-cols-3")}>
+                {/* Fitness and wellness, with Intervals.icu */}
+                {intervalsOn && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 tabular wellness">
                   <div className="rounded-2xl bg-black/35 border border-white/10 px-3 py-2">
                     <div className="text-[10px] text-[#A1A7B8] font-bold uppercase">
                       Fitness (CTL)
@@ -1335,7 +1337,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                       {loadState.tsb > 0 ? `+${loadState.tsb}` : loadState.tsb}
                     </div>
                   </div>
-                  {intervalsOn && <><div className="rounded-2xl bg-black/35 border border-white/10 px-3 py-2">
+                  <div className="rounded-2xl bg-black/35 border border-white/10 px-3 py-2">
                     <div className="text-[10px] text-[#A1A7B8] font-bold uppercase">
                       HRV / RHR
                     </div>
@@ -1352,32 +1354,41 @@ function AeroTrainerApp({ notice, onRestore }) {
                     <div className="text-lg font-extrabold text-white">
                       {loadState.sleepHrs}h
                     </div>
-                  </div></>}
-                </div>
+                  </div>
+                </div>}
 
                 {/* Traffic Light Readiness & Active Plan Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/35 border border-white/10 px-3.5 py-2.5 text-xs">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] uppercase tracking-wider border ${
-                        trafficLight.state === "RED"
-                          ? "bg-rose-500/20 border-rose-400 text-rose-300"
-                          : trafficLight.state === "YELLOW"
-                            ? "bg-amber-500/20 border-amber-400 text-amber-300"
-                            : "bg-emerald-500/20 border-emerald-400 text-emerald-300"
-                      }`}
-                    >
-                      {trafficLight.state} Readiness
-                    </span>
-                    <span className="text-slate-300">
-                      Load {loadState.loadRatio}× • {trafficLight.drivers[0]}
-                    </span>
+                    {intervalsOn ? (
+                      <>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] uppercase tracking-wider border ${
+                            trafficLight.state === "RED"
+                              ? "bg-rose-500/20 border-rose-400 text-rose-300"
+                              : trafficLight.state === "YELLOW"
+                                ? "bg-amber-500/20 border-amber-400 text-amber-300"
+                                : "bg-emerald-500/20 border-emerald-400 text-emerald-300"
+                          }`}
+                        >
+                          {trafficLight.state} Readiness
+                        </span>
+                        <span className="text-slate-300">
+                          Load {loadState.loadRatio}× • {trafficLight.drivers[0]}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-slate-300">
+                        {!todayPlannedWorkout
+                          ? planMeta ? "No ride planned today" : "No plan yet"
+                          : swapHint ? "Planned today • " + trafficLight.brief : "Planned today"}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     {todayPlannedWorkout && (
                       <>
-                        {trafficLight.state !== "GREEN" &&
-                        todayPlannedWorkout.isKeyStress ? (
+                        {swapHint ? (
                           <button
                             className="action text-amber-300"
                             onClick={swapPlanned}
@@ -1455,7 +1466,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                       setSwap(false);
                     }}
                   >
-                    {coachRec.recovery ? "Use my request" : "Use coach suggestion"}
+                    {coachRec.recovery ? "Use my request" : "Use suggestion"}
                   </button>
                 </div>
               )}
@@ -1528,9 +1539,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
                   {/* Coach Rationale */}
                   <div className="rounded-2xl bg-black/35 border border-white/10 px-4 py-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
-                    <span className="font-extrabold text-emerald-400 mr-1.5">
-                      Coach
-                    </span>
+                    {aiOn && <span className="font-extrabold text-emerald-400 mr-1.5">Coach</span>}
                     {coachRec.rationale}
                     <button
                       onClick={() => {
@@ -1890,7 +1899,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
                 {onlyMatches && (
                   <div className="flex items-center gap-3 text-emerald-300 text-xs flex-wrap">
-                    <span>Coach • {coachRec.summary}</span>
+                    <span>{(aiOn ? "Coach • " : "") + coachRec.summary}</span>
                     <button
                       className="underline"
                       onClick={() => setOnlyMatches(false)}
