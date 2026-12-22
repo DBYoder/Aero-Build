@@ -1,5 +1,16 @@
 import { atomicWrite, riderStore } from "./profile";
-import { checkLinuxUpdate, releasesUrl, installedRelease, managedInstall, stageRelease, updateFailure, activateRelease } from "./updates";
+import {
+  activateRelease,
+  assetNames,
+  checkUpdate,
+  installDeb,
+  installedRelease,
+  installKind,
+  releasesUrl,
+  runSetup,
+  stageRelease,
+  updateFailure,
+} from "./updates";
 import { position, restoreFullscreen } from "./display";
 import { Diagnostics, diagnosticsFilename } from "./diagnostics";
 import {
@@ -34,6 +45,8 @@ import { createPlayer, badge, control } from "./plex";
 
 const testing = !!process.env.AERO_TEST;
 app.setName("Aero Trainer");
+// As in packaging/installer.mjs, so that the taskbar knows the installed shortcut.
+if (process.platform === "win32") app.setAppUserModelId("app.aero.trainer");
 // Keep the existing per-user directory across build names and installation paths.
 app.setPath("userData", process.env.AERO_TEST || path.join(app.getPath("appData"), "Aero Trainer"));
 if (process.platform === "linux" && !app.commandLine.hasSwitch("password-store") &&
@@ -454,43 +467,42 @@ function handlers() {
     path.dirname(process.execPath),
     app.getVersion(),
   );
-  const managed = () =>
-    process.platform === "linux" &&
-    process.arch === "x64" &&
-    app.isPackaged &&
-    managedInstall(installDir, process.execPath);
+  const updates = path.join(store, "updates");
+  // An update that ran left its Setup or .deb here.
+  fs.rm(updates, { recursive: true, force: true }, () => {});
+  const kind = () =>
+    process.arch === "x64" && app.isPackaged ? installKind(installDir, process.execPath) : "";
   let offered = "",
     staged = "";
   let download: AbortController | undefined;
-  app.once("before-quit", () => {
+  const drop = () => {
     download?.abort();
     if (staged) {
       try {
         fs.rmSync(staged, { recursive: true, force: true });
       } catch {}
     }
-  });
-  ipc("checkUpdates", async () => {
+  };
+  app.once("before-quit", drop);
+  /** `quietly` is the check at the start, only for copies that can update themselves. */
+  ipc("checkUpdates", async (quietly) => {
+    const how = kind();
+    if (quietly && !how) return {};
     if (staged || download)
       return { latest: offered, ready: !!staged, canInstall: true };
-    const result = await checkLinuxUpdate(installed);
+    const name = assetNames[how || (process.platform === "win32" ? "windows" : "folder")];
+    const result = await checkUpdate(installed, name);
     if (!download && !staged) offered = result.latest || "";
-    return { ...result, canInstall: managed() };
+    return { ...result, canInstall: !!how };
   });
   ipc("downloadUpdate", async (tag) => {
-    if (
-      !offered ||
-      offered !== tag ||
-      !managed() ||
-      quitting ||
-      download ||
-      staged
-    )
+    const how = kind();
+    if (!offered || offered !== tag || !how || quitting || download || staged)
       return { error: "Check for updates again before downloading." };
     if (riding) return { error: "Finish your ride before updating." };
     download = new AbortController();
     try {
-      staged = await stageRelease(installDir, offered, download.signal);
+      staged = await stageRelease(how, how === "folder" ? installDir : updates, offered, download.signal);
       return { ready: true };
     } catch (err) {
       return { error: updateFailure(err) + " Your installation is unchanged." };
@@ -498,18 +510,27 @@ function handlers() {
       download = undefined;
     }
   });
-  ipc("installUpdate", (tag) => {
+  ipc("installUpdate", async (tag) => {
     if (riding || quitting)
       return { error: "Finish your ride before updating." };
-    if (!staged || tag !== offered || !managed())
+    const how = kind();
+    if (!staged || tag !== offered || !how)
       return { error: "Installation changed. Restart Aero and check again." };
+    const relaunch = (execPath: string) =>
+      app.relaunch({ execPath, args: process.argv.slice(1) });
     try {
-      activateRelease(installDir, process.execPath, staged, (execPath) => {
-        app.relaunch({ execPath, args: process.argv.slice(1) });
-      });
-    } catch {
+      if (how === "folder") activateRelease(installDir, process.execPath, staged, relaunch);
+      else if (how === "deb") {
+        await installDeb(staged);
+        relaunch(process.execPath);
+      } else {
+        await runSetup(staged);
+        // Setup still runs from there. The next start removes it.
+        staged = "";
+      }
+    } catch (err) {
       return {
-        error: "Could not switch versions. Restart Aero and try again.",
+        error: how === "deb" ? (err as Error).message : "Could not switch versions. Restart Aero and try again.",
       };
     }
     app.quit();
