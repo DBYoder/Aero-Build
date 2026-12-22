@@ -11,17 +11,23 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "KeyVault")
 public class KeyVaultPlugin extends Plugin {
 
-    private KeyVault vault;
+    private KeyVault keys;
+    private KeyVault sync;
 
     @Override
     public void load() {
-        vault = new KeyVault(getContext());
+        keys = new KeyVault(getContext());
+        sync = new KeyVault(getContext(), "sync");
+    }
+
+    private KeyVault vault(PluginCall call) {
+        return "sync".equals(call.getString("name")) ? sync : keys;
     }
 
     @PluginMethod
     public void get(PluginCall call) {
         try {
-            String value = vault.read();
+            String value = vault(call).read();
             JSObject result = new JSObject();
             result.put("value", value == null ? JSONObject.NULL : value);
             call.resolve(result);
@@ -38,7 +44,7 @@ public class KeyVaultPlugin extends Plugin {
             return;
         }
         try {
-            vault.write(value);
+            vault(call).write(value);
             call.resolve();
         } catch (Exception e) {
             call.reject("Could not save keys");
@@ -48,7 +54,7 @@ public class KeyVaultPlugin extends Plugin {
     @PluginMethod
     public void clear(PluginCall call) {
         try {
-            vault.clear();
+            vault(call).clear();
             call.resolve();
         } catch (Exception e) {
             call.reject("Could not remove saved keys");

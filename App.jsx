@@ -63,6 +63,7 @@ import {
 } from "./search.mjs";
 import { AppBar, NavBar } from "./AndroidShell";
 import { FileSheet } from "./Files.jsx";
+import { PhonePanel } from "./PhoneSync.jsx";
 import { pressBack, useBack } from "./back.mjs";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
@@ -398,6 +399,18 @@ function AeroTrainerApp({ notice, onRestore }) {
         showToast("Could not open local recordings • " + e.message),
       );
   }, [showToast]);
+  // A sync with the phone or the computer adds rides and workouts.
+  const loadSynced = useCallback(() => {
+    recordings("logs")
+      .then((list) =>
+        // A ride that ended meanwhile may not be in the list yet.
+        setLogs((old) => [...old.filter((l) => !list.some((n) => n.id === l.id)), ...list]),
+      )
+      .catch(() => {});
+    api("import-files")
+      .then((result) => setCustom(result.rows))
+      .catch(() => {});
+  }, []);
   const [today, setToday] = useState(dayKey());
   useEffect(() => {
     const id = setInterval(() => setToday(dayKey()), 30000);
@@ -427,6 +440,9 @@ function AeroTrainerApp({ notice, onRestore }) {
     activeTab === "devices" || !!activeWorkoutSession,
   );
   const hardware = hw.state;
+  useEffect(() => {
+    if (hardware.synced) loadSynced();
+  }, [hardware.synced, loadSynced]);
   function launch(session) {
     if (!archiveReady) {
       showToast("Local recordings are still loading");
@@ -2472,6 +2488,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onAccount={setAccount}
               version={version}
               onRestore={onRestore}
+              onSynced={loadSynced}
               notify={showToast}
             />
           )}
@@ -2559,6 +2576,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   syncMessage={syncMessage}
                 />
               </div>
+              <PhonePanel />
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Aero {version} • Linux beta</h2>
                 {!update?.ready && (

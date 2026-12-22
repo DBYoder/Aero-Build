@@ -2,6 +2,7 @@
 
 import io
 import itertools
+import threading
 import zipfile
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
@@ -166,7 +167,16 @@ def parse_course(text, name, ftp):
     }
 
 
+# A phone can change the imported workouts too (sync.py).
+LIBRARY = threading.Lock()
+
+
 def local_files(body):
+    with LIBRARY:
+        return change_files(body)
+
+
+def change_files(body):
     import hashlib
 
     from storage import record

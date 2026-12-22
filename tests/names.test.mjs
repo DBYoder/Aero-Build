@@ -6,10 +6,11 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-// Cannot find name, with and without a suggestion, and missing exports.
-const CODES = new Set([2304, 2305, 2552, 2614, 2724, 18004]);
+// Cannot find name, with and without a suggestion, missing exports, and names
+// used above their declaration.
+const CODES = new Set([2304, 2305, 2448, 2552, 2614, 2724, 18004]);
 
-test("every name in the screens is defined", () => {
+test("every name in the screens is defined before it is used", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const files = readdirSync(root)
     .filter((name) => /\.(jsx|mjs|js)$/.test(name))

@@ -17,22 +17,27 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * API keys, encrypted with a key that never leaves the Android Keystore.
+ * API keys and the sync key, each in its own file, encrypted with a key that never leaves the Android Keystore.
  * The file is kept out of cloud backups and device transfers, where the
  * Keystore key would be missing.
  */
 final class KeyVault {
 
-    private static final String ALIAS = "aero.credentials";
     private static final String CIPHER = "AES/GCM/NoPadding";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
 
+    private final String alias;
     private final File path;
     private final AtomicFile file;
 
     KeyVault(Context context) {
-        path = new File(context.getNoBackupFilesDir(), "credentials.bin");
+        this(context, "credentials");
+    }
+
+    KeyVault(Context context, String name) {
+        alias = "aero." + name;
+        path = new File(context.getNoBackupFilesDir(), name + ".bin");
         file = new AtomicFile(path);
     }
 
@@ -67,7 +72,7 @@ final class KeyVault {
 
     synchronized void clear() throws GeneralSecurityException, IOException {
         file.delete();
-        store().deleteEntry(ALIAS);
+        store().deleteEntry(alias);
     }
 
     private static KeyStore store() throws GeneralSecurityException, IOException {
@@ -76,12 +81,12 @@ final class KeyVault {
         return store;
     }
 
-    private static SecretKey key() throws GeneralSecurityException, IOException {
-        SecretKey saved = (SecretKey) store().getKey(ALIAS, null);
+    private SecretKey key() throws GeneralSecurityException, IOException {
+        SecretKey saved = (SecretKey) store().getKey(alias, null);
         if (saved != null) return saved;
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(
-            new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .build()

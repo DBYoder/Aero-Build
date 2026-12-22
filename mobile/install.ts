@@ -19,6 +19,7 @@ import { createPairing } from "./pairing.ts";
 import { createRecords, migrateRecords } from "./records.ts";
 import { createService } from "./service.ts";
 import { openStore } from "./store.ts";
+import { createSync, type Lan, type Vault } from "./sync.ts";
 import { Trainer } from "./trainer.ts";
 
 const android = Capacitor.getPlatform() === "android";
@@ -100,6 +101,16 @@ installBridge(scope, android ? registerPlugin<KeyVault>("KeyVault") : null, devi
 Object.assign(
   scope.aero as object,
   fileBridge(android ? registerPlugin<Files>("AeroFiles") : null, store),
+  {
+    sync: createSync({
+      lan: registerPlugin<Lan>("Lan"),
+      network,
+      vault: registerPlugin<Vault>("KeyVault"),
+      store,
+      storage: localStorage,
+      riding: () => trainer.owner !== null,
+    }),
+  },
 );
 // back.mjs takes the press while a ride, a sheet or an inner screen is open.
 void App.addListener("backButton", () => {
