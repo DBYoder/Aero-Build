@@ -52,7 +52,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 ## Other features
 
-- **Plan Builder** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride with a ride length for each, and your fitness, then shows how the plan is built. Rides keep their length for the whole plan, and the intervals get longer and harder. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them.
+- **Plan Builder** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride with a ride length for each, and your fitness, then shows how the plan is built. Rides keep their length for the whole plan. Hard rides start at your level, then the intervals get longer, and after each easy week a little harder. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them.
 - Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result.
 - **Settings** lets you turn off the second Plex screen and open the FIT folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
 - The Xbox left stick follows the D-pad. Scan Bluetooth and use auto-link for Zwift Ride or Play. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.

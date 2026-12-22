@@ -80,7 +80,8 @@ export function scoreWorkoutLevel(intervals, focusZone, ifVal, tss, sweetSpotSec
     raw = 1.2 + durMin / 25 + Math.max(0, (ifVal - 0.6) * 10);
   } else if (focusZone === 3) {
     const ssMin = sweetSpotSec / 60;
-    raw = 1.5 + ssMin / 11 + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
+    // Tempo below sweet spot counts too, but less.
+    raw = 1.5 + Math.max(ssMin / 11, workSec / 60 / 16) + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
   } else if (focusZone === 4) {
     raw = 1.6 + workSec / 520 + Math.max(0, (ifVal - 0.82) * 18) + tss / 90;
   } else if (focusZone === 5) {
@@ -144,7 +145,8 @@ export function workout(row) {
   const level =
     typeof row.level === "number"
       ? row.level
-      : scoreWorkoutLevel(intervals, focus, metrics.ifVal, metrics.tss, sweetSpotSec);
+      : // Sweet spot goes up to 94% of FTP, which is in the threshold zone.
+        scoreWorkoutLevel(intervals, isSweetSpot ? 3 : focus, metrics.ifVal, metrics.tss, sweetSpotSec);
   const isKeyStress = isSweetSpot || focus >= 4;
   return {
     ...meta,
