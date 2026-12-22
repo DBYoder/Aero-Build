@@ -1,6 +1,7 @@
 package app.aero.trainer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
@@ -11,11 +12,13 @@ import android.view.MotionEvent;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** The running app, driven from outside through its WebView. */
@@ -45,6 +48,8 @@ final class AppScreen implements AutoCloseable {
     AppScreen() throws Exception {
         // Android's one-time "Viewing full screen" message would take the first Back.
         shell("settings put secure immersive_mode_confirmations confirmed");
+        // So would "System UI isn't responding", which a slow emulator can show.
+        shell("settings put global hide_error_dialogs 1");
         for (String permission : new String[] { "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "POST_NOTIFICATIONS" })
             shell("pm grant app.aero.trainer android.permission." + permission);
         waitFor("typeof window.__aeroService?.call", "\"function\"");
@@ -99,15 +104,23 @@ final class AppScreen implements AutoCloseable {
     }
 
     /** The phone's own Back, not a page event. */
-    void back() {
+    void back() throws Exception {
+        AtomicBoolean focused = new AtomicBoolean();
+        for (int i = 0; i < 40 && !focused.get(); i++) {
+            if (i > 0) SystemClock.sleep(250);
+            with((activity) -> focused.set(activity.hasWindowFocus()));
+        }
+        assertTrue("Another window has the focus: " + shell("dumpsys window displays").replaceAll("(?s).*?(mCurrentFocus=[^\n]*).*", "$1"), focused.get());
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     }
 
-    static void shell(String command) throws Exception {
+    static String shell(String command) throws Exception {
+        ByteArrayOutputStream text = new ByteArrayOutputStream();
         try (InputStream out = new ParcelFileDescriptor.AutoCloseInputStream(
             InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
-            while (out.read() >= 0);
+            for (int c = out.read(); c >= 0; c = out.read()) text.write(c);
         }
+        return text.toString();
     }
 
     /** Saved with the test results, so a person can check the real screen. */

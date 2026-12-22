@@ -3,6 +3,7 @@ package app.aero.trainer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.Window;
 import android.view.WindowManager;
@@ -102,7 +103,9 @@ public class DevicePlugin extends Plugin implements RideService.Ride {
 
     @PluginMethod
     public void hold(PluginCall call) {
-        main.post(() -> guard.hold(call.getString("address")));
+        String message = call.getString("message");
+        byte[] bytes = message == null ? null : Base64.decode(message, Base64.NO_WRAP);
+        main.post(() -> guard.hold(call.getString("address"), bytes));
         call.resolve();
     }
 

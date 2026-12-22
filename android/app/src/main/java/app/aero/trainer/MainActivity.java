@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DevicePlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
         registerPlugin(FilesPlugin.class);
+        registerPlugin(AntUsbPlugin.class);
         super.onCreate(savedInstanceState);
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);

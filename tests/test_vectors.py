@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog  # noqa: E402
 import coaching  # noqa: E402
 from aero import athlete_profile  # noqa: E402
+from ant_vectors import ant_vectors  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
 from storage import fit_bytes, fit_filename  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
@@ -806,6 +807,7 @@ def fit_name_vectors():
 def build():
     return {
         "fit.json": {"rides": fit_vectors(), "names": fit_name_vectors()},
+        "ant.json": ant_vectors(),
         "catalog.json": {
             "zwo": zwo_vectors(),
             "courses": course_vectors(),
