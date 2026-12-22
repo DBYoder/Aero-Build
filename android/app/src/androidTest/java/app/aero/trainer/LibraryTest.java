@@ -27,12 +27,15 @@ public class LibraryTest {
     private final Instrumentation device = InstrumentationRegistry.getInstrumentation();
     private final Context context = device.getTargetContext();
 
-    /** Downloads the real library from GitHub, so this needs internet access. */
+    /** Downloads the real library from GitHub. Like a rider, it tries again after a lost connection. */
     @Test
     public void domestiqueStaysOnThePhone() throws Exception {
         String many = ".then((d) => d.rows.length > 3000 && d.rows.every((r) => r.blocks.length > 0))";
         try (AppScreen app = new AppScreen()) {
-            app.await("__aeroService.call('import', { source: 'Domestique' })" + many, "true", 180);
+            app.await("(async () => { for (let left = 2; ; left--) try {" +
+                " return await __aeroService.call('import', { source: 'Domestique' })" + many + ";" +
+                " } catch (e) { if (!left || !e.message.includes('Could not download')) throw e;" +
+                " await new Promise((r) => setTimeout(r, 5000)); } })()", "true", 180);
         }
         try (AppScreen app = new AppScreen()) {
             app.await("__aeroService.call('library', { source: 'Domestique' })" + many, "true", 30);
