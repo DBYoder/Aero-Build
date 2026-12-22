@@ -331,7 +331,6 @@ function AeroTrainerApp({ notice, onRestore }) {
       });
       setCustom(data.rows);
       if (selected.length) {
-        setFiltersOpen(false);
         clearFilters();
         setSource("Local");
         setCustomMessage(
@@ -1762,7 +1761,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               search={libSearch}
               setSearch={setLibSearch}
               summary={libQuery ? describeQuery(libQuery) : ""}
-              message={customMessage || catalogError}
+              message={customMessage}
+              problem={catalogError}
               filters={{
                 ranges, setRanges,
                 zones: libZones, setZones: setLibZones,

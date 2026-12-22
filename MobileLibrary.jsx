@@ -63,10 +63,12 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
   );
 }
 
+const counted = (n) => n + (n === 1 ? " workout" : " workouts");
+
 function Filters({ f, count, onClose, importing, hasDomestique, onDomestique, onFiles }) {
   const picker = useRef(null);
   return (
-    <Sheet label="Filters" onClose={onClose} footer={<button onClick={onClose}>Show {count} workouts</button>}>
+    <Sheet label="Filters" onClose={onClose} footer={<button onClick={onClose}>Show {counted(count)}</button>}>
       <div className="menu-rows">
         {Object.entries(sliders).map(([id, def]) => (
           <Slide
@@ -112,7 +114,10 @@ function Filters({ f, count, onClose, importing, hasDomestique, onDomestique, on
           label={hasDomestique ? "Update Domestique" : "Import Domestique"}
           note={importing ? "Loading…" : hasDomestique ? "" : "4,000 free workouts, 19 MB"}
           disabled={importing}
-          onClick={onDomestique}
+          onClick={() => {
+            onDomestique();
+            onClose();
+          }}
         />
         <Row
           label="Import your files"
@@ -127,7 +132,10 @@ function Filters({ f, count, onClose, importing, hasDomestique, onDomestique, on
           hidden
           ref={picker}
           onChange={(e) => {
-            if (e.target.files.length) onFiles([...e.target.files]);
+            if (!e.target.files.length) return;
+            // The result shows in the library, behind this sheet.
+            onFiles([...e.target.files]);
+            onClose();
             e.target.value = "";
           }}
         />
@@ -144,6 +152,7 @@ export default function MobileLibrary({
   setSearch,
   summary,
   message,
+  problem,
   filters,
   filterCount,
   alternatives,
@@ -177,7 +186,7 @@ export default function MobileLibrary({
       )}
       {alternatives ? (
         <div className="menu-rows">
-          <Row label={"Like " + alternatives.anchor.name} note={list.length + " workouts"}>
+          <Row label={"Like " + alternatives.anchor.name} note={counted(list.length)}>
             <button type="button" className="menu-action" onClick={onCloseAlternatives}>
               Back
             </button>
@@ -217,12 +226,17 @@ export default function MobileLibrary({
             </button>
           </div>
           <p className="menu-status" role="status">
-            {importing ? "Loading workouts…" : list.length + " workouts"}
+            {importing ? "Loading workouts…" : counted(list.length)}
             {summary && " • " + summary}
           </p>
           {message && (
-            <p role="status" className="menu-alert">
+            <p role="status" className="menu-status">
               {message}
+            </p>
+          )}
+          {problem && (
+            <p role="alert" className="menu-alert">
+              {problem}
             </p>
           )}
           {!hasDomestique && !importing && !addTo && (
