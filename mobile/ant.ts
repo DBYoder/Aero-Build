@@ -3,13 +3,9 @@
 import { AntData, LABEL, TYPES, fec, manufacturer } from "./ant-data.ts";
 import { Silent, Stick, TransferError, acknowledged, sleep, type Channel } from "./ant-stick.ts";
 import { sensorProfile, type Readings } from "./protocol.ts";
-import {
-  Mutex,
-  Refusal,
-  SETUP_WINDOW,
-  type AntLink,
-  type AntRadio,
-} from "./trainer.ts";
+import { Mutex } from "./async.ts";
+import { Refusal } from "./errors.ts";
+import { SETUP_WINDOW, type AntLink, type AntRadio } from "./trainer.ts";
 
 /** The phone's USB port. It only moves bytes. */
 export interface AntPort {

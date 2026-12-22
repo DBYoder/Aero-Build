@@ -323,9 +323,6 @@ class FakeRadio {
     this.devices = {};
     this.attempts = [];
   }
-  async scan() {
-    return Object.values(this.devices).map((d) => d.advert);
-  }
   async connect(address, lost) {
     this.attempts.push(address);
     const device = this.devices[address];
@@ -346,6 +343,10 @@ class FakeRadio {
 
 describe("Bluetooth setup", () => {
   let radio, t;
+  const list = () => {
+    for (const { advert } of Object.values(radio.devices)) t.listing[advert.address] = advert;
+  };
+  const hear = (address) => (t.awake.add(address), t.maintain());
   beforeEach(() => {
     radio = new FakeRadio();
     t = new Trainer(radio, clock);
@@ -365,19 +366,11 @@ describe("Bluetooth setup", () => {
         chars: [HEART],
         trainer: t,
       },
-      tv: { advert: { address: "tv", uuids: [] }, chars: [], trainer: t },
     };
   });
 
-  test("scan lists fitness devices with their roles", async () => {
-    const rows = await t.scan("ble");
-    assert.deepEqual(Object.keys(rows).sort(), ["crank", "kickr", "strap"]);
-    assert.deepEqual(rows.kickr.roles, ["power", "trainer"]);
-    await assert.rejects(t.scan("ant"), /ANT\+/);
-  });
-
   test("connect, read notifications, reconnect after a dropout", async () => {
-    await t.scan();
+    list();
     await t.connect("trainer", "kickr");
     await t.connect("power", "crank");
     await t.connect("belt", "strap");
@@ -392,9 +385,10 @@ describe("Bluetooth setup", () => {
     assert.deepEqual(s.devices, { trainer: "KICKR", power: "4iiii", belt: "HRM" });
 
     radio.devices.crank.lost();
-    assert.equal(t.errors.power, "Signal lost • reconnecting");
     assert.equal(t.status().devices.power, undefined);
     await t.maintain();
+    assert.equal(t.clients.power.isConnected, false, "silent until heard");
+    await hear("crank");
     assert.equal(t.clients.power.isConnected, true);
     assert.equal(t.errors.power, undefined);
     assert.equal(t.wanted.power, "crank");
@@ -406,7 +400,7 @@ describe("Bluetooth setup", () => {
       chars: [POWER],
       trainer: t,
     };
-    await t.scan();
+    list();
     await t.connect("trainer", "kickr");
     await t.connect("power", "crank");
     t.configure({ mode: "match" });
@@ -416,7 +410,7 @@ describe("Bluetooth setup", () => {
     };
     learn();
     radio.devices.crank.lost();
-    await t.maintain();
+    await hear("crank");
     assert.equal(t.match.ratio, 0.05);
     await t.connect("power", "pedals");
     assert.equal(t.match.ratio, 0);
@@ -425,29 +419,28 @@ describe("Bluetooth setup", () => {
     assert.deepEqual([t.match.ratio, t.matchContext], [0, null]);
   });
 
-  test("a failed setup waits, retries once, then asks for Retry", async () => {
-    await t.scan();
+  test("a failed setup waits until the sensor is heard, and a while after a failure", async () => {
+    list();
     radio.devices.crank.asleep = true;
     await t.connect("power", "crank");
-    assert.match(t.errors.power, /Waiting for Bluetooth/);
+    assert.match(t.errors.power, /No answer/);
     assert.equal(t.wanted.power, "crank");
     now += 16;
     await t.maintain();
-    assert.match(t.errors.power, /failed twice/);
-    assert.deepEqual(t.status().manualRetry, ["power"]);
-    now += 100;
-    await t.maintain();
+    assert.equal(radio.attempts.length, 1);
+    await hear("crank");
+    await hear("crank");
     assert.equal(radio.attempts.length, 2);
     radio.devices.crank.asleep = false;
-    await t.connect("power", "crank");
+    now += 16;
+    await hear("crank");
     assert.equal(t.clients.power.isConnected, true);
-    assert.deepEqual(t.status().manualRetry, []);
+    assert.deepEqual(t.errors, {});
   });
 
   test("wrong role is refused with a reason", async () => {
-    await t.scan();
+    list();
     await assert.rejects(t.connect("trainer", "crank"), /offers Cycling Power/);
-    await assert.rejects(t.connect("playLeft", "crank"), /not available on Android/);
     await assert.rejects(t.connect("power", "unknown"), /Scan Bluetooth again/);
   });
 });
@@ -491,6 +484,27 @@ describe("service", () => {
     assert.deepEqual(powerFrame.power, { mean: 210, events: [[0, 210]] });
     assert.equal(powerFrame.durationMs, 1000);
     assert.equal(target, 200);
+  });
+
+  test("the left half of a Zwift Ride comes along with the right one", async () => {
+    const t = new Trainer({});
+    t.listing = {
+      r: { roles: ["playRight"], zwiftKind: "rideRight" },
+      l: { roles: ["playLeft"], zwiftKind: "rideLeft" },
+    };
+    const made = [];
+    t.connect = async (kind, address) => {
+      made.push([kind, address]);
+      if (address === "l") throw Error("asleep");
+      t.wanted[kind] = address;
+    };
+    const service = createService(t, {});
+    await service.call("connect", { kind: "playRight", address: "r" });
+    assert.deepEqual(made, [["playRight", "r"], ["playLeft", "l"]]);
+    await service.call("connect", { kind: "playRight", address: "" });
+    assert.equal(made.length, 3);
+    t.listing = {};
+    await assert.rejects(service.call("connect-zwift"), /Connect-Zwift • No Zwift Ride or Play/);
   });
 
   test("recordings", async () => {

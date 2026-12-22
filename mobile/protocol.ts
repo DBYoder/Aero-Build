@@ -1,4 +1,5 @@
 // Bluetooth fitness profiles, ported from trainer.py and sensors.py.
+import { ZAP, ZWIFT_RIDE_SERVICE } from "./inputs.ts";
 import { pyRound, pyRound1 } from "./pymath.ts";
 
 const uuid16 = (n: number) =>
@@ -32,6 +33,8 @@ export const ROLES: Record<string, string> = {
   [CYCLING_POWER]: "power",
   [HEART_RATE]: "belt",
   [CSC_SERVICE]: "combined",
+  [ZAP]: "play",
+  [ZWIFT_RIDE_SERVICE]: "play",
 };
 
 export const METER_ROLES = ["power", "powerB", "powerC"] as const;

@@ -55,7 +55,8 @@ import {
 } from "./search.mjs";
 import { AppBar, FilterPanel, MoreOnScroll, NavBar } from "./AndroidShell";
 import { BackupSection, FileSheet } from "./Files";
-import { useBack } from "./back.mjs";
+import { pressBack, useBack } from "./back.mjs";
+import ControllerPanel from "./ControllerPanel";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
 import { withinRanges } from "./filters.mjs";
@@ -262,7 +263,11 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [applyRampFtp, setApplyRampFtp] = useState(false);
   const [importedFtp, setImportedFtp] = useState(null);
   usePadNavigation(!activeWorkoutSession, {
-    onBack: scheduleModalWorkout ? () => setScheduleModalWorkout(null) : null,
+    onBack: android
+      ? pressBack
+      : scheduleModalWorkout
+        ? () => setScheduleModalWorkout(null)
+        : null,
   });
 
   const showToast = useCallback((msg, type = "info") => {
@@ -2460,7 +2465,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   </button>
                 </div>
               </div>
-              {!android && <InputPanel hw={hw} />}
+              {android ? <ControllerPanel hw={hw} /> : <InputPanel hw={hw} />}
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Workout sounds and automatic starts</h2>
                 <RideOptions profile={profile} setProfile={setProfile} route={hardware.route}/>
