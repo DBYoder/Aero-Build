@@ -1,8 +1,8 @@
 // In-app replacement for the desktop's local HTTP service (aero.py api()).
 // Same operation names and response shapes, so the screens stay unchanged.
+import { fitExport } from "./fit.ts";
 import { Refusal, type Trainer } from "./trainer.ts";
 
-const LATER = "Not available in the Android preview yet";
 
 const title = (op: string) =>
   op.replace(/(^|[^a-z])([a-z])/g, (_, before, c) => before + c.toUpperCase());
@@ -13,10 +13,12 @@ export function createService(
     record,
     intervals,
     catalog,
+    coach,
   }: {
     record: (body: Record<string, any>) => Promise<unknown>;
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
     catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
+    coach: (body: Record<string, any>) => Promise<unknown>;
   },
 ) {
   async function handle(op: string, body: Record<string, any>) {
@@ -52,8 +54,11 @@ export function createService(
       case "activities":
         return intervals(op, body);
       case "fit":
+        return fitExport(
+          (await record({ action: "get", id: body.id })) as Record<string, any> | null,
+        );
       case "coach":
-        throw new Refusal(LATER);
+        return coach(body);
       default:
         throw new Refusal("Unknown operation");
     }

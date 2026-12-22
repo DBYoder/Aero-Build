@@ -55,6 +55,7 @@ import {
   overrideQuery,
 } from "./search.mjs";
 import { AppBar, FilterPanel, MoreOnScroll, NavBar } from "./AndroidShell";
+import { BackupSection, FileSheet } from "./Files";
 import { useBack } from "./back.mjs";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
@@ -75,7 +76,7 @@ import Devices, {
   InputPanel,
   Diagnostics,
 } from "./Devices";
-import { ProviderPanel, useProviders } from "./Providers";
+import { here, ProviderPanel, useProviders } from "./Providers";
 import {
   dayKey,
   recommend,
@@ -151,7 +152,7 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 // Application shell
 // ============================================================================
-function AeroTrainerApp() {
+function AeroTrainerApp({ notice, onRestore }) {
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'library' | 'calendar' | 'devices' | 'profile'
   // On Android each tab keeps its scroll position, and tapping the open tab
   // returns to the top.
@@ -268,6 +269,10 @@ function AeroTrainerApp() {
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast((t) => (t && t.msg === msg ? null : t)), 3200);
+  }, []);
+
+  useEffect(() => {
+    if (notice) showToast(notice);
   }, []);
 
   const provider = useProviders(showToast);
@@ -592,7 +597,7 @@ function AeroTrainerApp() {
     setPref(local);
     setSwap(false);
     if (localOnly || !note.trim() || provider.provider === "Local") {
-      setProviderStatus("Matched on this computer");
+      setProviderStatus("Matched on " + here);
       return;
     }
     const req = new AbortController();
@@ -622,6 +627,12 @@ function AeroTrainerApp() {
       if (req === question.current) setCoachThinking(false);
     }
   }
+  // The answer appears below the chips, on a phone often below the screen.
+  const coachStatus = useRef(null);
+  useEffect(() => {
+    if (android)
+      coachStatus.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [providerStatus, alternative]);
   function adjustCoach(which, value) {
     cancelRequest();
     setPref((previous) => overrideQuery(previous, which, value));
@@ -809,7 +820,7 @@ function AeroTrainerApp() {
       setSelectedRpe(6);
       setFailureCause("");
       setApplyRampFtp(false);
-      const fitNote = savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • FIT archive unavailable. Use Export FIT to save a copy.";
+      const fitNote = android ? "" : savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • FIT archive unavailable. Use Export FIT to save a copy.";
       showToast(
         (rampResult?.sufficientData && applyRampFtp
           ? `Ramp Test saved • FTP updated to ${rampResult.calculatedFtp}W (MAP ${rampResult.mapWatts}W)`
@@ -841,7 +852,7 @@ function AeroTrainerApp() {
     try {
       if (format === "fit") {
         const data = await api("fit", { id: log.id });
-        download(
+        await download(
           Uint8Array.from(atob(data.fit), (c) => c.charCodeAt(0)),
           data.filename || "aero-" + log.start + ".fit",
         );
@@ -851,12 +862,12 @@ function AeroTrainerApp() {
       ride = await recordings("get", log.id);
       if (format === "erg") {
         const csv = ergReport(ride.samples);
-        if (csv.trimEnd().includes("\n")) download(csv, "Aero-ERG-" + log.start + ".csv");
+        if (csv.trimEnd().includes("\n")) await download(csv, "Aero-ERG-" + log.start + ".csv");
         else showToast("This ride has no recorded ERG or PowerMatch intervals.");
         return;
       }
       if (format === "sensors") {
-        download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
+        await download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
         return;
       }
       const xml = tcx({ ...log, samples: ride.samples });
@@ -873,7 +884,7 @@ function AeroTrainerApp() {
             ? "Already on Intervals.icu"
             : "Uploaded to Intervals.icu",
         );
-      } else download(xml, "aero-" + log.start + ".tcx");
+      } else await download(xml, "aero-" + log.start + ".tcx");
     } catch (e) {
       if (upload && ride) await change({ queued: true }).catch(() => {});
       showToast(e.message);
@@ -1368,7 +1379,12 @@ function AeroTrainerApp() {
                       cancelRequest();
                       setCoachNote(e.target.value);
                     }}
-                    onKeyDown={(e) => e.key === "Enter" && handleAskCoach()}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      // Closes the on-screen keyboard, which would cover the answer.
+                      if (android) e.currentTarget.blur();
+                      handleAskCoach();
+                    }}
                     placeholder="Tell your coach how you feel... e.g. 'Heavy legs from yesterday, only have 45m before work'"
                     className="flex-1 px-4 py-3 rounded-2xl bg-black/45 border border-white/15 text-sm text-white placeholder:text-[#636A7E] outline-none focus:border-emerald-400"
                   />
@@ -1407,8 +1423,9 @@ function AeroTrainerApp() {
                 </div>
                 {providerStatus && (
                   <div
+                    ref={coachStatus}
                     role="status"
-                    className="flex flex-wrap gap-2 items-center text-xs text-slate-300"
+                    className="coach-status flex flex-wrap gap-2 items-center text-xs text-slate-300"
                   >
                     {providerStatus}
                     {alternative && (
@@ -1545,10 +1562,10 @@ function AeroTrainerApp() {
 
                   {/* Full Interactive Wattage Graph (hover to inspect actual watts) */}
                   <div className="rounded-2xl bg-black/45 border border-white/10 p-3.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
+                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
                       <span>
-                        Interval Power Profile (Hover any block for exact target
-                        watts)
+                        Interval Power Profile ({android ? "Tap" : "Hover"} any
+                        block for exact target watts)
                       </span>
                       <span className="tabular">
                         FTP {profile.ftp}W • Scale {coachRec.intensityScale}%
@@ -2462,6 +2479,7 @@ function AeroTrainerApp() {
                   syncMessage={syncMessage}
                 />
               </div>
+              {android && <BackupSection notify={showToast} onRestore={onRestore} />}
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Aero {version} • {android ? "Android preview" : "Linux beta"}</h2>
                 {!android && !update?.ready && (
@@ -2801,6 +2819,11 @@ function AeroTrainerApp() {
                         ? "All saved rides"
                         : "Rolling 7-Day Workout Log"}
                     </h3>
+                    {android ? (
+                      <p className="text-xs text-[#A1A7B8]">
+                        Export a ride to share it or save it as a file.
+                      </p>
+                    ) : (
                     <p className="text-xs text-[#A1A7B8]">
                       Hover a block to see planned watts. FIT files auto-save to{" "}
                       <span className="text-slate-200 font-semibold">
@@ -2818,6 +2841,7 @@ function AeroTrainerApp() {
                         Open folder
                       </button>
                     </p>
+                    )}
                   </div>
                   <span className="text-xs font-bold text-emerald-400 tabular">
                     {history ? logs.length : recentLogs.length} Sessions Logged
@@ -3259,6 +3283,8 @@ function AeroTrainerApp() {
         </div>
       )}
 
+      {android && <FileSheet notify={showToast} />}
+
       {/* TOAST NOTIFICATION */}
       {toast && (
         <div className={android ? "app-toast" : "fixed bottom-20 md:bottom-5 right-4 z-[60] glass-2 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl border border-emerald-400/40"} role="status">
@@ -3272,9 +3298,15 @@ function AeroTrainerApp() {
 const PlanScreen = android ? MobilePlanner : Planner;
 
 export default function App() {
+  // A restored backup changes what the screens have loaded, so they start again.
+  const [start, setStart] = useState({ id: 0, notice: "" });
   return (
     <ErrorBoundary>
-      <AeroTrainerApp />
+      <AeroTrainerApp
+        key={start.id}
+        notice={start.notice}
+        onRestore={(notice) => setStart((s) => ({ id: s.id + 1, notice }))}
+      />
     </ErrorBoundary>
   );
 }

@@ -8,6 +8,7 @@ stored vectors disagree. Regenerate after an intended change:
 """
 
 import asyncio
+import base64
 import json
 import random
 import struct
@@ -15,13 +16,15 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import catalog  # noqa: E402
+import coaching  # noqa: E402
 from aero import athlete_profile  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
+from storage import fit_bytes, fit_filename  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "vectors"
@@ -473,12 +476,347 @@ def import_vectors():
     return steps
 
 
+class ProviderReply:
+    """One HTTP answer, read as aiohttp does. An exception stands for no answer."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    async def __aenter__(self):
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        self.status, self.text = self.answer
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    async def json(self, content_type):
+        return json.loads(self.text) if self.text.strip() else None
+
+
+def brief(payload):
+    """Every request repeats the prompt, and some the schema. The file holds each once."""
+    text = json.dumps(payload).replace(json.dumps(coaching.PROMPT)[1:-1], "<PROMPT>")
+    return json.loads(text.replace(json.dumps(coaching.SCHEMA), '"<SCHEMA>"'))
+
+
+async def ask_coach(turns):
+    """Check-ins of one app start: [body, [[status, text] or failure, ...]]."""
+    failures = {"timeout": TimeoutError, "offline": coaching.ClientError}
+    out = []
+    coaching._models.clear()
+    with (
+        patch("coaching.report"),
+        patch("coaching.ClientSession") as session,
+    ):
+        request = session.return_value.__aenter__.return_value.request = MagicMock()
+        for body, answers in turns:
+            request.reset_mock()
+            request.side_effect = [
+                ProviderReply(failures[a]() if isinstance(a, str) else a) for a in answers
+            ]
+            try:
+                result = await coaching.coach(body)
+            except ValueError as error:
+                result = str(error)
+            sent = [
+                [method, url, kw["headers"], brief(kw["json"])]
+                for (method, url), kw in request.call_args_list
+            ]
+            out.append([body, answers, sent, result])
+    coaching._models.clear()
+    return out
+
+
+def coach_vectors():
+    note = "Heavy legs, 45 minutes. \"Zoë\" 🚴 / <b>\n"
+    said = '{"minutes": 45, "tired": true}'
+    ask = {
+        "Gemini": {"model": "gemini-9-flash", "key": " sample-key "},
+        "OpenAI": {"model": " model-b ", "key": "sample-key"},
+        "Anthropic": {"model": "model-a", "key": "sample-key"},
+        "Ollama": {"model": "llama", "key": "sample-key"},
+        "Compatible": {"model": "own", "key": "", "endpoint": "http://localhost:8080/v1/"},
+    }
+    ask = {k: {"provider": k, "note": note, **v} for k, v in ask.items()}
+
+    def wrap(provider, text):
+        """A provider's reply with this text."""
+        if provider == "Gemini":
+            return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+        if provider == "Anthropic":
+            return {"content": [{"type": "text", "text": text}]}
+        if provider == "Ollama":
+            return {"message": {"content": text}}
+        return {"choices": [{"message": {"content": text}}]}
+
+    def ok(data):
+        return [200, json.dumps(data)]
+
+    runs = []
+    for provider, body in ask.items():
+        good = ok(wrap(provider, said))
+        runs += [[[body, [good]]]]
+        runs += [[[{**body, "note": "é🚴" * 500}, [good]]]]
+        runs += [[[body, [[code, "sample-key"]]]] for code in (301, 302, 307, 308)]
+        runs += [[[body, [[c, said]]]] for c in (199, 400, 401, 403, 404, 429, 500, 503)]
+        runs += [[[body, [[201, good[1]]]]]]
+        runs += [[[body, [failure]]] for failure in ("timeout", "offline")]
+        runs += [[[body, [[200, text]]]] for text in ("", " \n", "<html>", "null", "[]", "{}", "7")]
+        runs += [
+            [[body, [ok(wrap(provider, text))]]]
+            for text in (None, "", "Sorry", "[]", "{}", 7, "```json\n" + said + "\n```")
+        ]
+        runs += [[[{**body, k: " "}, [good]]] for k in ("key", "model") if provider != "Gemini" or k == "key"]
+        runs += [[[{k: v for k, v in body.items() if k not in ("key", "model")}, [good]]]]
+    own = ask["Compatible"]
+    said_own = ok(wrap("Compatible", said))
+    runs += [
+        [[{**own, "key": "sample-key", "endpoint": e}, [said_own]]]
+        for e in ("https://models.example/v1", "http://192.168.1.5:11434/v1", "")
+    ]
+    anthropic = ask["Anthropic"]
+    runs += [
+        [[anthropic, [ok({"content": parts})]]]
+        for parts in (
+            [{"type": "thinking", "thinking": "x"}, {"type": "text", "text": said}],
+            [{"type": "text", "text": said[:9]}, {"type": "text", "text": said[9:]}],
+            [{"type": "tool_use"}],
+            [{"text": said}],
+            [{"type": "text"}],
+            [{"type": "text", "text": None}],
+            [],
+            None,
+        )
+    ]
+    gemini = ask["Gemini"]
+    good = ok(wrap("Gemini", said))
+    runs += [
+        [[{**gemini, "model": m}, [good]]]
+        for m in ("models/gemini-9-pro", "models/models/x", "../foo?key=1", "a b", "é", "a\nb")
+    ]
+    runs += [
+        [[gemini, [ok(data)]]]
+        for data in (
+            {"promptFeedback": {"blockReason": "SAFETY"}},
+            {"promptFeedback": {}, **wrap("Gemini", said)},
+            {"promptFeedback": None, **wrap("Gemini", said)},
+            {"candidates": []},
+            {"candidates": [{"finishReason": "MAX_TOKENS", "content": {}}]},
+            {"candidates": [{"content": {"parts": [
+                {"thought": True, "text": "hidden"},
+                {"inlineData": {}},
+                {"text": said[:9]},
+                {"text": said[9:], "thought": False},
+            ]}}]},
+            {"candidates": [{"content": {"parts": [{"thought": True, "text": "x"}]}}]},
+            {"candidates": [{"content": {"parts": [{"text": None}]}}]},
+        )
+    ]
+
+    # Model selection: the catalog, its pages, and what stays in memory.
+    auto = {**gemini, "model": ""}
+
+    def models(*names, more=None, method="generateContent"):
+        rows = [
+            {"name": "models/" + n, "supportedGenerationMethods": ["x", method]}
+            for n in names
+        ]
+        return ok({"models": rows, **({"nextPageToken": more} if more else {})})
+
+    listing = models("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-001")
+    other = {**auto, "key": "other-key"}
+    runs += [
+        [[auto, [listing, good]], [auto, [good]], [other, [listing, good]], [gemini, [good]]],
+        [
+            [auto, [models("gemini-9-flash", method="embedContent", more="A+B/C=="), listing, good]],
+        ],
+        [[auto, [models("gemini-2.5-flash", more="t")] * 5 + [good]]],
+        [[auto, [models("gemini-2-flash", "gemini-10-flash", "gemini-9.9-flash-lite"), good]]],
+        [[auto, [models("gemini-2.5-flash", "gemini-2.5-flash-002", "gemini-2.5-flash-001"), good]]],
+        [[auto, [models("gemini-9-flash-preview", "gemini-9-flash-tts", "xgemini-9-flash")]]],
+        [[auto, [ok({"models": [{}, {"name": "gemini-1-flash", "supportedGenerationMethods": ["generateContent"]}]}), good]]],
+        [[auto, [ok({})]]],
+        [[auto, [ok(None)]]],
+        [[auto, [ok({"models": None})]]],
+        [[auto, [[401, ""]]], [auto, [listing, good]]],
+        [[auto, ["offline"]]],
+        # A refused model is looked up again. After no answer it is kept.
+        [[auto, [listing, [404, ""]]], [auto, [listing, good]]],
+        [[auto, [listing, "timeout"]], [auto, [good]]],
+        [[auto, [listing, ok({})]], [auto, [good]]],
+        [[{**auto, "key": f"key-{i}"}, [listing, good]] for i in range(9)]
+        + [[{**auto, "key": "key-0"}, [listing, good]], [{**auto, "key": "key-8"}, [good]]],
+    ]
+    runs += [[[{**gemini, "provider": "Local"}, []]], [[{**own, "provider": "Local", "key": ""}, []]]]
+    return [asyncio.run(ask_coach(turns)) for turns in runs]
+
+
+def validate_vectors():
+    rng = random.Random(720)
+    texts = [
+        "", " ", "[]", "{}", "null", "7", '"minutes"', "Sorry", "{'minutes': 45}", '{"minutes":45,}',
+        '```json\n{"minutes":"45","zone":5,"tired":false,"watts":300,"action":"start"}\n```',
+        '{"zone":30,"minutes":true,"focus":"sweet","maxIf":8,"tired":"false"}',
+        '{"watts":230}', '{"minutes":0,"zone":true}', '{"maxTss":NaN}',
+        '{"maxTss":NaN,"maxIf":Infinity,"zone":-Infinity,"focus":"over"}',
+        '{"focus":"NaN","note":"\\"NaN","minutes":30}', '{"maxTss":-NaN,"zone":2}', '{"maxTss":NaNs}',
+        '  ```JSON {"zone":2} ```  ', '```{"zone":2}```\n\n', '{"zone":2}\n```', '```json\n```',
+        'Here you go: {"zone":2}', '{"zone":2} trailing', '\ufeff{"zone":2}', '{"zone":1,"zone":2}',
+        '{"note":"```","zone":2}', '```\n```json\n{"zone":2}\n```\n```', '{"note":"a\nb","zone":2}',
+        '[{"minutes":45}]', '{"filters":{"minutes":45}}', '{"minutes":45.0}', '{"minutes":4.5e1}',
+        '{"minutes":1e999,"zone":2}', '{"focus":["sweet"],"tired":1,"anyTime":null}',
+    ]
+    numbers = [
+        "0", "1", "7", "8", "45", "45.0", "45.5", "720", "721", "-5", "0.01", "4", "4.01", "19200",
+        "19201", "1e2", "true", "null", "[45]", '"45"', '" 45 "', '"45.5"', '".5"', '"5."', '"-5"',
+        '"1e2"', '"45 min"', '""', '"0"', '"720"', '"7.0"', '"0x10"', '"Infinity"', '"1_0"', '"+5"',
+    ]
+    for _ in range(150):
+        fields = [
+            f'"{k}":{rng.choice(numbers)}'
+            for k in ("minutes", "zone", "maxTss", "maxIf")
+            if rng.random() < 0.6
+        ]
+        if rng.random() < 0.4:
+            fields.append(f'"focus":{rng.choice([*map(json.dumps, coaching.FOCUS), "null", "2", chr(34) + "Sweet" + chr(34)])}')
+        for k in ("tired", "anyTime"):
+            if rng.random() < 0.3:
+                fields.append(f'"{k}":{rng.choice(["true", "false", "null", "1"])}')
+        rng.shuffle(fields)
+        texts.append("{" + ",".join(fields) + "}")
+    rows = []
+    for text in texts:
+        try:
+            rows.append([text, coaching.validate(text)])
+        except ValueError as error:
+            rows.append([text, str(error)])
+    return rows
+
+
+def endpoint_vectors():
+    """Addresses a rider could type or paste, and hostile ones."""
+    rng = random.Random(11434)
+    hosts = [
+        "localhost", "127.0.0.1", "[::1]", "LOCALHOST", "LocalHost", "models.example", "192.168.1.5",
+        "10.0.0.2", "0.0.0.0", "nas.local", "localhost.", "127.0.0.1.", "127.1", "127.0.0.2", "0x7f.1",
+        "0x7f000001", "2130706433", "017700000001", "127.0.0.1.nip.io", "localhost.attacker",
+        "xlocalhost", "local host", "localhost\\.attacker", "localhost%2eattacker", "localhost%00",
+        "[::]", "[::ffff:127.0.0.1]", "[0:0:0:0:0:0:0:1]", "[::1%lo]", "[::1%]", "[fe80::1%wlan0]",
+        "[127.0.0.1]", "[localhost]", "[::1", "::1]", "::1", "[]", "[::1].attacker", "x[::1]", "[[::1]]",
+        "", ".", "ｌｏｃａｌｈｏｓｔ", "localhoſt", "bücher.example", "a／b", "a？b", "a℀b", "①.example",
+        "１２７.0.0.1", "127。0。0。1", "xn--bcher-kva.example", "a_b", "-", "lo\tcal\nhost",
+    ]
+    schemes = ["https://", "http://"] * 6 + [
+        "HTTPS://", "HTTP://", "HtTp://", "", "//", "https:", "http:/", "https:\\\\", "ftp://", "ws://",
+        "file://", "javascript:", "javascript://", "data://", "https//", " https://", "\thttp://",
+        "\x00http://", "ht\ntp://", "http ://", "1http://", "é://", "https+x://", "\u00a0https://",
+    ]
+    users = [""] * 14 + ["user:pass@", "user@", "@", ":@", ":pass@", "localhost@", "localhost:80@", "::@", "@@", "[@", "a℀b@"]
+    ports = [""] * 6 + [":8080", ":", ":80:90", ":x", ":0", ":99999", ":-1", ":80]"]
+    paths = ["", "/", "/v1", "/v1/", "/v1//", "/v1/ ", "//", "/a@b", "/a:b", "/é", "/%2e%2e", "\\x", "/v1\n"]
+    ends = [""] * 12 + ["?", "#", "?#", "?key=1", "#x", "?/", "#/", "#@evil.example", "?@evil.example", " ", "\t"]
+    values = [scheme + host + "/v1" for host in hosts for scheme in ("https://", "http://")]
+    values += [
+        "http://example.com", "https://user:pass@example.com", "https://example.com?token=1",
+        "http://localhost.attacker/", "http://localhost@evil.example/", "http://localhost\\@evil.example/",
+        "http://localhost#@evil.example/", "http://localhost?@evil.example/", "http://localhost/@evil.example",
+        "http://evil.example\\@localhost/", "https://good.example\\.evil.example/v1", "localhost:11434", "", " ", "/",
+    ]
+    for _ in range(900):
+        options = (schemes, users, hosts, ports, paths, ends)
+        values.append("".join(rng.choice(o) for o in options))
+    rows = []
+    for value in dict.fromkeys(values):
+        try:
+            rows.append([value, coaching.compatible_endpoint(value)])
+        except ValueError:
+            rows.append([value, None])
+    return rows
+
+
+def fit_vectors():
+    """Rides and the FIT file of each, or None for a ride FIT can't hold."""
+    rng = random.Random(1989)
+    start = 1710000000000
+    rides = [
+        [],
+        [[start, 100, 120, 80, 18]],
+        # The ride in test_storage.py: a pause and missing readings.
+        [
+            [start, 99, None, 78, 15.32],
+            [start + 1000, 100, 120, 80, 18],
+            [start + 9000, 77, 119, 258, None],
+        ],
+        [[start, None, None, None]],
+        [[start, None, None, None, None], [start + 1000, 0, 0, 0, 0]],
+        # Truncated watts, halves, and timestamps between seconds.
+        [
+            [start + 500, 77.6, 119, 78.5, 229.99],
+            [start + 1500, 78.5, 120, 79.5, 230],
+            [start + 2501, 79.5, 121, 254.4, -1],
+            [start + 3499, 65535, 255, 254.6, 0.0018],
+        ],
+        [[start, 200, 140, 90, 30], [start - 5000, 200, 140, 90, 30]],
+        [[start, -5, 140, 90, 30]],
+        [[start, 65536, 140, 90, 30]],
+        [[start, 200, 256, 90, 30]],
+        [[start, 200, -1, 90, 30]],
+        [[500000000000, 200, 140, 90, 30]],
+    ]
+    for _ in range(6):
+        now, ride = start + rng.randint(0, 10**10), []
+        for _ in range(rng.randint(60, 300)):
+            now += 1000 if rng.random() < 0.98 else rng.choice([1799, 1800, 1801, 90000])
+            now += rng.randint(-20, 20)
+            row = [
+                now,
+                rng.randint(0, 900),
+                rng.randint(60, 195),
+                rng.choice([rng.randint(0, 130), round(rng.uniform(40, 120), 1)]),
+                round(rng.uniform(0, 60), 2),
+            ]
+            for column in range(1, 5):
+                if rng.random() < 0.03:
+                    row[column] = None
+            ride.append([*row, 200, 100, {"mode": "erg"}])
+        rides.append(ride)
+    rows = []
+    for ride in rides:
+        data = refused(fit_bytes, ride)
+        rows.append([ride, data and base64.b64encode(data).decode()])
+    return rows
+
+
+def fit_name_vectors():
+    names = [
+        ("2026-12-19", "Sweet Spot 3x12"),
+        ("2026-12-19", " (Über) *Climb* / 90/90 "),
+        ("2026-12-19T10:00", "a" * 63 + " long name"),
+        ("2026-12-19", "x" * 200),
+        ("2026-12-19", "🚴"),
+        ("2026-12-19", ""),
+        ("2026-12-19", None),
+        ("../../2026-12-19", "../../passwd"),
+    ]
+    return [[*n, fit_filename(*n)] for n in names]
+
+
 def build():
     return {
+        "fit.json": {"rides": fit_vectors(), "names": fit_name_vectors()},
         "catalog.json": {
             "zwo": zwo_vectors(),
             "courses": course_vectors(),
             "imports": import_vectors(),
+        },
+        "coach.json": {
+            "prompt": coaching.PROMPT,
+            "schema": coaching.SCHEMA,
+            "asks": coach_vectors(),
+            "replies": validate_vectors(),
+            "endpoints": endpoint_vectors(),
         },
         "intervals.json": {"athletes": athlete_vectors()},
         "powermatch.json": {
@@ -512,6 +850,16 @@ class Vectors(unittest.TestCase):
             accepted = sum(r[-1] is not None for r in rows[kind])
             self.assertGreater(accepted, 20)
             self.assertGreater(len(rows[kind]) - accepted, 10)
+
+    def test_coach_vectors_cover_accepted_and_refused_answers(self):
+        rows = json.loads((VECTORS / "coach.json").read_text())
+        accepted = {
+            "replies": sum(isinstance(result, dict) for _, result in rows["replies"]),
+            "endpoints": sum(url is not None for _, url in rows["endpoints"]),
+        }
+        for kind, count in accepted.items():
+            self.assertGreater(count, 40)
+            self.assertGreater(len(rows[kind]) - count, 40)
 
     def test_vectors_cover_every_powermatch_phase(self):
         rides = json.loads((VECTORS / "powermatch.json").read_text())["rides"]

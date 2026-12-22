@@ -10,6 +10,7 @@ export type Change = { table: Table; key: string; value?: unknown };
 export interface Store {
   get(table: Table, key: string): Promise<any>;
   all(table: Table): Promise<any[]>;
+  keys(table: Table): Promise<string[]>;
   /** Apply every change, or none of them. */
   write(changes: Change[]): Promise<void>;
 }
@@ -43,6 +44,7 @@ export function openStore(name = "aero"): Store {
   return {
     get: async (table, key) => answer((await read(table)).get(key)),
     all: async (table) => answer((await read(table)).getAll()),
+    keys: async (table) => (await answer((await read(table)).getAllKeys())) as string[],
     async write(changes) {
       const tables = [...new Set(changes.map((c) => c.table))];
       if (!tables.length) return;

@@ -1,3 +1,5 @@
+import { android } from "./platform.mjs";
+
 export async function api(op, body = {}, cancel) {
   // The Android app runs the service in-process (mobile/install.ts). The JSON
   // round trip keeps the same copy semantics as the desktop's HTTP service.
@@ -38,7 +40,13 @@ export async function video(notify) {
 export function recordings(action, id = "", data) {
   return api("record", { action, id, data });
 }
-export function download(data, filename) {
+export async function download(data, filename) {
+  if (android) {
+    // A WebView can't download. FileSheet in Files.jsx takes it from here.
+    await window.aero.exportFile(filename, data);
+    window.dispatchEvent(new CustomEvent("aero:file", { detail: filename }));
+    return;
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([data], { type: "application/octet-stream" }),
