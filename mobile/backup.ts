@@ -3,13 +3,10 @@
 import type { Row } from "./catalog.ts";
 import type { Change, Store } from "./store.ts";
 import { Refusal } from "./errors.ts";
-import { loadControls } from "../shared/controls.ts";
+import { noteItems, saveSettings } from "../shared/account.ts";
+import { object, readRide, readSettings, readWorkout, SETTINGS, text, type Ride } from "../shared/checks.ts";
 
 const VERSION = 1;
-/** What the screens keep in localStorage. API keys are never there: they stay in
- * KeyVault.java. Sensors are paired again on a new phone. A new entry needs a
- * check in `readers`. */
-const SETTINGS = ["profile", "favorites", "plans", "planMeta", "ftpRescueBanner", "route", "controls"];
 /** In the library table while a restore runs, so that the next start can undo one
  * that was cut short, or finish one that was done but for the settings. */
 const JOURNAL = "restore";
@@ -19,7 +16,6 @@ const DAMAGED = "This isn't an Aero backup, or the file is damaged. Nothing was 
 // A 12-hour ride is about 20 million characters.
 const MAX_LINE = 64_000_000;
 
-type Ride = { id: string; updated: number; data: Record<string, any> };
 type Part = { ride?: Ride; workout?: Row; settings?: Record<string, any> };
 
 export type Contents = {
@@ -79,165 +75,6 @@ export function createBackup(
     { highWaterMark: 0 },
   );
   return text.pipeThrough(new CompressionStream("gzip"));
-}
-
-// A backup is a file from outside. Anything could be in it, and one wrong type
-// can stop a screen from opening. So every value the app uses is checked.
-type Check = (value: any) => boolean;
-const number =
-  (min = -1e9, max = 1e9): Check =>
-  (v) =>
-    typeof v === "number" && v >= min && v <= max;
-const text =
-  (max = 1000): Check =>
-  (v) =>
-    typeof v === "string" && v.length <= max;
-const flag: Check = (v) => typeof v === "boolean";
-const optional =
-  (check: Check): Check =>
-  (v) =>
-    v === null || check(v);
-const plain: Check = (v) => v === null || number(-1e15, 1e15)(v) || text()(v) || flag(v);
-const object: Check = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const list =
-  (check: Check, max = 100): Check =>
-  (v) =>
-    Array.isArray(v) && v.length <= max && v.every(check);
-const map =
-  (check: Check, key = /^\w{1,40}$/): Check =>
-  (v) =>
-    object(v) && Object.entries(v).every(([k, value]) => key.test(k) && check(value));
-
-const DAY = /^\d{4}-\d\d-\d\d$/;
-const day: Check = (v) => typeof v === "string" && DAY.test(v);
-const moment = number(946684800000, 4102444800000); // 2000 to 2100
-const amount = optional(number());
-
-/** The fields with a fitting value. A field without a check, for example from a
- * newer version, can only be a plain value. */
-function pick(source: any, checks: Record<string, Check>): Record<string, any> {
-  return Object.fromEntries(
-    Object.entries(object(source) ? source : {}).filter(([key, value]) =>
-      (Object.hasOwn(checks, key) ? checks[key] : plain)(value),
-    ),
-  );
-}
-
-const readers: Record<string, (value: any) => unknown> = {
-  profile: (v) =>
-    pick(v, {
-      name: (n) => text(80)(n) && n.trim() !== "",
-      riderType: text(100),
-      ftp: number(50, 600),
-      weightKg: number(20, 300),
-      maxHr: number(90, 240),
-      restingHr: number(25, 160),
-      lthr: number(60, 240),
-      ftpToMapRatio: number(0.5, 1),
-      cueVolume: number(0, 100),
-      smoothing: number(0, 60),
-      experience: text(40),
-      motionSignal: text(40),
-      progressionLevels: map(number(0, 20)),
-      levelsFtp: number(50, 600),
-      saved: flag,
-      imperial: flag,
-      audioCues: flag,
-      autoStart: flag,
-      autoResume: flag,
-      autoUploadIntervals: flag,
-      mastersMode: flag,
-    }),
-  favorites: (v) => (list(text(), 20000)(v) ? v : undefined),
-  plans: (v) => (map(optional(text()), DAY)(v) ? v : undefined),
-  planMeta(v) {
-    const { config, phases, dayMeta, ...rest } = object(v) ? v : ({} as any);
-    if (!object(config) || !map(plain)(phases)) return undefined;
-    if (!map(map(plain), DAY)(dayMeta)) return undefined;
-    const days = list(number(0, 6), 7);
-    const number28 = number(0, 28);
-    return {
-      ...pick(rest, {}),
-      phases,
-      dayMeta,
-      config: pick(config, {
-        disciplineId: text(40),
-        baseStyle: text(40),
-        dayMinutes: map(number(0, 600), /^[0-6]$/),
-        rideDays: days, // Instead of dayMinutes in a plan by weekly time
-        weeklyHours: number(0, 40),
-        totalWeeks: number28,
-        eventDate: text(10),
-        firstWorkoutDay: number(0, 6), // This and restDays are from older plans.
-        longRideDays: days,
-        restDays: days,
-      }),
-    };
-  },
-  ftpRescueBanner: (v) =>
-    map(plain)(v) && number(50, 600)(v.suggestedFtp) && text()(v.summary) ? v : undefined,
-  // trainer.ts checks these again before it uses them.
-  route: (v) => (map(plain)(v) ? v : undefined),
-  controls: (v) =>
-    object(v) && object(v.workoutMap)
-      ? { workoutMap: loadControls({ workoutMap: v.workoutMap }).workoutMap }
-      : undefined,
-};
-
-function readSettings(source: any): Record<string, any> {
-  const result: Record<string, any> = {};
-  for (const key of SETTINGS) {
-    // null is a setting too: a calendar without a training plan, for example.
-    const value = source[key] === null ? null : readers[key](source[key]);
-    if (value !== undefined) result[key] = value;
-  }
-  return result;
-}
-
-const sample: Check = (row) =>
-  Array.isArray(row) &&
-  row.length >= 4 &&
-  row.length <= 20 &&
-  moment(row[0]) &&
-  row.slice(1, 7).every(amount) &&
-  (row[7] == null || object(row[7]));
-
-export function readRide(source: any): Ride | null {
-  if (!object(source) || !object(source.data)) return null;
-  const { id, updated } = source;
-  const { samples, workout } = source.data;
-  const log = pick(source.data.log, {
-    start: moment,
-    dateLabel: day,
-    seconds: number(0),
-    ...Object.fromEntries(
-      ["tss", "avgWatts", "ifVal", "rpe", "ftp", "minIntensityPct", "ergBailoutCount",
-        "decouplingPct", "rampMapWatts", "rampCalculatedFtp"].map((key) => [key, amount]),
-    ),
-  });
-  if (!text(100)(id) || !/^[\w-]+$/.test(id) || id === "pending" || log.id !== id) return null;
-  if (!["start", "dateLabel", "name", "seconds"].every((key) => log[key] != null)) return null;
-  if (typeof log.name !== "string" || !number(0, 1e18)(updated)) return null;
-  if (!list(sample, 500000)(samples) || !samples.length) return null;
-  return { id, updated, data: { samples, workout: object(workout) ? workout : null, log } };
-}
-
-const block: Check = (v) =>
-  Array.isArray(v) &&
-  v.length === 4 &&
-  text()(v[0]) &&
-  Number.isInteger(v[1]) &&
-  number(1, 43200)(v[1]) &&
-  number(0.01, 400)(v[2]) &&
-  optional(text())(v[3]);
-
-export function readWorkout(v: any): Row | null {
-  if (!object(v) || !/^Local:[0-9a-f]{32}$/.test(v.id) || v.source !== "Local") return null;
-  const { id, source, name, description, blocks } = v;
-  if (!text()(name) || !text(5000)(description)) return null;
-  if (!list(block, 1500)(blocks) || !blocks.length) return null;
-  if (blocks.reduce((sum: number, b: any) => sum + b[1], 0) > 43200) return null;
-  return { id, source, name, description, blocks };
 }
 
 async function* lines(file: Blob, signal?: AbortSignal): AsyncGenerator<any> {
@@ -349,11 +186,15 @@ export async function restoreBackup(
     if (missing.size) throw new Refusal(DAMAGED);
     if (next) next.profile = { ...saved(storage, "profile"), ...next.profile };
     signal?.throwIfAborted();
+    const local = await workoutsOf(store);
     await store.write([
       ...logs,
-      { table: "library", key: "Local", value: { ...workouts, ...(await workoutsOf(store)) } },
+      { table: "library", key: "Local", value: { ...workouts, ...local } },
       journal(next && { settings: next }),
     ]);
+    // The rider may have removed one of these from the account.
+    const back = Object.keys(workouts).filter((id) => !(id in local));
+    noteItems(storage, back.map((id) => "workout/" + id));
   } catch (e) {
     // If this fails too, the next start tries again.
     await settleRestore(store, storage).catch(() => {});
@@ -367,9 +208,7 @@ export async function settleRestore(store: Store, storage: Storage) {
   const journal: Journal | undefined = await store.get("library", JOURNAL);
   if (!journal) return;
   const undo: Change[] = [];
-  if (journal.settings)
-    for (const [key, value] of Object.entries(journal.settings))
-      storage.setItem("aero:" + key, JSON.stringify(value));
+  if (journal.settings) saveSettings(storage, journal.settings);
   else {
     const complete = new Set(await store.keys("logs"));
     for (const id of journal.rides ?? [])

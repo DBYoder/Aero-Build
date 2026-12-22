@@ -30,6 +30,27 @@ const app = await electron.launch({
   timeout: 20000,
 });
 const downloads = await noDownloads(app);
+/** Stands in for the account server, behind account.py. */
+const account = { email: null, asked: [] };
+await app.context().route("**/api/account", (route) => {
+  const { action, email, server } = route.request().postDataJSON();
+  account.asked.push(action);
+  if (action === "sign-in") Object.assign(account, { email, server });
+  if (action === "sign-out") account.email = null;
+  const answers = {
+    status: { email: account.email, account: account.email && "A" },
+    "sign-in": { email, account: "A" },
+    local: { rides: {}, workouts: {}, state: null },
+    sync: { version: 0, changes: [], more: false, refused: [] },
+    overview: {
+      devices: [
+        { id: "1", name: "Desk", platform: "desktop", seen: Date.now(), here: true },
+        { id: "2", name: "Pixel", platform: "android", seen: Date.now(), here: false },
+      ],
+    },
+  };
+  return route.fulfill({ json: answers[action] ?? {} });
+});
 const errors = [];
 const httpFailures = [];
 try {
@@ -112,6 +133,10 @@ try {
   await setup.waitFor();
   assert.equal(downloads.imports, process.env.AERO_CATALOG ? 0 : 1);
   await shot("setup");
+  await next("Sign in or create");
+  assert.ok(await setup.getByRole("button", { name: "Sign in", exact: true }).isDisabled());
+  await shot("setup-account");
+  await next("Later");
   await next("Connect it");
   assert.ok(await setup.getByRole("button", { name: "Connect", exact: true }).isDisabled());
   await next("Back");
@@ -163,6 +188,21 @@ try {
   assert.doesNotMatch(await seen(), /HRV|Sleep/);
   await click("Settings");
   await waitText("Controller & keyboard");
+  const own = w.getByRole("region", { name: "Aero account" });
+  await own.getByLabel("Email").fill(" Ada@Example.com ");
+  await own.getByLabel("Password").fill("correct horse battery");
+  await shot("account-sign-in");
+  await own.getByRole("button", { name: "Sign in", exact: true }).click();
+  await own.getByText("Synced just now").waitFor();
+  await own.getByText("Pixel").waitFor();
+  await shot("account");
+  assert.equal(account.email, "ada@example.com");
+  assert.match(account.server, /^https:/);
+  assert.ok(account.asked.includes("sync"));
+  await own.getByRole("button", { name: /^Change password/ }).click();
+  await own.getByRole("button", { name: "Back", exact: true }).click();
+  await own.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await own.getByText("I have one").waitFor();
   assert.equal(await w.getByLabel(/Auto-sync completed workouts/).count(), 0);
   await w.getByLabel("Use an AI coach").uncheck();
   assert.equal(await w.getByLabel("Coach provider").count(), 0);
@@ -301,6 +341,21 @@ try {
   await click("Confirm end");
   await click("Settings");
   await waitText("Controller & keyboard");
+  const panel = w.getByRole("region", { name: "Aero account" });
+  await panel.getByLabel("Email").fill(" Ada@Example.com ");
+  await panel.getByLabel("Password").fill("correct horse battery");
+  await shot("account-sign-in");
+  await panel.getByRole("button", { name: "Sign in", exact: true }).click();
+  await panel.getByText("Synced just now").waitFor();
+  await panel.getByText("Pixel").waitFor();
+  await shot("account");
+  assert.equal(account.email, "ada@example.com");
+  assert.match(account.server, /^https:/);
+  assert.ok(account.asked.includes("sync"));
+  await panel.getByRole("button", { name: /^Change password/ }).click();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await panel.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await panel.getByText("I have one").waitFor();
   await shot("settings");
   await click("Workout Play / pause shortcut");
   await w.keyboard.press("Control+KeyJ");

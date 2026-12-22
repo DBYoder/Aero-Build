@@ -67,7 +67,7 @@ def text(value, longest=1000):
 
 
 def good_ride(ride_id, data):
-    """The screens rely on these fields. mobile/backup.ts checks the same."""
+    """The screens rely on these fields. shared/checks.ts checks the same."""
     if not isinstance(ride_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", ride_id):
         return False
     if ride_id in ("pending", "custom") or not isinstance(data, dict):

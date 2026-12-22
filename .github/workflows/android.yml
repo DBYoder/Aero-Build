@@ -67,8 +67,17 @@ jobs:
   device-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # Only for the app in this job: tests/account-server.mjs on this machine.
+      VITE_ACCOUNT_SERVER: https://10.0.2.2:8443
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -84,6 +93,7 @@ jobs:
           python-version: '3.13'
       - run: pip install "bumble[android]==0.0.236" $(grep -E "^(aiohttp|cryptography)==" requirements.txt)
       - run: npm ci
+      - run: npm ci --prefix server
       - run: npm run android:sync
       - name: Allow hardware acceleration
         run: |
@@ -103,10 +113,11 @@ jobs:
             adb shell svc bluetooth enable
             nohup python ../tests/virtual_trainer.py > "$RUNNER_TEMP/trainer.log" 2>&1 &
             PYTHONPATH=.. nohup python ../tests/sync_server.py > "$RUNNER_TEMP/sync.log" 2>&1 &
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual -Pandroid.testInstrumentationRunnerArguments.computer=10.0.2.2
-      - name: Virtual trainer and computer logs
+            DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres nohup node ../tests/account-server.mjs 8443 > "$RUNNER_TEMP/account.log" 2>&1 &
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual -Pandroid.testInstrumentationRunnerArguments.computer=10.0.2.2 -Pandroid.testInstrumentationRunnerArguments.account=local
+      - name: Virtual trainer, computer and account server logs
         if: always()
-        run: tail -n 60 "$RUNNER_TEMP/trainer.log" "$RUNNER_TEMP/sync.log"
+        run: tail -n 60 "$RUNNER_TEMP/trainer.log" "$RUNNER_TEMP/sync.log" "$RUNNER_TEMP/account.log"
       # Gradle hides why a test failed, and also passes when no test ran. grep fails if none are listed.
       - name: List device tests
         if: always()

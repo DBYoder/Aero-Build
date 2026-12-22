@@ -2,10 +2,10 @@ name: Account server
 on:
   pull_request:
     branches: [main]
-    paths: ['server/**', 'shared/account.ts', '.github/workflows/server.yml']
+    paths: ['server/**', 'shared/*.ts', 'account.*', 'saved.mjs', 'services.mjs', 'storage.py', 'mobile/*.ts', 'tests/account*', '.github/workflows/server.yml']
   push:
     branches: [main]
-    paths: ['server/**', 'shared/account.ts', '.github/workflows/server.yml']
+    paths: ['server/**', 'shared/*.ts', 'account.*', 'saved.mjs', 'services.mjs', 'storage.py', 'mobile/*.ts', 'tests/account*', '.github/workflows/server.yml']
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,13 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: server/package-lock.json
+      # server/tests/apps.test.ts runs both apps' own code.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install $(grep -E "^(aiohttp|cryptography)==" ../requirements.txt)
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - run: npm ci
       - run: npm run check
       - run: npm test

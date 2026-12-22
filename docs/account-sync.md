@@ -5,9 +5,27 @@ phone and computer.
 
 - `server/`: the service and its PostgreSQL database
 - `shared/account.ts`: what syncs, and the sync itself, for both apps
+- `shared/checks.ts`: what the apps accept from an account or a backup
 
-The apps don't use it yet. They still need a sign-in screen, and to call `note()` when
-they save something and `syncAccount()` on start, after a change and after a ride.
+The account is optional. Riders sign in at the first start or in **Settings → Aero
+account**.
+
+## In the apps
+
+| File | |
+| --- | --- |
+| `Account.jsx` | The screens |
+| `account.mjs` | Who is signed in, and when it syncs |
+| `saved.mjs` | Saves the settings, and notes what the rider changed for the next sync |
+| `mobile/account.ts` | Android: the requests, the rides, and the key in the Keystore |
+| `account.py` | Desktop: the same, with the key in `account.json`, which only its user can read |
+
+Aero syncs when it starts, five seconds after a change, when it comes to the front, when
+the connection is back, and every five minutes on screen. It never syncs during a ride,
+only after the ride is saved. When a sync fails, the next one goes on where it stopped.
+
+The key never reaches the screens. Signing out leaves the rides on the device. Before
+another rider's account takes them over, Aero asks.
 
 ## What syncs
 
@@ -57,8 +75,8 @@ a text for the rider.
 
 | Request | |
 | --- | --- |
-| `POST /v1/accounts` | Create an account: `email`, `password`, `code`, `device` → `key` |
-| `POST /v1/devices` | Sign in: `email`, `password`, `device` → `key` |
+| `POST /v1/accounts` | Create an account: `email`, `password`, `code`, `device` → `key`, `account` |
+| `POST /v1/devices` | Sign in: `email`, `password`, `device` → `key`, `account` |
 | `GET /v1/account` | Email, devices and space used |
 | `DELETE /v1/devices/{id}` | Sign out a device; `this` for the one that asks |
 | `PUT /v1/account/password` | Set a new password. Signs out the other devices |
@@ -70,6 +88,9 @@ Passwords are stored as scrypt hashes and keys as SHA-256 hashes. After too many
 sign-in stops for 15 minutes. Web pages can't use the API.
 
 ## Running it
+
+The apps use the address in `account.mjs`. For a server of your own, build them with
+`VITE_ACCOUNT_SERVER=https://…`.
 
 | Variable | |
 | --- | --- |
@@ -83,6 +104,13 @@ npm install
 DATABASE_URL=postgres://… SIGNUP_CODE=… npm start
 TEST_DATABASE_URL=postgres://… npm test   # Creates databases of its own, and removes them
 ```
+
+`npm test` also runs both apps' own code against the server, and needs Python with the
+packages in `requirements.txt` for it (`PYTHON=…` picks one). `tests/account-server.mjs` is a
+server for the Android emulator.
+
+The database has no backups by itself. Every device keeps a full copy of the rider's data,
+and fills an empty account again.
 
 ## Not in yet
 

@@ -30,15 +30,19 @@ test("an account needs the invite code, an email address and a good password", a
   assert.equal(await post({ password: "short" }, "10.9.0.1"), 400);
   assert.equal(await post({ device: { platform: "toaster" } }, "10.9.0.1"), 400);
   assert.equal((await aero.db.query("SELECT FROM accounts WHERE email = 'new@example.com'")).rowCount, 0);
-  assert.equal(await post({}, "10.9.0.1"), 200);
+  // The dash and the capitals are only there to read it.
+  assert.equal(await post({ code: " TEST invite " }, "10.9.0.1"), 200);
   assert.equal(await post({}, "10.9.0.1"), 409);
 });
 
 test("without an invite code on the server, nobody can sign up", async () => {
-  const closed = await start({ signUpCode: undefined });
-  const body = { email: "new@example.com", password: PASSWORD, code: "undefined", device };
-  assert.equal((await closed.call("POST", "/v1/accounts", body)).status, 403);
-  await closed.stop();
+  for (const signUpCode of [undefined, "", "-"]) {
+    const closed = await start({ signUpCode });
+    const body = { email: "new@example.com", password: PASSWORD, device };
+    for (const code of ["undefined", "", "-", undefined])
+      assert.equal((await closed.call("POST", "/v1/accounts", { ...body, code })).status, 403);
+    await closed.stop();
+  }
 });
 
 test("wrong passwords are refused, and soon not even checked", async () => {

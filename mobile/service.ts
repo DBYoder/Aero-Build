@@ -16,6 +16,7 @@ export function createService(
     intervals,
     catalog,
     coach,
+    account,
     pairing,
     finder,
   }: {
@@ -23,6 +24,7 @@ export function createService(
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
     catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
     coach: (body: Record<string, any>) => Promise<unknown>;
+    account: (body: Record<string, any>) => Promise<unknown>;
     pairing: (fix?: Blocker) => Promise<{ blocker: Blocker }>;
     finder?: Finder;
   },
@@ -85,6 +87,8 @@ export function createService(
         );
       case "coach":
         return coach(body);
+      case "account":
+        return account(body);
       default:
         throw new Refusal("Unknown operation");
     }

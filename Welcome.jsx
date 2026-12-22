@@ -1,8 +1,10 @@
-// The setup on first start: the rider, their FTP, and which connections to use.
-// Intervals.icu comes first, because it can fill in the rider. What the rider
-// turns off here stays out of every screen. Settings can change it.
+// The setup on first start: the rider, their FTP, and which connections to use. The
+// account comes first and Intervals.icu second, because they can fill in the rider.
+// What the rider turns off here stays out of every screen. Settings can change it.
 import React, { useEffect, useState } from "react";
 import { Check } from "lucide-react";
+import { SignInFields, useSignIn } from "./Account.jsx";
+import { account as own, useAccount } from "./account.mjs";
 import { useBack } from "./back.mjs";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { ExperienceField, Field, Row, UnitsField, WeightField } from "./Menu.jsx";
@@ -43,6 +45,10 @@ export default function Welcome({
   const [known, setKnown] = useState(""); // The coach that a rider had before.
   const [problem, setProblem] = useState("");
   const [typed, setTyped] = useState({}); // What the rider filled in here.
+  const account = useAccount();
+  const sign = useSignIn();
+  // The account knows the rider already. Decided once, so that no step comes or goes.
+  const [met, setMet] = useState(false);
   const key = p.data.intervals?.trim();
   const icu = !!key && linked === key;
   const coach = p.works || (p.ready && known === p.door);
@@ -107,6 +113,60 @@ export default function Welcome({
   const later = (data) => ({ label: "Later", run: () => go(step + 1, { ...p.data, ...data }) });
   const off = (name) => ({ label: "Turn off", run: () => use(name, false) });
   const view = [
+    account.on
+      ? {
+          title: account.loaded ? "You’re signed in" : "Getting your data",
+          body: (
+            <div className="menu-rows">
+              <Row label={account.email} />
+            </div>
+          ),
+          status: account.loaded
+            ? account.busy
+              ? "Your rides keep coming in while you go on."
+              : profile.saved
+                ? "Your rides, plan and profile are here."
+                : "Aero syncs by itself from now on."
+            : account.problem,
+          main:
+            account.problem && !account.loaded
+              ? { label: "Try again", run: () => own.sync(), disabled: account.busy }
+              : {
+                  label: account.loaded ? "Continue" : "Syncing…",
+                  disabled: !account.loaded,
+                  run: () => {
+                    setMet(!!profile.saved);
+                    go(step + 1);
+                  },
+                },
+          other: account.problem && !account.loaded && { label: "Later", run: () => go(step + 1) },
+        }
+      : open
+        ? {
+            title: "Your Aero account",
+            body: (
+              <div className="menu-rows">
+                <SignInFields sign={sign} />
+              </div>
+            ),
+            status: sign.problem,
+            main: sign.button,
+            other: { label: "Later", run: () => go(step + 1) },
+          }
+        : {
+            title: "Do you want an Aero account?",
+            body: (
+              <Points
+                items={[
+                  "Your rides, plan and profile on every phone and computer",
+                  "Syncs by itself",
+                  "New accounts need an invite code",
+                ]}
+              />
+            ),
+            main: { label: "Sign in or create", run: () => setOpen(true) },
+            other: { label: "No thanks", run: () => go(step + 1) },
+          },
     icu
       ? {
           title: "Intervals.icu is connected",
@@ -139,7 +199,7 @@ export default function Welcome({
             main: { label: "Connect it", run: () => use("useIntervals", true) },
             other: { label: "No thanks", run: () => use("useIntervals", false) },
           },
-    {
+    !met && {
       title: "About you",
       body: (
         <div className="menu-rows">
@@ -173,7 +233,7 @@ export default function Welcome({
       main: { label: "Continue", run: keepRider, disabled: rider.weightKg == null },
       other: rider.weightKg == null && { label: "Later", run: keepRider },
     },
-    {
+    !met && {
       title: "Do you know your FTP?",
       body: (
         <div className="menu-rows">
@@ -267,13 +327,14 @@ export default function Welcome({
                 label="AI coach"
                 value={profile.useAi === false ? "Off" : coach ? coaches[p.provider] : "Not set up"}
               />
+              <Row label="Aero account" value={account.on ? "On" : "Off"} />
               <Row label="Workouts" value={adding ? "Adding…" : workouts.toLocaleString()} />
             </div>
           ),
           status: "You can change this later.",
           main: { label: "Let’s ride", run: () => onDone(false) },
         },
-  ];
+  ].filter(Boolean);
 
   return (
     <Setup

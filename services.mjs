@@ -1,4 +1,5 @@
 import { android } from "./platform.mjs";
+import { noteRides } from "./saved.mjs";
 
 export async function api(op, body = {}, cancel) {
   // The Android app runs the service in-process (mobile/install.ts). The JSON
@@ -37,8 +38,10 @@ export async function video(notify) {
     notify("Could not open Plex • " + e.message);
   }
 }
-export function recordings(action, id = "", data) {
-  return api("record", { action, id, data });
+export async function recordings(action, id = "", data) {
+  const result = await api("record", { action, id, data });
+  if (["put", "finish", "delete"].includes(action) && id !== "pending") noteRides(id);
+  return result;
 }
 export async function download(data, filename) {
   if (android) {

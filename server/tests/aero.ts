@@ -136,6 +136,8 @@ export function createDevice(aero: Aero, key: string, clock = 0) {
       recordings.set(id, JSON.parse(gunzipSync(data).toString()));
       local = { ...local, rides: { ...local.rides, [id]: log } };
     },
+    // Its own tests are in tests/account.test.mjs.
+    check: (_, value) => value,
     fresh: FRESH,
     now,
   };

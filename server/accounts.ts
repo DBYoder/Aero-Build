@@ -56,16 +56,19 @@ async function addDevice(c: Pick<Connection, "query">, account: string, device: 
     "INSERT INTO devices (account_id, name, platform, key_hash) VALUES ($1, $2, $3, $4) RETURNING id",
     [account, name || (platform === "android" ? "Phone" : "Computer"), platform, sha256(key)],
   );
-  return { key, device: rows[0].id as string };
+  return { key, device: rows[0].id as string, account };
 }
 
 export type Who = { account: string; device: string };
 
+/** Riders type it on a phone, so only its letters and digits count. */
+const plain = (code: unknown) => String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
 /** `code` keeps strangers out while the server is private. Without one, nobody can
  * create an account. */
 export async function signUp(db: Database, body: any, code: string | undefined) {
-  if (!code) throw new Refused(403, "New accounts are closed");
-  if (!timingSafeEqual(sha256(String(body?.code ?? "")), sha256(code)))
+  if (!plain(code)) throw new Refused(403, "New accounts are closed");
+  if (!timingSafeEqual(sha256(plain(body?.code)), sha256(plain(code))))
     throw new Refused(403, "That invite code isn’t right");
   const email = readEmail(body?.email);
   const password = await hash(readPassword(body?.password));

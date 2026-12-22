@@ -20,6 +20,7 @@ NEXT-ITERATION.md
 *.sqlite*
 desktop.json
 credentials.bin
+account.json
 library.json
 *.jsonl*
 Aero-diagnostics-*.json

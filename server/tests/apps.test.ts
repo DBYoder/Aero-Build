@@ -1,0 +1,274 @@
+// The apps' own code against this server: the settings, the account and the services of
+// a phone and a computer, each in a process of its own (tests/account-device.mjs).
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { afterEach, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { type Aero, CODE, PASSWORD, plan, start } from "./aero.ts";
+
+const PYTHON = process.env.PYTHON ?? "python3";
+const script = fileURLToPath(new URL("../../tests/account-device.mjs", import.meta.url));
+let aero: Aero;
+const folders: string[] = [];
+const running: { stop: () => Promise<unknown> }[] = [];
+
+// One server for each test: it counts how often a device signs in.
+beforeEach(async () => {
+  aero = await start({ now: Date.now });
+});
+afterEach(async () => {
+  for (const { stop } of running.splice(0)) await stop();
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true });
+  await aero.stop();
+});
+
+function device(kind: "phone" | "computer", folder = mkdtempSync(join(tmpdir(), "aero-"))) {
+  if (!folders.includes(folder)) folders.push(folder);
+  const process_ = spawn(process.execPath, [script, kind, aero.base, folder, PYTHON], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const answers = createInterface({ input: process_.stdout })[Symbol.asyncIterator]();
+  const self = {
+    folder,
+    async run(op: string, body: object = {}): Promise<any> {
+      process_.stdin.write(JSON.stringify({ op, ...body }) + "\n");
+      const { value, error } = JSON.parse((await answers.next()).value!);
+      if (error) throw Error(error);
+      return value;
+    },
+    /** Without a problem. */
+    async sync() {
+      await self.run("sync");
+      const { problem, on } = await self.run("info");
+      assert.deepEqual({ problem, on }, { problem: "", on: true });
+    },
+    stop: () =>
+      new Promise((resolve) => {
+        if (process_.exitCode !== null) return resolve(0);
+        process_.on("exit", resolve);
+        process_.stdin.end();
+      }),
+  };
+  running.push(self);
+  return self;
+}
+const signIn = (email: string) => ({ email, password: PASSWORD });
+const create = (email: string) => ({ ...signIn(email), create: true, code: CODE });
+const START = 1782000000000;
+const ride = (id: string, seconds = 600) => ({
+  samples: Array.from({ length: seconds }, (_, s) => [START + s * 1000, 200, 140, 90, 30.5, null, null]),
+  workout: { id: "w-ss-60", name: "Söt Spot 🚴" },
+  log: { id, name: "Söt Spot 🚴", dateLabel: "2026-06-21", start: START, seconds, tss: 55.5, rpe: 6 },
+});
+const course = (watts: number) => ({
+  name: `Steady ${watts}.erg`,
+  text: `[COURSE HEADER]\nMINUTES WATTS\n[END COURSE HEADER]\n[COURSE DATA]\n0 ${watts}\n30 ${watts}\n[END COURSE DATA]\n`,
+});
+
+test("a phone and a computer have the same rides, plan, workouts and profile", async () => {
+  const phone = device("phone");
+  await phone.run("profile", { changes: { name: "Ada", ftp: 251, saved: true, audioCues: false } });
+  await phone.run("ride", { ride: ride("on-the-phone") });
+  const [workout] = await phone.run("import", { files: [course(150)] });
+  await phone.run("save", { changes: { favorites: ["w-ss-60"], ...plan(5, "2026-06-01", { "2026-06-22": "w-ss-60" }) } });
+  await phone.run("signIn", create("both@example.com"));
+  assert.equal((await phone.run("info")).problem, "");
+
+  const computer = device("computer");
+  await computer.run("ride", { ride: ride("on-the-computer") });
+  await computer.run("signIn", signIn(" Both@Example.com "));
+  const info = await computer.run("info");
+  assert.deepEqual([info.on, info.email, info.loaded, info.problem], [true, "both@example.com", true, ""]);
+  const there = await computer.run("settings");
+  assert.equal(there.profile.name, "Ada");
+  assert.equal(there.profile.ftp, 251);
+  assert.equal(there.profile.audioCues, true, "sounds stay on the device");
+  assert.deepEqual(there.favorites, ["w-ss-60"]);
+  assert.deepEqual(there.plans, { "2026-06-22": "w-ss-60" });
+  assert.equal(there.planMeta.dayMeta["2026-06-22"].phase, "Base");
+  assert.deepEqual((await computer.run("workouts")).map((row: any) => row.id), [workout]);
+  assert.deepEqual(await computer.run("recording", { id: "on-the-phone" }), ride("on-the-phone"));
+
+  await phone.sync();
+  const { log, samples } = await phone.run("recording", { id: "on-the-computer" });
+  assert.equal(samples.length, 600);
+  assert.equal(log.name, "Söt Spot 🚴");
+  assert.equal((await phone.run("logs")).length, 2);
+
+  // Where the FIT file is stays on the computer.
+  assert.ok(!("fitFile" in log));
+
+  // Changes go both ways.
+  await computer.run("profile", { changes: { weightKg: 70.2 } });
+  await phone.run("profile", { changes: { ftp: 260 } });
+  await computer.run("import", { remove: workout });
+  await computer.sync();
+  await phone.sync();
+  await computer.sync();
+  for (const one of [phone, computer]) {
+    const { profile, account } = await one.run("settings");
+    assert.deepEqual([profile.ftp, profile.weightKg], [260, 70.2]);
+    assert.deepEqual(account.edited, {});
+    assert.deepEqual(await one.run("workouts"), []);
+  }
+  // And back again: the account knows it as removed.
+  await phone.run("import", { files: [course(150)] });
+  await phone.sync();
+  await computer.sync();
+  assert.deepEqual((await computer.run("workouts")).map((row: any) => row.id), [workout]);
+
+  const { devices } = await phone.run("overview");
+  assert.deepEqual(devices.map((d: any) => [d.platform, d.here]).sort(), [["android", true], ["desktop", false]]);
+  assert.ok(devices.some((d: any) => d.name === "Pixel"));
+  assert.deepEqual(aero.errors, []);
+});
+
+test("a ride that is uploaded later is marked on every device", async () => {
+  const phone = device("phone");
+  await phone.run("ride", { ride: ride("later") });
+  await phone.run("signIn", create("later@example.com"));
+  const computer = device("computer");
+  await computer.run("signIn", signIn("later@example.com"));
+  const data = await computer.run("recording", { id: "later" });
+  await computer.run("ride", { ride: { ...data, log: { ...data.log, uploaded: true } } });
+  await computer.sync();
+  await phone.sync();
+  assert.equal((await phone.run("recording", { id: "later" })).log.uploaded, true);
+  assert.equal((await phone.run("logs"))[0].uploaded, true);
+  assert.equal((await phone.run("recording", { id: "later" })).samples.length, 600);
+});
+
+test("a ride that a device lost comes back, and one that the rider deleted doesn't", async () => {
+  for (const kind of ["phone", "computer"] as const) {
+    const one = device(kind);
+    for (const id of ["lost", "deleted"]) await one.run("ride", { ride: ride(id) });
+    await one.run("signIn", create(`lost-${kind}@example.com`));
+    await one.run("lose", { id: "lost" });
+    await one.run("delete", { id: "deleted" });
+    await one.sync();
+    assert.deepEqual((await one.run("logs")).map((log: any) => log.id), ["lost"]);
+    assert.deepEqual(await one.run("recording", { id: "lost" }), ride("lost"));
+    const other = device(kind === "phone" ? "computer" : "phone");
+    await other.run("signIn", signIn(`lost-${kind}@example.com`));
+    assert.deepEqual((await other.run("logs")).map((log: any) => log.id), ["lost"]);
+  }
+});
+
+test("the computer is still signed in after a restart, and keeps the key to itself", async () => {
+  const first = device("computer");
+  await first.run("signIn", create("restart@example.com"));
+  await first.stop();
+  const file = join(first.folder, "account.json");
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const { key } = JSON.parse(readFileSync(file, "utf8"));
+  const again = device("computer", first.folder);
+  await again.run("start");
+  const info = await again.run("info");
+  assert.deepEqual([info.on, info.email, info.problem], [true, "restart@example.com", ""]);
+  assert.ok(!JSON.stringify([info, await again.run("settings")]).includes(key));
+});
+
+test("a device that was signed out goes on where it stopped", async () => {
+  for (const kind of ["phone", "computer"] as const) {
+    const email = `out-${kind}@example.com`;
+    const lost = device(kind);
+    await lost.run("signIn", create(email));
+    const other = device("phone");
+    await other.run("signIn", signIn(email));
+    const { devices } = await other.run("overview");
+    await other.run("remove", { id: devices.find((d: any) => !d.here).id });
+    await lost.run("profile", { changes: { lthr: 171 } });
+    await lost.run("sync");
+    const info = await lost.run("info");
+    assert.deepEqual([info.on, info.again, info.problem], [false, true, "Sign in again"]);
+    // Meanwhile changes are still noted, and the account can't put an old value back.
+    await lost.run("profile", { changes: { maxHr: 191 } });
+    await lost.run("signIn", signIn(email));
+    await other.sync();
+    const { profile } = await other.run("settings");
+    assert.deepEqual([profile.lthr, profile.maxHr], [171, 191]);
+  }
+});
+
+test("signing out leaves the data here, and somebody else's account is asked about", async () => {
+  for (const kind of ["phone", "computer"] as const) {
+    const one = device(kind);
+    await one.run("ride", { ride: ride("mine") });
+    assert.equal(await one.run("other", { email: "first@example.com" }), "");
+    await one.run("signIn", create(`first-${kind}@example.com`));
+    await one.run("signOut");
+    const info = await one.run("info");
+    assert.deepEqual([info.on, info.again], [false, false]);
+    assert.equal((await one.run("logs")).length, 1);
+    assert.equal(await one.run("other", { email: `First-${kind}@example.com ` }), "");
+    assert.equal(await one.run("other", { email: "second@example.com" }), `first-${kind}@example.com`);
+    await assert.rejects(one.run("overview"), /Sign in first/);
+    // Nothing that is known of the first account gets into the second.
+    await one.run("signIn", create(`second-${kind}@example.com`));
+    const { rows } = await aero.db.query(
+      "SELECT kind FROM items JOIN accounts a ON a.id = account_id WHERE email = $1 AND kind = 'ride'",
+      [`second-${kind}@example.com`],
+    );
+    assert.equal(rows.length, 1);
+  }
+});
+
+test("a new account with the same address gets everything, whatever a device remembers", async () => {
+  for (const kind of ["phone", "computer"] as const) {
+    const email = `again-${kind}@example.com`;
+    const old = device(kind);
+    await old.run("ride", { ride: ride("old") });
+    await old.run("profile", { changes: { name: "Ada", ftp: 251, saved: true } });
+    await old.run("signIn", create(email));
+    const other = device("phone");
+    await other.run("ride", { ride: ride("other") });
+    await other.run("signIn", signIn(email));
+    await other.run("close", { password: PASSWORD });
+    await old.run("sync");
+    assert.equal((await old.run("info")).again, true);
+    await other.run("ride", { ride: ride("new") });
+    await other.run("signIn", create(email));
+    await old.run("signIn", signIn(email));
+    await other.sync();
+    for (const one of [old, other])
+      assert.deepEqual((await one.run("logs")).map((log: any) => log.id).sort(), ["new", "old", "other"], kind);
+  }
+});
+
+test("what goes wrong is said in words, and nothing is lost", async () => {
+  for (const kind of ["phone", "computer"] as const) {
+    const one = device(kind);
+    const email = `wrong-${kind}@example.com`;
+    await assert.rejects(one.run("signIn", { ...create(email), code: "nope" }), /^Error: That invite code isn’t right$/);
+    await assert.rejects(one.run("signIn", { ...create(email), password: "short" }), /at least 10/);
+    await one.run("signIn", create(email));
+    await assert.rejects(one.run("close", { password: "not this one" }), /^Error: Wrong password$/);
+    // A wrong password doesn't sign the device out.
+    await one.sync();
+    await one.run("password", { password: "another good one" });
+    await assert.rejects(device("phone").run("signIn", signIn(email)), /Wrong email or password/);
+    await one.run("close", { password: "another good one" });
+    assert.equal((await one.run("info")).on, false);
+    assert.equal((await aero.db.query("SELECT FROM accounts WHERE email = $1", [email])).rowCount, 0);
+  }
+});
+
+test("nothing syncs during a ride", async () => {
+  const phone = device("phone");
+  await phone.run("signIn", create("riding@example.com"));
+  await phone.run("pause", { on: true });
+  await phone.run("profile", { changes: { ftp: 222 } });
+  await phone.run("sync");
+  const ftp = async () =>
+    (await aero.db.query(
+      "SELECT value->'ftp' AS ftp FROM items JOIN accounts a ON a.id = account_id WHERE email = 'riding@example.com' AND kind = 'profile' AND items.id = 'ftp'",
+    )).rows[0]?.ftp;
+  assert.equal(await ftp(), undefined);
+  await phone.run("pause", { on: false });
+  await phone.sync();
+  assert.equal(await ftp(), 222);
+});
