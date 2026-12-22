@@ -274,4 +274,5 @@ class Simulator(unittest.TestCase):
         plain = ride((None, *job[1:]))
         self.assertLess(result[1], plain[1])
         self.assertLess(result[2], plain[2])
-        self.assertEqual(plain[3], 0)
+        self.assertLess(result[3], plain[3])
+        self.assertEqual(plain[4], 0)
