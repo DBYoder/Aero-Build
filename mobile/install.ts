@@ -5,6 +5,7 @@ import { App } from "@capacitor/app";
 import { installBridge, type Device, type KeyVault } from "./bridge.ts";
 import { CapacitorRadio } from "./capacitor-radio.ts";
 import { createCatalog } from "./catalog.ts";
+import { createCoach, type LocalNetwork } from "./coach.ts";
 import { createIntervals } from "./intervals.ts";
 import { createRecords, migrateRecords } from "./records.ts";
 import { createService } from "./service.ts";
@@ -25,10 +26,14 @@ void navigator.storage?.persist?.();
 await migrateRecords(store, localStorage).catch((e) =>
   console.error("Could not move saved rides", e),
 );
+const network = registerPlugin<LocalNetwork>("LocalNetwork", {
+  web: { allow: async () => ({ granted: true }) },
+});
 const service = createService(trainer, {
   record: createRecords(store),
   intervals: createIntervals((request) => CapacitorHttp.request(request)),
   catalog: createCatalog(store, { riding: () => trainer.owner !== null }),
+  coach: createCoach((request) => CapacitorHttp.request(request), network),
 });
 
 // In the background the timers may stall. The native ticks go on (clock.mjs).

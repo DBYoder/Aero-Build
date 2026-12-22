@@ -249,6 +249,9 @@ html[data-android] button:not(:disabled):active {
   background: #10151c;
   border-top: 1px solid #ffffff0d;
 }
+.coach-status {
+  scroll-margin-bottom: calc(var(--bar) + var(--bottom) + 16px);
+}
 .nav-bar > button {
   flex: 1;
   height: var(--bar);

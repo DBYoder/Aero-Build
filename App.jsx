@@ -74,7 +74,7 @@ import Devices, {
   InputPanel,
   Diagnostics,
 } from "./Devices";
-import { ProviderPanel, useProviders } from "./Providers";
+import { here, ProviderPanel, useProviders } from "./Providers";
 import {
   dayKey,
   recommend,
@@ -591,7 +591,7 @@ function AeroTrainerApp() {
     setPref(local);
     setSwap(false);
     if (localOnly || !note.trim() || provider.provider === "Local") {
-      setProviderStatus("Matched on this computer");
+      setProviderStatus("Matched on " + here);
       return;
     }
     const req = new AbortController();
@@ -621,6 +621,12 @@ function AeroTrainerApp() {
       if (req === question.current) setCoachThinking(false);
     }
   }
+  // The answer appears below the chips, on a phone often below the screen.
+  const coachStatus = useRef(null);
+  useEffect(() => {
+    if (android)
+      coachStatus.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [providerStatus, alternative]);
   function adjustCoach(which, value) {
     cancelRequest();
     setPref((previous) => overrideQuery(previous, which, value));
@@ -1367,7 +1373,12 @@ function AeroTrainerApp() {
                       cancelRequest();
                       setCoachNote(e.target.value);
                     }}
-                    onKeyDown={(e) => e.key === "Enter" && handleAskCoach()}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      // Closes the on-screen keyboard, which would cover the answer.
+                      if (android) e.currentTarget.blur();
+                      handleAskCoach();
+                    }}
                     placeholder="Tell your coach how you feel... e.g. 'Heavy legs from yesterday, only have 45m before work'"
                     className="flex-1 px-4 py-3 rounded-2xl bg-black/45 border border-white/15 text-sm text-white placeholder:text-[#636A7E] outline-none focus:border-emerald-400"
                   />
@@ -1406,8 +1417,9 @@ function AeroTrainerApp() {
                 </div>
                 {providerStatus && (
                   <div
+                    ref={coachStatus}
                     role="status"
-                    className="flex flex-wrap gap-2 items-center text-xs text-slate-300"
+                    className="coach-status flex flex-wrap gap-2 items-center text-xs text-slate-300"
                   >
                     {providerStatus}
                     {alternative && (
@@ -1544,10 +1556,10 @@ function AeroTrainerApp() {
 
                   {/* Full Interactive Wattage Graph (hover to inspect actual watts) */}
                   <div className="rounded-2xl bg-black/45 border border-white/10 p-3.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
+                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
                       <span>
-                        Interval Power Profile (Hover any block for exact target
-                        watts)
+                        Interval Power Profile ({android ? "Tap" : "Hover"} any
+                        block for exact target watts)
                       </span>
                       <span className="tabular">
                         FTP {profile.ftp}W • Scale {coachRec.intensityScale}%

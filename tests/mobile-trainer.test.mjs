@@ -460,6 +460,7 @@ describe("service", () => {
       record: createRecords(memoryStore()),
       intervals: network,
       catalog: network,
+      coach: (body) => network("coach", body),
     });
     const state = await service.call("status");
     assert.equal(state.watts, 188);
@@ -468,9 +469,8 @@ describe("service", () => {
       service.call("control", { owner: "x", watts: 200 }),
       /^Error: Control • Ride paused\. Press Play to resume\.$/,
     );
-    await assert.rejects(service.call("coach", {}), /Coach • Not available/);
     const elsewhere = ["athlete", "wellness", "activities", "upload"];
-    for (const op of [...elsewhere, "library", "import", "import-files"])
+    for (const op of [...elsewhere, "library", "import", "import-files", "coach"])
       assert.deepEqual(await service.call(op, { key: "k" }), {
         network: [op, { key: "k" }],
       });

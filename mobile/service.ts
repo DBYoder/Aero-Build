@@ -13,10 +13,12 @@ export function createService(
     record,
     intervals,
     catalog,
+    coach,
   }: {
     record: (body: Record<string, any>) => Promise<unknown>;
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
     catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
+    coach: (body: Record<string, any>) => Promise<unknown>;
   },
 ) {
   async function handle(op: string, body: Record<string, any>) {
@@ -51,8 +53,9 @@ export function createService(
       case "upload":
       case "activities":
         return intervals(op, body);
-      case "fit":
       case "coach":
+        return coach(body);
+      case "fit":
         throw new Refusal(LATER);
       default:
         throw new Refusal("Unknown operation");
