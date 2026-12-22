@@ -107,6 +107,7 @@ function remember(key, data) {
 export function useHardware(notify, active) {
   const [state, setState] = useState(empty);
   const [busy, setBusy] = useState("");
+  const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [found, setFound] = useState({});
   const [last, setLast] = useState({});
@@ -249,7 +250,8 @@ export function useHardware(notify, active) {
     return work(
       (address ? "Connecting " : "Disconnecting ") + roleNames[kind],
       async () => {
-        const data = await api("connect", { kind, address });
+        setPending(address);
+        const data = await api("connect", { kind, address }).finally(() => setPending(""));
         update(data);
         const next = { ...last };
         if (address)
@@ -282,6 +284,7 @@ export function useHardware(notify, active) {
   return {
     state,
     busy,
+    pending,
     error,
     scan,
     listen,
@@ -464,7 +467,11 @@ function DeviceRow({ id, row, hw }) {
         disabled={!!hw.busy || !role}
         onClick={() => hw.connect(role, id)}
       >
-        {hw.state.wanted[role] ? "Replace" : "Connect"}
+        {android && hw.pending === id
+          ? "Connecting…"
+          : hw.state.wanted[role]
+            ? "Replace"
+            : "Connect"}
       </button>
     </div>
   );
@@ -593,8 +600,8 @@ export function SensorPanel({ hw, imperial }) {
                 </button>
               </div>
             )}
-            All connected meters are recorded locally. Use Sensor CSV in ride
-            history to compare them.
+            {!android &&
+              "All connected meters are recorded locally. Use Sensor CSV in ride history to compare them."}
           </div>
         )}
         {Object.entries(s.wanted).map(([kind, id]) => (
@@ -734,7 +741,7 @@ export function SensorPanel({ hw, imperial }) {
             {s.ant ? "USB receiver detected" : "No ANT+ receiver"}
           </span>
         </div>
-        {busy && (
+        {busy && !(android && hw.pending) && (
           <div
             role="status"
             className="text-emerald-300 flex gap-2 text-xs items-center"
