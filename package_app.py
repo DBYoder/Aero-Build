@@ -23,6 +23,7 @@ MODULES = [
     "inputs",
     "sensors",
     "storage",
+    "sync",
     "trainer",
 ]
 

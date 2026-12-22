@@ -70,6 +70,20 @@ def record(body):
                 conn.execute(
                     "DELETE FROM records WHERE rider=? AND id='pending'", (args[0],)
                 )
+        elif action == "add":
+            return (
+                conn.execute(
+                    "INSERT OR IGNORE INTO records VALUES (?,?,?,?)",
+                    (*args, time.time_ns(), json.dumps(body["data"])),
+                ).rowcount
+                > 0
+            )
+        elif action == "ids":
+            rows = conn.execute(
+                "SELECT id FROM records WHERE rider=? AND id!='pending' AND json_extract(data,'$.log') IS NOT NULL",
+                (args[0],),
+            )
+            return [r[0] for r in rows]
         elif action == "delete":
             conn.execute("DELETE FROM records WHERE rider=? AND id=?", args)
         elif action == "get":

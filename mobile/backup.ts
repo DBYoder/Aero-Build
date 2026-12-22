@@ -199,7 +199,7 @@ const sample: Check = (row) =>
   row.slice(1, 7).every(amount) &&
   (row[7] == null || object(row[7]));
 
-function readRide(source: any): Ride | null {
+export function readRide(source: any): Ride | null {
   if (!object(source) || !object(source.data)) return null;
   const { id, updated } = source;
   const { samples, workout } = source.data;
@@ -228,7 +228,7 @@ const block: Check = (v) =>
   number(0.01, 400)(v[2]) &&
   optional(text())(v[3]);
 
-function readWorkout(v: any): Row | null {
+export function readWorkout(v: any): Row | null {
   if (!object(v) || !/^Local:[0-9a-f]{32}$/.test(v.id) || v.source !== "Local") return null;
   const { id, source, name, description, blocks } = v;
   if (!text()(name) || !text(5000)(description)) return null;

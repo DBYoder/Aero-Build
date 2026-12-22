@@ -128,7 +128,12 @@ export function BackupSection({ notify, onRestore }) {
   return (
     <>
       <Group title="Backup">
-        <Row label="Back up" note="Your rides are only on this phone" disabled={!!task} onClick={backUp} />
+        <Row
+          label="Back up"
+          note={!window.aero.sync.status()?.last && "Your rides are only on this phone"}
+          disabled={!!task}
+          onClick={backUp}
+        />
         <Row label="Restore" disabled={!!task} onClick={() => picker.current.click()} />
         <input
           type="file"

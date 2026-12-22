@@ -1,8 +1,9 @@
 // The Settings screen of the Android app, and the sheets for its accounts.
-import React from "react";
+import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { BackupSection } from "./Files.jsx";
 import { Choice, Group, Row, Switch, TextField } from "./Menu.jsx";
+import { ComputerSheet } from "./PhoneSync.jsx";
 import { RideOptions } from "./RideOptions";
 
 const coaches = {
@@ -147,9 +148,11 @@ export default function MobileSettings({
   onAccount,
   version,
   onRestore,
+  onSynced,
   notify,
 }) {
   const connected = !!provider.data.intervals?.trim();
+  const [syncOpen, setSyncOpen] = useState(false);
   return (
     <div className="menus">
       <Group title="Riding">
@@ -170,11 +173,17 @@ export default function MobileSettings({
           />
         )}
         <Row label="AI coach" value={coaches[provider.provider]} onClick={() => onAccount("coach")} />
+        <Row
+          label="Computer"
+          value={window.aero.sync.status()?.name || "Connect"}
+          onClick={() => setSyncOpen(true)}
+        />
       </Group>
       <BackupSection notify={notify} onRestore={onRestore} />
       <Group title="About">
         <Row label="Version" value={version} />
       </Group>
+      {syncOpen && <ComputerSheet onSynced={onSynced} onClose={() => setSyncOpen(false)} />}
     </div>
   );
 }
