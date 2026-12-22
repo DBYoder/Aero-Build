@@ -161,6 +161,18 @@ test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rid
   assert.equal(ill.levelDelta, 0);
   assert.equal(ill.uncorroboratedHard, false);
 
+  // A tired rider who takes it easier keeps the level, and it says nothing about FTP.
+  for (const ride of [{ minIntensityPct: 90 }, { seconds: 600 }, { rpe: 9 }]) {
+    const easier = evaluatePostRideAdaptation(
+      { seconds: w.durationSec, rpe: 5, feeling: "tired", ...ride },
+      w,
+      profile,
+      [],
+    );
+    assert.equal(easier.levelDelta, 0);
+    assert.equal(easier.uncorroboratedHard, false);
+  }
+
   // 3 of last 5 uncorroborated RPE 8+ rides trigger -4% FTP rescue (240W)
   const prior = [{ uncorroboratedHard: true }, { uncorroboratedHard: true }];
   const rescue = evaluatePostRideAdaptation(

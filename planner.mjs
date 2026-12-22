@@ -319,6 +319,9 @@ export function computeLocalLoadState(logs = [], activities = [], todayStr = day
   };
 }
 
+/** The answers to the question before a ride that mean a rider needs rest. */
+export const isTired = (feeling) => feeling === "tired" || feeling === "exhausted";
+
 export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false) {
   const drivers = [];
   const brief = []; // The same reasons for a small screen.
@@ -361,7 +364,7 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   }
   if (tiredFlag) {
     risk += 1.1;
-    drivers.push("Check-in note reported fatigue or heavy legs");
+    drivers.push("You felt tired before a ride today");
     brief.push("You feel tired");
   }
 
@@ -747,6 +750,8 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
   );
   const rpe = Number(log.rpe) || 6;
   const biasDropped = (log.minIntensityPct ?? 100) <= 94;
+  // Riding easier on a tired day is the right choice, and says nothing about FTP.
+  const tired = isTired(log.feeling);
 
   let delta = 0;
   let note = "";
@@ -755,6 +760,8 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
   if (!completed && externalStress) {
     delta = 0;
     note = `Zone level frozen (${log.failureCauseCode} noted) — FTP protected.`;
+  } else if (tired && (biasDropped || !completed)) {
+    note = `You started tired — ${zoneKey} level unchanged.`;
   } else if (completed && rpe <= 5 && !biasDropped) {
     delta = 0.6;
     note = `Strong completion (RPE ${rpe}/10): ${zoneKey} level +0.6.`;
@@ -763,7 +770,7 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
     note = `Productive effort (RPE ${rpe}/10): ${zoneKey} level +0.4.`;
   } else {
     delta = biasDropped || !completed ? -0.3 : 0;
-    uncorroboratedHard = !externalStress;
+    uncorroboratedHard = !externalStress && !tired;
     note = uncorroboratedHard
       ? `Very hard effort without external stress tag — holding ${zoneKey} level.`
       : `Very hard effort — holding ${zoneKey} level.`;

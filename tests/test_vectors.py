@@ -654,6 +654,37 @@ def coach_vectors():
         + [[{**auto, "key": "key-0"}, [listing, good]], [{**auto, "key": "key-8"}, [good]]],
     ]
     runs += [[[{**gemini, "provider": "Local"}, []]], [[{**own, "provider": "Local", "key": ""}, []]]]
+
+    # The models to choose from, before the rider has one.
+    def ids(*rows):
+        return ok({"data": [{"id": n, **({"created": c} if c else {})} for n, c in rows]})
+
+    pick = {
+        k: {"provider": k, "key": "sample-key", "list": True, "endpoint": "https://models.example/v1/"}
+        for k in ask
+    }
+    chat = ids(
+        ("gpt-4o", 1), ("gpt-7.1-mini", 9), ("gpt-7.1", 8), ("gpt-7.1-2030-01-01", 7),
+        ("gpt-image-2", 6), ("text-embedding-3", 5), ("gpt-7-nano", 4), ("gpt-7-pro", 3),
+    )
+    runs += [
+        [[pick["OpenAI"], [chat]]],
+        [[pick["OpenAI"], [ids(("other-b", 1), ("other-a", 2), ("other-c", None))]]],
+        [[pick["Compatible"], [chat]]],
+        [[{**pick["Compatible"], "key": ""}, [ids(("own", None), ("own-2", None))]]],
+        [[{**pick["Compatible"], "endpoint": "http://192.168.1.5/v1"}, []]],
+        [[pick["Anthropic"], [ids(("model-b", None), ("model-a", None))]]],
+        [[pick["Anthropic"], [ids(*((f"m{i}", None) for i in range(250)))]]],
+        [[{**pick["Ollama"], "key": ""}, [ok({"models": [{"name": "llama:latest"}, {"name": "own"}]})]]],
+        [[pick["Ollama"], [ok({"models": [{}]})]]],
+        [[pick["Gemini"], []]],
+    ]
+    runs += [
+        [[pick[k], [answer]]]
+        for k in ("OpenAI", "Anthropic", "Compatible")
+        for answer in ([401, ""], [200, "<html>"], ok({}), ok({"data": []}), ok(None), ok({"data": None}), "timeout", "offline")
+    ]
+    runs += [[[{**pick["OpenAI"], "key": " "}, []]]]
     return [asyncio.run(ask_coach(turns)) for turns in runs]
 
 

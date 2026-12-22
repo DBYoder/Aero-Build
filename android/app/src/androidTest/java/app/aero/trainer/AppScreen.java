@@ -53,6 +53,25 @@ final class AppScreen implements AutoCloseable {
         for (String permission : new String[] { "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "POST_NOTIFICATIONS" })
             shell("pm grant app.aero.trainer android.permission." + permission);
         waitFor("typeof window.__aeroService?.call", "\"function\"");
+        finishSetup();
+    }
+
+    /** The first start asks which connections to use. This rider uses none. */
+    void finishSetup() throws Exception {
+        String open = "Boolean(document.querySelector('.welcome'))";
+        waitFor(open + " || JSON.parse(localStorage.getItem('aero:profile') || '{}').welcomed === true", "true");
+        for (int i = 0; i < 3 && "true".equals(run(open)); i++) {
+            run("[...document.querySelectorAll('.welcome-foot button')].at(-1).click()");
+            SystemClock.sleep(300);
+        }
+        waitFor(open, "false");
+    }
+
+    /** The app asks before each ride. */
+    void answer(String feeling) throws Exception {
+        String button = "[...document.querySelectorAll('.feelings button')].find((b) => b.textContent === '" + feeling + "')";
+        waitFor("Boolean(" + button + ")", "true");
+        run(button + ".click()");
     }
 
     @Override
@@ -92,6 +111,8 @@ final class AppScreen implements AutoCloseable {
             run(String.format(button, "Library") + ".click()");
             waitFor("Boolean(" + String.format(button, "Ride now") + ")", "true");
             run(String.format(button, "Ride now") + ".click()");
+            SystemClock.sleep(500);
+            run("document.querySelector('.feelings button')?.click()");
             SystemClock.sleep(1000);
         }
         waitFor("document.querySelector('.ride-play')?.disabled", "false");

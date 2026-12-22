@@ -28,6 +28,7 @@ export default function WorkoutHUD({
   sessionFtp,
   hw,
   resume,
+  feeling,
   setProfile,
   profile,
   onFinish,
@@ -67,6 +68,7 @@ export default function WorkoutHUD({
     targetWatts,
     intervals,
     intensityPct,
+    feeling: resume ? resume.feeling : feeling,
   });
   const { isPlaying, tracePoints, fault, displayed: currentWatts } = ride;
   const currentHr = hw.state.hr,

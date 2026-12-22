@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { noDownloads, skipSetup } from "./first-start.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "aero-linux-"));
 const launch = async (exe) =>
@@ -55,8 +56,10 @@ try {
     await app.close();
   }
   app = await launch(process.env.AERO_EXECUTABLE);
+  await noDownloads(app);
   const w = await app.firstWindow();
   w.setDefaultTimeout(16000);
+  await skipSetup(w);
   const click = (name) =>
     w.getByRole("button", { name, exact: true }).first().click();
   const visible = (t) => w.getByText(t, { exact: false }).first().waitFor();
@@ -174,6 +177,7 @@ try {
     .getByRole("button", { name: /START WORKOUT/ })
     .first()
     .click();
+  await click("Skip");
   await visible("Auto-start • Cadence");
   await w.getByRole("button", { name: "PAUSE", exact: true }).waitFor();
   await w.waitForTimeout(1350);

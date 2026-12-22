@@ -130,11 +130,16 @@ async def import_library(session, source):
             buf.extend(chunk)
             if len(buf) > 100_000_000:
                 raise ValueError("Archive too large")
-    result = await asyncio.to_thread(read_archive, buf, source)
-    CACHE.parent.mkdir(exist_ok=True)
-    temp = CACHE.with_suffix(".tmp")
-    temp.write_text(json.dumps(result), encoding="utf8")
-    temp.replace(CACHE)
+
+    def save():
+        result = read_archive(buf, source)
+        CACHE.parent.mkdir(exist_ok=True)
+        temp = CACHE.with_suffix(".tmp")
+        temp.write_text(json.dumps(result), encoding="utf8")
+        temp.replace(CACHE)
+
+    # A ride may be going on.
+    await asyncio.to_thread(save)
 
 
 async def api(req):
@@ -164,7 +169,9 @@ async def api(req):
         body = await req.json()
         if op in ("library", "import"):
             if op == "import":
-                async with ClientSession(timeout=ClientTimeout(total=120)) as session:
+                # A slow connection may take long, as long as something arrives.
+                limits = ClientTimeout(total=1200, connect=30, sock_read=30)
+                async with ClientSession(timeout=limits) as session:
                     await import_library(session, body["source"])
             if CACHE.exists():
                 return web.FileResponse(CACHE)

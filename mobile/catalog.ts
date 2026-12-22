@@ -1,6 +1,7 @@
 // Workout library, ported from catalog.py: the Domestique archive, and ZWO, ERG
 // and MRC files from the phone. Archive contents are only ever read as data.
 import { unzipSync } from "fflate";
+import { timedOut } from "./async.ts";
 import { pyRound, pyRoundTo } from "./pymath.ts";
 import type { Store } from "./store.ts";
 import { Refusal } from "./trainer.ts";
@@ -11,6 +12,8 @@ const SOURCES: Record<string, string> = {
 };
 const MAX_ARCHIVE = 100_000_000;
 const MAX_FILE = 500_000;
+/** Milliseconds without new data after which a download has failed. */
+const STALLED = 30_000;
 
 /** Name, seconds, percent of FTP and cadence. */
 type Block = [string, number, number, string | null];
@@ -204,7 +207,12 @@ function archiveComment(data: Uint8Array): string {
   return "";
 }
 
-export async function readArchive(data: Uint8Array, source: string, parse: ParseXml) {
+export async function readArchive(
+  data: Uint8Array,
+  source: string,
+  parse: ParseXml,
+  pause: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve)),
+) {
   let count = 0;
   const parts = (name: string) => name.split("/").filter((p) => p && p !== ".");
   let files: Record<string, Uint8Array>;
@@ -234,7 +242,7 @@ export async function readArchive(data: Uint8Array, source: string, parse: Parse
     }
     // Let the screen and the Bluetooth callbacks run between batches.
     if (performance.now() - slot > 30) {
-      await new Promise((resolve) => setTimeout(resolve));
+      await pause();
       slot = performance.now();
     }
   }
@@ -246,12 +254,21 @@ export async function readArchive(data: Uint8Array, source: string, parse: Parse
 export async function download(url: string): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let size = 0;
+  // A slow connection may take long, as long as something arrives.
+  const stalled = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(timedOut()), STALLED);
+  };
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+    alive();
+    const response = await fetch(url, { signal: stalled.signal });
     if (!response.ok)
       throw new Refusal(`The workout library returned HTTP ${response.status}. Try again later.`);
     const reader = response.body!.getReader();
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      alive();
       size += part.value.length;
       if (size > MAX_ARCHIVE) {
         void reader.cancel();
@@ -262,6 +279,8 @@ export async function download(url: string): Promise<Uint8Array> {
   } catch (e) {
     if (e instanceof Refusal || (e as Error).name === "TimeoutError") throw e;
     throw new Refusal("Could not download the workout library. Check your internet connection.");
+  } finally {
+    clearTimeout(timer);
   }
   const data = new Uint8Array(size);
   let at = 0;
@@ -287,12 +306,33 @@ export function createCatalog(
     riding = () => false,
     fetchArchive = download,
     parse = domParser,
+    check = 5000,
   }: {
     riding?: () => boolean;
+    /** Milliseconds between looks at a ride that holds an import up. */
+    check?: number;
     fetchArchive?: typeof download;
     parse?: ParseXml;
   } = {},
 ) {
+  /** Lets the screen and the Bluetooth callbacks run. During a ride it waits:
+   * reading 4,000 files competes with the trainer's heartbeat. */
+  async function pause() {
+    do await new Promise((resolve) => setTimeout(resolve, riding() ? check : 0));
+    while (riding());
+  }
+
+  async function importArchive(source: string, url: string) {
+    await pause();
+    const data = await fetchArchive(url);
+    await pause();
+    const result = await readArchive(data, source, parse, pause);
+    await store.write([{ table: "library", key: source, value: result }]);
+    return result;
+  }
+  /** The app starts an import by itself, so a second request joins the first. */
+  const imports: Record<string, ReturnType<typeof importArchive>> = {};
+
   async function localFiles(body: Record<string, any>) {
     const rows: Record<string, Row> = (await store.get("library", "Local")) ?? {};
     const files: { name: string; text: string }[] = body.files ?? [];
@@ -329,11 +369,9 @@ export function createCatalog(
     if (op === "import") {
       const url = Object.hasOwn(SOURCES, body.source) && SOURCES[body.source];
       if (!url) throw new Refusal("Unknown workout source");
-      // Reading 4,000 files competes with the trainer's heartbeat.
-      if (riding()) throw new Refusal("Pause before importing workouts");
-      const result = await readArchive(await fetchArchive(url), body.source, parse);
-      await store.write([{ table: "library", key: body.source, value: result }]);
-      return result;
+      return (imports[body.source] ??= importArchive(body.source, url).finally(() => {
+        delete imports[body.source];
+      }));
     }
     return (await store.get("library", "Domestique")) ?? { rows: [] };
   };

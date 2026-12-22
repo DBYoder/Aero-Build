@@ -1,6 +1,7 @@
 // Android stand-in for window.aero (desktop/preload.cts). Plex, displays,
 // and updates are desktop features: the config below turns the Plex controls
 // off, and actions a rider can trigger say they are missing.
+import { keyPages } from "../shared/keys.ts";
 import type { PadRouter } from "./pads.ts";
 
 const missing = (what: string) => () =>
@@ -87,6 +88,10 @@ export function installBridge(
     downloadUpdate: missing("In-app updates"),
     installUpdate: missing("In-app updates"),
     openReleases: missing("GitHub Releases"),
+    // Capacitor opens every other site in the browser.
+    openKeyPage: async (name: string) => {
+      if (Object.hasOwn(keyPages, name)) location.href = keyPages[name]!;
+    },
     openRidesFolder: missing("The rides folder"),
   };
 }

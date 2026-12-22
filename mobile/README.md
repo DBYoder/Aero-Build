@@ -15,7 +15,9 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
 - **PowerMatch,** as on the desktop: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter. After steady efforts at two targets it also tells a fixed watt difference from a percentage.
 - **Ride recordings,** stored in the app's database. The first builds kept them in `localStorage`, which filled up during the second hour-long ride. Those rides move over at the first start.
-- **Workout library:** **Import Domestique**, under **Filters**, downloads about 19 MB, once, and keeps about 4,000 workouts on the phone for offline use. **Import your files** opens the Android file picker. Both read files exactly as the desktop does. Importing Domestique waits until you pause the ride.
+- **Setup on first start:** asks whether you use Intervals.icu and an AI coach, and helps you connect them. What you turn off stays out of every screen, until you turn it on in Settings.
+- **Workout library:** the app downloads Domestique by itself on the first start, about 19 MB, and keeps about 4,000 workouts on the phone for offline use. If the download fails, it tries again, and the library offers **Try again**. During a ride it waits. **Import your files**, under **Filters**, opens the Android file picker. Both read files exactly as the desktop does.
+- **How you feel:** the app asks before each ride. If you're tired, it offers the same workout with less power, or an easier one.
 - **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn off **Upload rides** in Settings.
 - **Portrait and landscape,** on phones and tablets. Portrait has a bottom bar, landscape a side rail, and the ride screen has a layout for each. Turning the phone never restarts a ride.
 - **Back** closes the open sheet or dialog, then returns to the previous screen. During a ride it pauses, releases the trainer and opens Quick settings, so it can't end a ride or leave the app by accident.
@@ -32,7 +34,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **Plex** and the second screen. The app has no use for them on a phone.
 - **Sync of plans, favorites and the profile.** These stay on each device. Uninstalling the app deletes them, so make a backup first.
 - **With the screen off,** Android pauses the scan. A sensor that dropped out returns once the screen is on again.
-- **An unfinished ride** isn't part of a backup. After a restore on a new phone, import Domestique again for workouts that you planned from it.
+- **An unfinished ride** isn't part of a backup. After a restore on a new phone, workouts that you planned from Domestique appear once the app has downloaded it.
 
 ## How it fits together
 

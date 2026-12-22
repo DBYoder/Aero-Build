@@ -17,7 +17,7 @@ export async function api(op, body = {}, cancel) {
       ...(cancel ? [cancel] : []),
       AbortSignal.timeout(
         op === "import"
-          ? 140000
+          ? 1210000
           : op === "status"
             ? 3000
             : op === "control"

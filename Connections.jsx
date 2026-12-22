@@ -1,0 +1,96 @@
+// The steps to connect Intervals.icu and the AI coach: in the setup on first
+// start, and in the sheets of the Android app's Settings.
+import React from "react";
+import { ExternalLink } from "lucide-react";
+import { Choice, Row, TextField } from "./Menu.jsx";
+import { coaches } from "./Providers";
+import { keyPages } from "./shared/keys.ts";
+
+function KeyPage({ name, label, note }) {
+  return (
+    <Row label={label} note={note} onClick={() => window.aero.openKeyPage(name).catch(() => {})}>
+      <ExternalLink size={18} className="menu-more" />
+    </Row>
+  );
+}
+
+export function IntervalsFields({ p }) {
+  return (
+    <>
+      <KeyPage name="Intervals" label="Open Intervals.icu" note="The key is under Developer settings" />
+      <TextField
+        label="API key"
+        type="password"
+        placeholder="Paste it here"
+        value={p.data.intervals}
+        onChange={(intervals) => p.set({ ...p.data, intervals })}
+      />
+    </>
+  );
+}
+
+// The most common reason why a new key doesn't work.
+const credit = {
+  OpenAI: "Needs API credit, not a ChatGPT plan",
+  Anthropic: "Needs API credit, not a Claude plan",
+};
+
+/** `brief` leaves the model out until there is something to choose, or a server
+ * that doesn't say which models it has. */
+export function CoachFields({ p, brief }) {
+  const { provider, data, patch, settings } = p;
+  const chosen = provider !== "Local";
+  const models = settings.model && !p.models.includes(settings.model) ? [settings.model, ...p.models] : p.models;
+  return (
+    <>
+      <Choice
+        label="Service"
+        value={provider}
+        options={[...(chosen ? [] : [["Local", "Choose"]]), ...Object.entries(coaches)]}
+        onChange={(value) => p.set({ ...data, provider: value })}
+      />
+      {provider === "Compatible" && (
+        <TextField
+          label="Server"
+          type="url"
+          placeholder="https://your-server/v1"
+          value={settings.endpoint}
+          onChange={(endpoint) => patch({ endpoint, key: "" })}
+        />
+      )}
+      {keyPages[provider] && (
+        <KeyPage name={provider} label="Get a key" note={credit[provider] || new URL(keyPages[provider]).host} />
+      )}
+      {chosen && provider !== "Ollama" && (
+        <TextField
+          label="API key"
+          type="password"
+          placeholder={provider === "Compatible" ? "If your server needs one" : "Paste it here"}
+          value={settings.key}
+          onChange={(key) => patch({ key })}
+        />
+      )}
+      {p.models.length > 0 ? (
+        <Choice
+          label="Model"
+          value={settings.model}
+          options={models.map((name) => [name, name])}
+          onChange={(model) => patch({ model })}
+        />
+      ) : (
+        chosen &&
+        (!brief || (p.result && !keyPages[provider])) && (
+          <TextField label="Model" placeholder="Automatic" value={settings.model} onChange={(model) => patch({ model })} />
+        )
+      )}
+    </>
+  );
+}
+
+/** What the rider writes before a ride, and where it goes. */
+export const coachPrivacy = ({ provider }) =>
+  provider === "Local"
+    ? ""
+    : provider === "Ollama"
+      ? "What you write stays on this device."
+      : `What you write before a ride goes to ${provider === "Compatible" ? "your server" : coaches[provider]}.`;

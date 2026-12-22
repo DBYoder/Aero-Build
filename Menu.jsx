@@ -1,5 +1,6 @@
 // Settings lists for the Android app: a short label, the control on the right,
-// and at most a few words below. The desktop build drops this file.
+// and at most a few words below. The desktop uses them for the setup on first
+// start and the question before a ride.
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
 import { haptic } from "./platform.mjs";
@@ -45,6 +46,20 @@ export function Row({ icon: Icon, label, note, value, onClick, disabled, tone, c
   ) : (
     <div className="menu-row">{inside}</div>
   );
+}
+
+/** What a button above did. New text scrolls into view. */
+export function Status({ text }) {
+  const line = useRef(null);
+  const [first] = useState(text);
+  useEffect(() => {
+    if (text !== first) line.current?.scrollIntoView({ block: "nearest" });
+  }, [text]);
+  return text ? (
+    <p ref={line} role="status" className="menu-status">
+      {text}
+    </p>
+  ) : null;
 }
 
 export function Switch({ label, note, checked, onChange, disabled }) {
