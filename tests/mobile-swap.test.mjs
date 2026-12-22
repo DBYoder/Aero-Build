@@ -13,7 +13,7 @@ beforeEach(async () => {
   now = 1000;
   phone = new FakePhone();
   t = new Trainer(phone, () => now);
-  await t.scan();
+  for (const address of Object.keys(phone.devices)) t.listing[address] = { name: address };
   await t.connect("belt", "strap");
   beat("strap", 130);
   phone.log = [];
@@ -41,7 +41,7 @@ test("a failed replacement keeps the old one", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     phone.asleep.add("strap2");
-    const swap = assert.rejects(t.connect("belt", "strap2"), /Previous assignment retained/);
+    const swap = assert.rejects(t.connect("belt", "strap2"), /strap2 didn't connect. Still using strap/);
     await settle(5);
     mock.timers.tick(48000);
     await swap;
@@ -55,7 +55,7 @@ test("a failed replacement keeps the old one", async () => {
 });
 
 test("the wrong kind of replacement is closed again", async () => {
-  await assert.rejects(t.connect("belt", "meter"), /retained/);
+  await assert.rejects(t.connect("belt", "meter"), /Still using/);
   assert.deepEqual([phone.open(), t.status().hr], [["strap"], 130]);
 });
 
@@ -67,7 +67,7 @@ test("a trainer keeps its features if its replacement fails", async () => {
   phone.feature = 0;
   const { chars } = phone.devices.other;
   phone.devices.other.chars = [FEATURE];
-  await assert.rejects(t.connect("trainer", "other"), /retained/);
+  await assert.rejects(t.connect("trainer", "other"), /Still using/);
   assert.deepEqual([t.features, t.status().watts], [features, 200]);
   phone.devices.other.chars = chars;
   await t.connect("trainer", "other");
@@ -86,7 +86,7 @@ test("a phone without room for both lets the old one go first", async () => {
 test("and takes it back if the new one still fails", async () => {
   phone.room = 1;
   phone.devices.strap2.chars = [];
-  await assert.rejects(t.connect("belt", "strap2"), /retained/);
+  await assert.rejects(t.connect("belt", "strap2"), /Still using/);
   assert.deepEqual([phone.open(), t.wanted.belt], [["strap"], "strap"]);
   beat("strap", 133);
   assert.equal(t.status().hr, 133);
@@ -95,6 +95,6 @@ test("and takes it back if the new one still fails", async () => {
 test("a full phone says so", async () => {
   phone.room = 1;
   await t.connect("power", "meter");
-  assert.match(t.errors.power, /refused another connection/);
+  assert.match(t.errors.power, /Too many Bluetooth connections/);
   assert.equal(t.status().hr, 130);
 });

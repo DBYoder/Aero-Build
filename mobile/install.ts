@@ -6,6 +6,7 @@ import { BleClient, BluetoothLe } from "@capacitor-community/bluetooth-le";
 import { installBridge, type Device, type KeyVault } from "./bridge.ts";
 import { CapacitorRadio } from "./capacitor-radio.ts";
 import { createCatalog } from "./catalog.ts";
+import { Finder } from "./finder.ts";
 import { watchGamepads } from "./gamepads.ts";
 import { createIntervals } from "./intervals.ts";
 import { createPads } from "./pads.ts";
@@ -21,6 +22,22 @@ const visible = () => !document.hidden;
 const pads = createPads(localStorage, visible);
 trainer.pads.report = pads.update;
 watchGamepads(trainer.pads, visible);
+const pairing = createPairing({
+  isEnabled: () => BleClient.isEnabled(),
+  requestEnable: () => BleClient.requestEnable(),
+  isLocationEnabled: () => BleClient.isLocationEnabled(),
+  openLocationSettings: () => BleClient.openLocationSettings(),
+  openAppSettings: () => BleClient.openAppSettings(),
+  // Every Capacitor plugin has this method. This one leaves it out of its types.
+  permissions: () => (BluetoothLe as any).checkPermissions(),
+  init: () => radio.init(),
+});
+const finder = new Finder(trainer, {
+  storage: localStorage,
+  ready: async () => (await pairing()).blocker === "",
+  screen: visible,
+  ride: pads.riding,
+});
 const store = openStore();
 // Ask Android not to clear the rides when the phone runs low on space.
 void navigator.storage?.persist?.();
@@ -31,19 +48,13 @@ const service = createService(trainer, {
   record: createRecords(store),
   intervals: createIntervals((request) => CapacitorHttp.request(request)),
   catalog: createCatalog(store, { riding: () => trainer.owner !== null }),
-  pairing: createPairing({
-    isEnabled: () => BleClient.isEnabled(),
-    requestEnable: () => BleClient.requestEnable(),
-    isLocationEnabled: () => BleClient.isLocationEnabled(),
-    openLocationSettings: () => BleClient.openLocationSettings(),
-    openAppSettings: () => BleClient.openAppSettings(),
-    // Every Capacitor plugin has this method. This one leaves it out of its types.
-    permissions: () => (BluetoothLe as any).checkPermissions(),
-    init: () => radio.init(),
-  }),
+  pairing,
+  finder,
 });
 setInterval(() => void trainer.watchdog(), 500);
-setInterval(() => void trainer.maintain(), 5000);
+const listen = () => void finder.tick().catch(() => {});
+listen();
+setInterval(listen, 1000);
 
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.__aeroService = service;

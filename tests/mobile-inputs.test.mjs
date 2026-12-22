@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, mock, test } from "node:test";
+import { Finder } from "../mobile/finder.ts";
 import { watchGamepads } from "../mobile/gamepads.ts";
 import {
   Controllers,
@@ -71,7 +72,8 @@ async function play(session) {
     });
     await setup;
     for (const packet of session.sent) link.listeners[0][1](hex(packet));
-    for (let i = 0; reports.length < session.reports.length && i < 5000; i++) await settle();
+    const limit = performance.now() + 10_000;
+    while (reports.length < session.reports.length && performance.now() < limit) await settle();
     for (let i = 0; i < 20; i++) await settle();
     return { link, pads, reports, refused };
   } finally {
@@ -128,7 +130,16 @@ describe("as inputs.py", () => {
         Object.entries(a.manufacturer).map(([company, data]) => [company, hex(data)]),
       ),
     }));
-    assert.deepEqual(await new Trainer({ scan: async () => found }).scan(), rows);
+    const radio = { listen() {}, connected: async () => [] };
+    const finder = new Finder(new Trainer(radio), {
+      storage: { getItem: () => null },
+      ready: async () => true,
+      screen: () => true,
+      ride: () => false,
+    });
+    await finder.scan(true);
+    found.forEach((advert) => radio.heard(advert));
+    assert.deepEqual(finder.status().found, rows);
   });
 
   test("which controllers are linked", async () => {

@@ -1,5 +1,6 @@
 // In-app replacement for the desktop's local HTTP service (aero.py api()).
 // Same operation names and response shapes, so the screens stay unchanged.
+import type { Finder } from "./finder.ts";
 import type { Blocker } from "./pairing.ts";
 import { Refusal, type Trainer } from "./trainer.ts";
 
@@ -15,14 +16,16 @@ export function createService(
     intervals,
     catalog,
     pairing,
+    finder,
   }: {
     record: (body: Record<string, any>) => Promise<unknown>;
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
     catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
     pairing: (fix?: Blocker) => Promise<{ blocker: Blocker }>;
+    finder?: Finder;
   },
 ) {
-  let blocked = false;
+  const status = () => ({ ...trainer.status(), ...finder?.status(), fitDir: "" });
 
   /** The left half of a Zwift Ride reports the buttons of both sides. */
   async function linkLeftHalf(right: string) {
@@ -38,23 +41,22 @@ export function createService(
       case "status":
         break;
       case "scan":
-        return trainer.scan(body.protocol ?? "ble");
+        if (body.protocol === "ant") return trainer.scan();
+        if (body.on && trainer.owner) throw new Refusal("Pause before scanning");
+        await finder?.scan(body.on);
+        break;
       case "connect":
         await trainer.connect(body.kind, body.address);
         if (body.kind === "playRight") await linkLeftHalf(body.address);
         break;
       case "connect-zwift": {
         const linked = await trainer.linkZwift();
-        return { ...trainer.status(), linked, fitDir: "" };
+        return { ...status(), linked };
       }
-      case "bluetooth": {
-        const phone = await pairing(body.fix);
-        // Don't let waiting sensors sit out the pause between two retries.
-        if (blocked && !phone.blocker) trainer.nextRetry = {};
-        blocked = phone.blocker !== "";
-        return phone;
-      }
+      case "bluetooth":
+        return pairing(body.fix);
       case "route":
+        if (!trainer.owner) await trainer.foreground();
         trainer.configure(body);
         break;
       case "control": {
@@ -62,7 +64,7 @@ export function createService(
           start: body.start === true,
           motion: body.motion,
         });
-        return { ...trainer.status(), powerFrame, fitDir: "" };
+        return { ...status(), powerFrame };
       }
       case "record":
         return record(body);
@@ -81,7 +83,7 @@ export function createService(
       default:
         throw new Refusal("Unknown operation");
     }
-    return { ...trainer.status(), fitDir: "" };
+    return status();
   }
 
   return {

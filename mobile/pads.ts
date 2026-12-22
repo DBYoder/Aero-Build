@@ -43,6 +43,7 @@ export function createPads(storage: Storage, visible: () => boolean) {
       riding = active;
       quick = settings;
     },
+    riding: () => riding,
     controls: () => controls,
     configure(next: Partial<Controls>) {
       controls = loadControls(next);

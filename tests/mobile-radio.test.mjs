@@ -16,8 +16,19 @@ class Plugin {
     this.log.push("initialize");
     if (this.refuse) throw Error("Permission denied.");
   }
+  async startEnabledNotifications(changed) {
+    this.changed = changed;
+  }
   async isEnabled() {
     return this.enabled;
+  }
+  async requestLEScan({ scanMode, allowDuplicates }, found) {
+    assert.equal(allowDuplicates, true, "to notice a sensor that leaves or returns");
+    this.log.push("scan " + scanMode);
+    this.found = found;
+  }
+  async stopLEScan() {
+    this.log.push("stop");
   }
   async connect() {
     this.log.push("connect");
@@ -126,6 +137,104 @@ describe("connecting", () => {
     await trainer.write("c", Uint8Array.of(8, 1));
     assert.equal(ble.log.at(-1), "write c");
     stop.abort();
+  });
+});
+
+describe("listening", () => {
+  let ble, radio, now;
+  /** Lets time pass, a second at a time, as the finder does. */
+  async function pass(seconds, pace) {
+    for (let i = 0; i < seconds; i++) {
+      radio.listen(pace);
+      await settle(4);
+      now += 1000;
+      mock.timers.tick(1000);
+      await settle(4);
+    }
+  }
+  const starts = () => ble.log.filter((l) => l.startsWith("scan")).length;
+  beforeEach(() => {
+    now = 1000;
+    ble = new Plugin();
+    radio = new CapacitorRadio(ble);
+    radio.ready = Promise.resolve();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    mock.method(performance, "now", () => now);
+  });
+  afterEach(() => {
+    mock.timers.reset();
+    mock.restoreAll();
+  });
+
+  test("one scan goes on until it's told otherwise", async () => {
+    const heard = [];
+    radio.heard = (advert) => heard.push(advert);
+    await pass(60, "fast");
+    assert.deepEqual([ble.log, radio.listening], [["scan 2"], true]);
+    ble.found({
+      device: { deviceId: "a", name: "Old" },
+      localName: "HRM",
+      rssi: -60,
+      manufacturerData: { 2378: new DataView(Uint8Array.of(8).buffer) },
+    });
+    assert.deepEqual(heard, [
+      { address: "a", name: "HRM", uuids: [], rssi: -60, manufacturer: { 2378: Uint8Array.of(8) } },
+    ]);
+    await pass(1, "slow");
+    await pass(1, null);
+    assert.deepEqual([ble.log, radio.listening], [["scan 2", "stop", "scan 0", "stop"], false]);
+  });
+
+  test("never more than five starts in 30 seconds", async () => {
+    const at = [];
+    const { requestLEScan } = ble;
+    ble.requestLEScan = function (...args) {
+      at.push(now);
+      return requestLEScan.apply(this, args);
+    };
+    for (let i = 0; i < 80; i++) await pass(1, i % 2 ? "fast" : null);
+    assert.ok(at.length > 10);
+    for (let i = 5; i < at.length; i++) assert.ok(at[i] - at[i - 5] > 30_000, String(at));
+    // A change that has to wait leaves the scan that runs alone.
+    await pass(40, "fast");
+    for (let i = 0; i < 20; i++) {
+      await pass(1, i % 2 ? "fast" : "slow");
+      assert.equal(radio.listening, true);
+    }
+  });
+
+  test("it pauses for a connection and goes on by itself", async () => {
+    await pass(1, "fast");
+    let release;
+    ble.answers = [() => new Promise((resolve) => (release = resolve))];
+    const setup = radio.connect("a", () => {}, new AbortController().signal);
+    await pass(5, "fast");
+    assert.deepEqual([ble.log, radio.listening], [["scan 2", "stop", "connect"], false]);
+    release();
+    await setup;
+    // The next sensor connects before the scan starts again.
+    await radio.connect("b", () => {}, new AbortController().signal);
+    assert.equal(starts(), 1);
+    await pass(3, "fast");
+    assert.deepEqual([starts(), radio.listening], [2, true]);
+  });
+
+  test("it returns with Bluetooth", async () => {
+    radio.ready = null;
+    await radio.init();
+    await pass(1, "fast");
+    ble.enabled = false;
+    ble.changed(false);
+    await pass(3, "fast");
+    assert.deepEqual([starts(), radio.listening], [1, false]);
+    ble.enabled = true;
+    await pass(1, "fast");
+    assert.deepEqual([starts(), radio.listening], [2, true]);
+  });
+
+  test("a long scan is renewed before Android ends it", async () => {
+    await pass(3600, "slow");
+    assert.ok(starts() >= 7 && starts() <= 8, String(starts()));
   });
 });
 

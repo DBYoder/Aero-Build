@@ -1,5 +1,5 @@
 // A phone and its sensors for the Bluetooth tests. `room` is the number of
-// connections it can hold, and a device in `asleep` never answers.
+// connections it can hold. A device in `asleep` is silent and never answers.
 import { BIKE, CONTROL, CYCLING_POWER, FEATURE, FTMS, HEART, HEART_RATE, POWER } from "../mobile/protocol.ts";
 import { PhoneBusy } from "../mobile/errors.ts";
 
@@ -25,8 +25,24 @@ export class FakePhone {
   advert(address) {
     return { address, name: address, uuids: this.devices[address].uuids };
   }
-  async scan() {
-    return Object.keys(this.devices).map((address) => this.advert(address));
+  heard = () => {};
+  pace = null;
+  setups = 0;
+  held = [];
+  get listening() {
+    return this.pace !== null && !this.setups;
+  }
+  listen(pace) {
+    this.pace = pace;
+  }
+  async connected() {
+    return [...this.open(), ...this.held];
+  }
+  /** Each device that is awake and free sends one advertisement. */
+  advertise() {
+    for (const address of Object.keys(this.devices))
+      if (this.listening && !this.asleep.has(address) && !this.open().includes(address))
+        this.heard(this.advert(address));
   }
   open() {
     return this.links.filter((l) => l.isConnected).map((l) => l.address);
@@ -35,6 +51,14 @@ export class FakePhone {
     return this.links.findLast((l) => l.address === address);
   }
   async connect(address, lost, signal) {
+    this.setups++;
+    try {
+      return await this.setup(address, lost, signal);
+    } finally {
+      this.setups--;
+    }
+  }
+  async setup(address, lost, signal) {
     this.log.push("connect " + address);
     if (this.open().length >= this.room) throw new PhoneBusy("133");
     if (this.asleep.has(address))

@@ -1,15 +1,14 @@
 /** Runs jobs one after another. */
 export class Mutex {
-  locked = false;
+  jobs = 0;
   tail: Promise<unknown> = Promise.resolve();
+  get locked() {
+    return this.jobs > 0;
+  }
   run<T>(fn: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(async () => {
-      this.locked = true;
-      try {
-        return await fn();
-      } finally {
-        this.locked = false;
-      }
+    this.jobs++;
+    const result = this.tail.then(fn).finally(() => {
+      this.jobs--;
     });
     this.tail = result.catch(() => {});
     return result;

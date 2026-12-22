@@ -2,7 +2,7 @@
 // control with the same safety rules. ANT+ is not here.
 import { Mutex, timedOut, unless, within } from "./async.ts";
 import { PhoneBusy, Refusal } from "./errors.ts";
-import { Controllers, connectPlay, identify, isPlay, pairControllers } from "./inputs.ts";
+import { Controllers, connectPlay, isPlay, pairControllers } from "./inputs.ts";
 import {
   PROFILES,
   PowerBuffer,
@@ -17,7 +17,6 @@ import {
   HEART,
   METER_ROLES,
   POWER,
-  ROLES,
   Revolutions,
   bikeData,
   control as frame,
@@ -65,14 +64,24 @@ export interface Advert {
   manufacturer?: Record<string, Uint8Array>;
 }
 
+export type Pace = "fast" | "medium" | "slow";
+
 /** The phone's Bluetooth adapter. */
 export interface Radio {
-  scan(seconds: number): Promise<Advert[]>;
+  /** Called for each advertisement. */
+  heard: (advert: Advert) => void;
+  /** Whether a scan runs right now. It pauses while a sensor connects. */
+  readonly listening: boolean;
+  /** Scan from now on. null stops it. */
+  listen(pace: Pace | null): void;
+  /** Addresses that the phone is connected to, for any app. */
+  connected(): Promise<string[]>;
   /** Rejects with PhoneBusy if the phone, not the sensor, seems to be the
    * problem, and soon after the signal aborts. */
   connect(address: string, lost: () => void, signal: AbortSignal): Promise<Link>;
 }
 
+/** ANT+ only. Bluetooth sensors wait until the rider disconnects them. */
 export const SETUP_WINDOW = 20 * 60;
 export const SIGNAL_MAX_AGE = 4;
 export const CONTROL_MAX_AGE = 4;
@@ -115,8 +124,6 @@ export class Trainer {
   subSamples: Record<string, [number, number]> = {};
   lock = new Mutex();
   setup = new Mutex();
-  /** Scanning and connecting share one radio. */
-  ble = new Mutex();
   /** The reconnect in progress. */
   retry: { stop: AbortController; done: Promise<unknown> } | null = null;
   pending: ((code: number) => void) | null = null;
@@ -146,7 +153,10 @@ export class Trainer {
   wanted: Record<string, string> = {};
   features: Record<string, boolean> = {};
   connecting = new Set<string>();
-  failedSetup = new Set<string>();
+  /** Assigned sensors heard since their last connection attempt. */
+  awake = new Set<string>();
+  /** Called when a sensor was assigned or forgotten. */
+  assigned = () => {};
   nextRetry: Record<string, number> = {};
   waitingSince: Record<string, number> = {};
   sent: number | null = null;
@@ -157,35 +167,17 @@ export class Trainer {
     this.clock = clock;
   }
 
-  /** The rider's own scan or connection outranks a sleeping sensor. */
+  /** What the rider does outranks a reconnect. */
   async foreground() {
     const { retry } = this;
     retry?.stop.abort();
     await retry?.done;
   }
 
-  async scan(protocol = "ble") {
+  /** Bluetooth is in finder.ts. */
+  async scan(): Promise<Record<string, unknown>> {
     if (this.owner) throw new Refusal("Pause before scanning");
-    if (protocol === "ant")
-      throw new Refusal("ANT+ is not available on Android yet. Use Bluetooth.");
-    await this.foreground();
-    const rows: Record<string, Record<string, unknown>> = {};
-    for (const advert of await this.ble.run(() => this.radio.scan(6))) {
-      const roles = [
-        ...new Set(
-          advert.uuids.map((u) => ROLES[u.toLowerCase()]).filter(Boolean),
-        ),
-      ].sort();
-      const row = identify(advert, roles);
-      if (!row.roles.length && !advert.name) continue;
-      rows[advert.address] = { ...row, source: "Live", rssi: advert.rssi ?? null };
-    }
-    // Never offer a sleeping, remembered device as a current scan result.
-    const assigned = new Set(Object.values(this.wanted));
-    for (const key of Object.keys(this.listing))
-      if (!(key in rows) && !assigned.has(key)) delete this.listing[key];
-    Object.assign(this.listing, rows);
-    return rows;
+    throw new Refusal("ANT+ is not available on Android yet. Use Bluetooth.");
   }
 
   configure(route: Partial<Route>) {
@@ -275,6 +267,9 @@ export class Trainer {
         }
       }
     }
+    const names: Record<string, string> = {};
+    for (const [k, address] of Object.entries(this.wanted))
+      names[k] = (this.listing[address]?.name as string) ?? address;
     const waiting: Record<string, number> = {};
     for (const [k, t] of Object.entries(this.waitingSince))
       if (!(k in devices) && k in this.wanted)
@@ -288,6 +283,7 @@ export class Trainer {
       ...values,
       waiting,
       setupSeconds: SETUP_WINDOW,
+      names,
       devices,
       raw,
       sources,
@@ -309,9 +305,6 @@ export class Trainer {
       releaseUnconfirmed: this.releaseUnconfirmed,
       errors: this.errors,
       connecting: [...this.connecting].sort(),
-      manualRetry: [...this.failedSetup]
-        .filter((k) => this.nextRetry[k] === Infinity)
-        .sort(),
       wanted: this.wanted,
     };
   }
@@ -373,7 +366,6 @@ export class Trainer {
   lost(kind: string, link: Link) {
     if (this.clients[kind] !== link) return;
     this.waitingSince[kind] ??= this.clock();
-    this.errors[kind] = "Signal lost • reconnecting";
     if (isPlay(kind)) this.pads.update(kind, null, []);
   }
 
@@ -467,27 +459,24 @@ export class Trainer {
   }
 
   /** Connects and subscribes. Closes the connection again if anything fails. */
-  private open(kind: string, address: string, stop: AbortController) {
-    return this.ble.run(async () => {
-      let link: Link | undefined;
-      stop.signal.throwIfAborted();
-      const timer = setTimeout(() => stop.abort(timedOut()), 48000);
-      try {
-        link = await this.radio.connect(
-          address,
-          () => link && this.lost(kind, link),
-          stop.signal,
-        );
-        await unless(stop.signal, this.subscribe(kind, link));
-        if (!link.isConnected) throw Error("Disconnected during setup");
-        return link;
-      } catch (e) {
-        await link?.disconnect().catch(() => {});
-        throw e;
-      } finally {
-        clearTimeout(timer);
-      }
-    });
+  private async open(kind: string, address: string, stop: AbortController, seconds = 48) {
+    let link: Link | undefined;
+    const timer = setTimeout(() => stop.abort(timedOut()), seconds * 1000);
+    try {
+      link = await this.radio.connect(
+        address,
+        () => link && this.lost(kind, link),
+        stop.signal,
+      );
+      await unless(stop.signal, this.subscribe(kind, link));
+      if (!link.isConnected) throw Error("Disconnected during setup");
+      return link;
+    } catch (e) {
+      await link?.disconnect().catch(() => {});
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** For a phone that can't hold both sensors: lets go of the old one, and takes
@@ -509,7 +498,8 @@ export class Trainer {
   async connect(kind: string, address: string, auto = false, stop = new AbortController()) {
     if (!ROLE_KINDS.includes(kind)) throw new Refusal("Select a sensor role");
     if (!auto && !this.owner) await this.foreground();
-    if (this.owner || this.lock.locked || this.setup.locked)
+    const riding = this.owner !== null || this.lock.locked;
+    if (this.setup.locked || (riding && !(auto && this.optional(kind))))
       throw new Refusal("Wait for pause or connection to finish");
     if (address && Object.entries(this.wanted).some(([k, a]) => a === address && k !== kind))
       throw new Refusal(
@@ -520,7 +510,6 @@ export class Trainer {
       if (!auto) {
         delete this.waitingSince[kind];
         delete this.nextRetry[kind];
-        this.failedSetup.delete(kind);
       }
       this.connecting.add(kind);
       delete this.errors[kind];
@@ -546,7 +535,8 @@ export class Trainer {
         }
         if (!(address in this.listing)) throw new Refusal("Scan Bluetooth again");
         if (replacing && kind === "trainer") this.features = {};
-        const link = await this.open(kind, address, stop).catch((e) => {
+        // A heard sensor answers within seconds. Others may be waiting.
+        const link = await this.open(kind, address, stop, auto ? 20 : 48).catch((e) => {
           if (replacing && e instanceof PhoneBusy) return this.trade(kind, old, address, stop);
           throw e;
         });
@@ -558,47 +548,47 @@ export class Trainer {
           link.address !== this.matchContext[kind === "trainer" ? 1 : 3]
         )
           this.resetMatch();
-        this.failedSetup.delete(kind);
         this.clients[kind] = link;
         this.wanted[kind] = address;
         delete this.waitingSince[kind];
+        delete this.nextRetry[kind];
         delete this.errors[kind];
         if (replacing) await old.disconnect().catch(() => {});
       } catch (e) {
         const err = e as Error;
         if (replacing) {
           this.features = features;
-          throw new Refusal(
-            "Replacement unavailable. Previous assignment retained. Wake the sensor and rescan.",
-          );
+          const [other, kept] = [address, old.address].map((a) => this.listing[a]?.name ?? a);
+          throw new Refusal(`${other} didn't connect. Still using ${kept}.`);
         }
         if (auto && err.name === "AbortError") {
-          this.nextRetry[kind] = this.clock() + 30;
-          this.errors[kind] = "Reconnect deferred • retry when ready";
+          // Go on as soon as the rider's own step is done.
+          this.awake.add(address);
+          delete this.nextRetry[kind];
           return;
         }
         if (auto || !(err instanceof Refusal)) {
-          // Allow one automatic retry of a failed initial setup.
           this.wanted[kind] = address;
           this.waitingSince[kind] ??= start;
-          if (!auto) this.failedSetup.add(kind);
-          const exhausted = auto && this.failedSetup.has(kind);
-          this.nextRetry[kind] = exhausted
-            ? Infinity
-            : this.clock() + (auto ? 30 : 15);
-          this.errors[kind] = exhausted
-            ? "Bluetooth setup failed twice • choose Retry or disconnect"
-            : err instanceof PhoneBusy
-              ? "The phone refused another connection • disconnect a device you don't need"
-              : "Waiting for Bluetooth • wake the sensor and free its Bluetooth connection";
+          this.nextRetry[kind] = this.clock() + 15;
+          this.errors[kind] =
+            err instanceof PhoneBusy
+              ? "Too many Bluetooth connections • disconnect a device"
+              : "No answer • is another app using it?";
           return;
         }
         this.errors[kind] = err.message;
         throw err;
       } finally {
         this.connecting.delete(kind);
+        if (!auto) this.assigned();
       }
     });
+  }
+
+  /** A ride goes on without this sensor. Losing another one pauses it. */
+  private optional(kind: string) {
+    return kind !== "trainer" && kind !== this.route.watts;
   }
 
   /** Assign the Zwift controllers of the last scan. Returns their names. */
@@ -619,11 +609,12 @@ export class Trainer {
     return linked;
   }
 
-  /** Reconnect assigned sensors that dropped out. Call every few seconds. */
+  /** Reconnects assigned sensors that were heard again. */
   async maintain() {
     const now = this.clock();
     for (const [kind, address] of Object.entries(this.wanted)) {
-      if (this.owner || this.lock.locked || this.setup.locked) return;
+      if (this.setup.locked) return;
+      if ((this.owner || this.lock.locked) && !this.optional(kind)) continue;
       if (this.clients[kind]?.isConnected) {
         if (kind in this.waitingSince) {
           delete this.waitingSince[kind];
@@ -632,12 +623,14 @@ export class Trainer {
         continue;
       }
       const since = (this.waitingSince[kind] ??= now);
-      if (now - since >= SETUP_WINDOW) {
+      const ant = address.startsWith("ant:");
+      if (ant && now - since >= SETUP_WINDOW) {
         await this.connect(kind, "").catch(() => {});
         this.errors[kind] = "No signal for 20 minutes • scan to reconnect";
         continue;
       }
       if (now < (this.nextRetry[kind] ?? 0)) continue;
+      if (!ant && !this.awake.delete(address)) continue;
       this.nextRetry[kind] = now + 15;
       const stop = new AbortController();
       const done = this.connect(kind, address, true, stop).catch(() => {});

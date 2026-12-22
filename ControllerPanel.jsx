@@ -25,14 +25,13 @@ export default function ControllerPanel({ hw, compact = false }) {
       )}
       {!names.length && (
         <p className="text-xs text-slate-300 leading-5">
-          Zwift Play, Ride and Click: scan for them in Devices. Other gamepads: pair
-          them in Android's Bluetooth settings, then press a button.
+          Zwift: scan in Devices. Others: pair in Android's Bluetooth settings.
         </p>
       )}
       {!compact && (
         <p className="text-xs text-slate-300 leading-5">
-          In menus: LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B goes
-          back. During a ride, the buttons do this:
+          In menus: LB / RB tabs • arrows move and adjust • A selects • B goes back.
+          During a ride:
         </p>
       )}
       <div className="grid gap-x-5 sm:grid-cols-2">

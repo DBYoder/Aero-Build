@@ -1,12 +1,22 @@
 // The phone's Bluetooth through @capacitor-community/bluetooth-le.
-import { BleClient, type ScanResult } from "@capacitor-community/bluetooth-le";
+import { BleClient, ScanMode, type ScanResult } from "@capacitor-community/bluetooth-le";
 import { Mutex, unless } from "./async.ts";
 import { PhoneBusy } from "./errors.ts";
-import type { Advert, Link, Radio, Service } from "./trainer.ts";
+import type { Advert, Link, Pace, Radio, Service } from "./trainer.ts";
 
 type Ble = typeof BleClient;
 
 const bytes = (v: DataView) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+
+const advert = (r: ScanResult): Advert => ({
+  address: r.device.deviceId,
+  name: r.localName || r.device.name,
+  uuids: r.uuids ?? [],
+  rssi: r.rssi,
+  manufacturer: Object.fromEntries(
+    Object.entries(r.manufacturerData ?? {}).map(([company, data]) => [company, bytes(data)]),
+  ),
+});
 
 class CapacitorLink implements Link {
   ble: Ble;
@@ -92,10 +102,28 @@ const HICCUP = /\b(133|62|257)\b/;
 const QUICK = 10_000;
 const PAUSES = [500, 1000];
 
+const MODES: Record<Pace, ScanMode> = {
+  fast: ScanMode.SCAN_MODE_LOW_LATENCY,
+  medium: ScanMode.SCAN_MODE_BALANCED,
+  slow: ScanMode.SCAN_MODE_LOW_POWER,
+};
+/** A sixth scan within 30 seconds finds nothing, without an error. */
+const STARTS = 5;
+const STARTS_MS = 30_500;
+/** Android silently ends a scan that has run for ten minutes or more. */
+const RENEW_MS = 8 * 60_000;
+/** Time to subscribe, and to connect the next sensor, before scanning again. */
+const RESUME_MS = 1500;
+
 export class CapacitorRadio implements Radio {
   ble: Ble;
   ready: Promise<void> | null = null;
-  scanning: Promise<Advert[]> | null = null;
+  heard: (advert: Advert) => void = () => {};
+  pace: Pace | null = null;
+  running: Pace | null = null;
+  starts: number[] = [];
+  setups = 0;
+  scanner = new Mutex();
 
   constructor(ble: Ble = BleClient) {
     this.ble = ble;
@@ -109,47 +137,66 @@ export class CapacitorRadio implements Radio {
     // Android 12+: scan without location permission (see AndroidManifest.xml).
     return (this.ready ??= this.ble
       .initialize({ androidNeverForLocation: true })
+      // Android ends the scan with Bluetooth, and doesn't tell the plugin.
+      .then(() => this.ble.startEnabledNotifications((on) => on || (this.running = null)))
       .catch((e) => {
         this.ready = null;
         throw e;
       }));
   }
 
-  scan(seconds: number) {
-    return (this.scanning ??= this.collect(seconds).finally(() => (this.scanning = null)));
+  get listening() {
+    return this.running !== null;
   }
 
-  async collect(seconds: number) {
-    await this.init();
-    const found = new Map<string, Advert>();
-    await this.ble.requestLEScan({}, (r: ScanResult) => {
-      const id = r.device.deviceId;
-      const before = found.get(id);
-      const manufacturer = { ...before?.manufacturer };
-      for (const [company, data] of Object.entries(r.manufacturerData ?? {}))
-        manufacturer[company] = bytes(data);
-      found.set(id, {
-        address: id,
-        name: r.localName || r.device.name || before?.name,
-        uuids: [...new Set([...(before?.uuids ?? []), ...(r.uuids ?? [])])].map((u) =>
-          u.toLowerCase(),
-        ),
-        rssi: r.rssi,
-        manufacturer,
-      });
+  listen(pace: Pace | null) {
+    this.pace = pace;
+    this.adjust().catch(() => {});
+  }
+
+  /** Starts, changes, pauses or ends the scan to match what the app wants. */
+  private adjust() {
+    return this.scanner.run(async () => {
+      // Android connects less reliably during a scan.
+      const pace = this.setups ? null : this.pace;
+      const now = performance.now();
+      const old = now - (this.starts.at(-1) ?? now) > RENEW_MS;
+      if (pace === this.running && !(pace && old)) return;
+      this.starts = this.starts.filter((at) => now - at < STARTS_MS);
+      if (pace && this.starts.length >= STARTS) return;
+      if (this.running) await this.ble.stopLEScan();
+      this.running = null;
+      if (!pace || !(await this.ble.isEnabled())) return;
+      await this.ble.requestLEScan(
+        { scanMode: MODES[pace], allowDuplicates: true },
+        (result) => this.heard(advert(result)),
+      );
+      this.starts.push(now);
+      this.running = pace;
     });
-    try {
-      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-    } finally {
-      await this.ble.stopLEScan();
-    }
-    return [...found.values()];
+  }
+
+  async connected() {
+    return (await this.ble.getConnectedDevices([])).map((d) => d.deviceId);
   }
 
   async connect(address: string, lost: () => void, signal: AbortSignal) {
     await this.init();
     // Without this, Android lets the attempt run into its timeout.
     if (!(await this.ble.isEnabled())) throw Error("Bluetooth is off");
+    this.setups++;
+    try {
+      await this.adjust().catch(() => {});
+      return await this.persist(address, lost, signal);
+    } finally {
+      setTimeout(() => {
+        this.setups--;
+        this.adjust().catch(() => {});
+      }, RESUME_MS);
+    }
+  }
+
+  private async persist(address: string, lost: () => void, signal: AbortSignal) {
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       const began = performance.now();

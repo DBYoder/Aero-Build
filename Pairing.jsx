@@ -1,50 +1,23 @@
 // What keeps the Android app from finding sensors, and the button that fixes
 // it. mobile/pairing.ts asks the phone.
 import React, { useEffect, useRef, useState } from "react";
-import { Bluetooth } from "lucide-react";
+import { Bluetooth, RefreshCw } from "lucide-react";
 import { api } from "./services.mjs";
 
+/** Title, detail and button. */
 const HELP = {
-  ask: [
-    "Let Aero find your sensors",
-    "Android asks for permission to connect to devices nearby.",
-    "Allow Bluetooth",
-  ],
-  refused: [
-    "Aero can't scan yet",
-    "It needs the nearby devices permission to reach your trainer and sensors.",
-    "Ask again",
-  ],
-  blocked: [
-    "Bluetooth access is turned off",
-    "In Aero's settings, open Permissions and allow Nearby devices.",
-    "Open settings",
-  ],
-  off: ["Bluetooth is off", "Turn it on to reach your trainer and sensors.", "Turn on Bluetooth"],
-  location: [
-    "Location is off",
-    "This Android version only finds Bluetooth devices with location on. Aero doesn't use your position.",
-    "Open location settings",
-  ],
-  unsupported: ["No Bluetooth here", "This device can't connect to Bluetooth sensors."],
+  ask: ["Find your sensors", "Aero needs Bluetooth access.", "Allow"],
+  refused: ["Bluetooth access needed", "", "Ask again"],
+  blocked: ["Bluetooth access needed", "Permissions → Nearby devices → Allow", "Open settings"],
+  off: ["Bluetooth is off", "", "Turn on"],
+  location: ["Location is off", "Android needs it to scan.", "Open settings"],
+  unsupported: ["No Bluetooth on this device"],
 };
 /** Android 11 and older ask for location access instead. */
 const LEGACY = {
-  ask: [
-    HELP.ask[0],
-    "This Android version asks for location access to find Bluetooth devices. Aero doesn't use your position.",
-    "Allow location",
-  ],
-  refused: [
-    HELP.refused[0],
-    "This Android version needs location access to find Bluetooth devices. Aero doesn't use your position.",
-    HELP.refused[2],
-  ],
-  blocked: [
-    "Location access is turned off",
-    "In Aero's settings, open Permissions and allow Location. Aero doesn't use your position.",
-    HELP.blocked[2],
-  ],
+  ask: ["Find your sensors", "Android needs location access to scan.", "Allow"],
+  refused: ["Location access needed", "Android needs it to scan.", "Ask again"],
+  blocked: ["Location access needed", "Permissions → Location → Allow", "Open settings"],
 };
 
 /** Watches the phone while the sensor list is open. Scans as soon as the
@@ -76,7 +49,10 @@ export function usePairing(scan) {
     const look = () => document.hidden || check();
     look();
     const timer = setInterval(look, 2000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      api("scan", { protocol: "ble", on: false }).catch(() => {});
+    };
   }, []);
   return {
     ...phone,
@@ -90,42 +66,79 @@ export function usePairing(scan) {
   };
 }
 
-function Help({ title, children, label, disabled, onClick }) {
+export function PairingHelp({ pairing, busy }) {
+  const { blocker, legacy, asking, fix } = pairing;
+  const [title, text, label] = (legacy && LEGACY[blocker]) || HELP[blocker];
   return (
-    <div className="rounded-2xl border border-amber-300/30 bg-amber-300/5 p-4 space-y-3" role="status">
-      <h3 className="font-bold">{title}</h3>
-      <div className="text-xs text-slate-300 leading-5">{children}</div>
+    <div
+      className="rounded-2xl border border-amber-300/30 bg-amber-300/5 p-4 flex items-center gap-3"
+      role="status"
+    >
+      <div className="flex-1 min-w-0">
+        <h3 className="font-bold">{title}</h3>
+        {text && <p className="text-xs text-slate-300">{text}</p>}
+      </div>
       {label && (
         <button
-          className="action !bg-emerald-400 !text-slate-950 font-bold inline-flex gap-2 items-center"
-          disabled={disabled}
-          onClick={onClick}
+          className="action !bg-emerald-400 !text-slate-950 font-bold"
+          disabled={asking || !!busy}
+          onClick={fix}
         >
-          <Bluetooth size={16} /> {label}
+          {label}
         </button>
       )}
     </div>
   );
 }
 
-export function PairingHelp({ pairing, busy }) {
-  const { blocker, legacy, asking, fix } = pairing;
-  const [title, text, label] = (legacy && LEGACY[blocker]) || HELP[blocker];
-  return (
-    <Help title={title} label={label} disabled={asking || !!busy} onClick={fix}>
-      {text}
-    </Help>
+export function ScanControl({ hidden, scanning, stopped, busy, start, stop }) {
+  if (hidden) return null;
+  return scanning ? (
+    <>
+      <span role="status" className="text-emerald-300 flex gap-2 items-center text-sm font-bold">
+        <RefreshCw size={16} className="animate-spin" /> Scanning…
+      </span>
+      <button className="action" onClick={stop}>
+        Stop
+      </button>
+    </>
+  ) : (
+    <>
+      <button
+        className="action inline-flex gap-1 items-center"
+        disabled={!!busy}
+        onClick={start}
+      >
+        <Bluetooth size={14} /> Scan Bluetooth
+      </button>
+      {stopped && (
+        <span role="status" className="text-xs text-slate-400">
+          Scan stopped
+        </span>
+      )}
+    </>
   );
 }
 
-export function NothingFound({ others, scan }) {
+export function NothingFound({ scanning }) {
   return (
-    <Help title={others ? "No other sensors found" : "No sensors found"} label="Scan again" onClick={scan}>
-      <ul className="list-disc pl-4">
-        <li>Wake them: turn the pedals, put the strap on, press a button.</li>
-        <li>Plug the trainer in and stay within a few metres.</li>
-        <li>Disconnect them from other apps, your watch or your bike computer.</li>
-      </ul>
-    </Help>
+    <ul className="text-xs text-slate-300 leading-5 list-disc pl-4">
+      {!scanning && <li>No sensors found.</li>}
+      <li>Wake them: pedal, or wear the strap.</li>
+      <li>Disconnect them from other apps and watches.</li>
+    </ul>
   );
+}
+
+/** Rows keep their place while a scan goes on, so none moves under a finger.
+ * New ones go to the end, the strongest signal first. */
+export function useOrder(rows) {
+  const order = useRef([]);
+  const byId = new Map(rows);
+  const added = rows.filter(([id]) => !order.current.includes(id));
+  order.current = [
+    ...order.current.filter((id) => byId.has(id)),
+    ...added.map(([id]) => id),
+  ];
+  return order.current.map((id) => [id, byId.get(id)]);
 }

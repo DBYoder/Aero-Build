@@ -1,6 +1,6 @@
 import { availableMeter, meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
-import { NothingFound, PairingHelp, usePairing } from "./Pairing";
+import { NothingFound, PairingHelp, ScanControl, useOrder, usePairing } from "./Pairing";
 import { android } from "./platform.mjs";
 import React, {
   useCallback,
@@ -152,10 +152,12 @@ export function useHardware(notify, active) {
     let stop = false,
       t;
     async function poll() {
+      let live = active;
       try {
-        await refresh();
+        const { scanning, connecting } = await refresh();
+        live ||= scanning || (android && connecting.length > 0);
       } catch {}
-      if (!stop) t = setTimeout(poll, active ? 900 : 3000);
+      if (!stop) t = setTimeout(poll, live ? 900 : 3000);
     }
     poll();
     return () => {
@@ -211,6 +213,15 @@ export function useHardware(notify, active) {
       lock.current = false;
     }
   }
+  // On Android, devices arrive in the status while the scan goes on.
+  async function listen(on) {
+    setError("");
+    try {
+      update(await api("scan", { protocol: "ble", on }));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   function scan(protocol) {
     return work(
       "Scanning " + (protocol === "ble" ? "Bluetooth" : "ANT+"),
@@ -220,8 +231,7 @@ export function useHardware(notify, active) {
         const rows = await api("scan", { protocol });
         setFound(rows);
         scanExpiry.current = setTimeout(() => setFound({}), 60000);
-        // Android has its own help for an empty list.
-        if (!android && !Object.keys(rows).length)
+        if (!Object.keys(rows).length)
           setError(
             "Nothing found. Wake your devices, close other cycling apps and scan again.",
           );
@@ -274,10 +284,11 @@ export function useHardware(notify, active) {
     busy,
     error,
     scan,
+    listen,
     route,
     connect,
     autoLinkZwift,
-    found,
+    found: android ? { ...found, ...state.found } : found,
     last,
     desktop,
     lastKey,
@@ -296,11 +307,15 @@ function signalLabel(s, selected, metric) {
     return metric === "watts"
       ? "Connected · pedal for power"
       : "Connected · no reading";
+  if (android && s.wanted[selected]) return sensorStatus(s, selected);
   if (s.manualRetry?.includes(selected)) return "Connection failed · Retry";
   if (s.wanted?.[selected]) return "Assigned · offline";
   if (s.errors?.[selected]) return "Connection failed";
   return roleNames[selected] + " not connected";
 }
+
+const sensorStatus = (s, kind) =>
+  s.connecting.includes(kind) ? "Connecting…" : "Waiting for " + s.names[kind];
 
 export function readiness(s) {
   const { mode } = s.route;
@@ -310,6 +325,8 @@ export function readiness(s) {
     )
   )
     return "Waiting for sensor setup";
+  if (android && mode !== "free" && !s.devices.trainer && s.wanted.trainer)
+    return "Waiting for " + s.names.trainer;
   if (mode !== "free" && !s.devices.trainer && s.errors?.trainer)
     return s.wanted?.trainer
       ? "Trainer offline • Retry in Sensors"
@@ -460,13 +477,14 @@ export function SensorPanel({ hw, imperial }) {
   function discover(protocol) {
     setAll(false);
     setScanned(true);
-    scan(protocol);
+    if (android && protocol === "ble") hw.listen(true);
+    else scan(protocol);
   }
   const pairing = android ? usePairing(() => discover("ble")) : null;
-  const available = Object.entries(found).filter(
+  const available = Object.entries(android && !scanned ? {} : found).filter(
     ([id]) => !Object.values(s.wanted).includes(id),
   );
-  const sensors = available
+  const nearby = available
     .filter(
       ([, v]) =>
         (all || v.roles.length) &&
@@ -476,6 +494,7 @@ export function SensorPanel({ hw, imperial }) {
             v.roles.some((r) => ["power", "combined", "trainer"].includes(r)))),
     )
     .sort(([, a], [, b]) => (b.rssi ?? -120) - (a.rssi ?? -120));
+  const sensors = android ? useOrder(nearby) : nearby;
   const r = s.route;
   const suffix = {
     watts: "W",
@@ -598,13 +617,16 @@ export function SensorPanel({ hw, imperial }) {
                     : "text-amber-300"
                 }
               >
-                {s.devices[kind] || last[kind]?.name || id}
+                {s.devices[kind] ||
+                  (android ? sensorStatus(s, kind) : last[kind]?.name || id)}
               </span>
               <span className="text-xs text-slate-300 pl-2">
                 {Object.entries(s.raw[kind] || {})
                   .map(([k, v]) => reading(k, v))
                   .join(" • ") ||
-                  (!s.devices[kind]
+                  (android
+                    ? s.devices[kind] && "Connected"
+                    : !s.devices[kind]
                     ? s.manualRetry?.includes(kind)
                       ? "Retry needed"
                       : s.connecting?.includes(kind)
@@ -627,7 +649,7 @@ export function SensorPanel({ hw, imperial }) {
                 </p>
               )}
             </div>
-            {!s.devices[kind] && !id.startsWith("ant:") && (
+            {!android && !s.devices[kind] && !id.startsWith("ant:") && (
               <button
                 className="action"
                 disabled={!!busy}
@@ -667,14 +689,24 @@ export function SensorPanel({ hw, imperial }) {
         </div>
         {pairing?.blocker && <PairingHelp pairing={pairing} busy={busy} />}
         <div className="flex gap-2 items-center flex-wrap">
-          <button
-            hidden={!!pairing?.blocker}
-            onClick={() => discover("ble")}
-            disabled={!!busy}
-            className="action inline-flex gap-1 items-center"
-          >
-            <Bluetooth size={14} /> Scan Bluetooth
-          </button>
+          {android ? (
+            <ScanControl
+              hidden={!!pairing.blocker}
+              scanning={s.scanning}
+              stopped={scanned}
+              busy={busy}
+              start={() => discover("ble")}
+              stop={() => hw.listen(false)}
+            />
+          ) : (
+            <button
+              onClick={() => discover("ble")}
+              disabled={!!busy}
+              className="action inline-flex gap-1 items-center"
+            >
+              <Bluetooth size={14} /> Scan Bluetooth
+            </button>
+          )}
           <button
             className="action inline-flex gap-1 items-center"
             onClick={() => discover("ant")}
@@ -733,10 +765,7 @@ export function SensorPanel({ hw, imperial }) {
           ))}
         {scanned && !busy && !sensors.length && !hw.error && !pairing?.blocker &&
           (android ? (
-            <NothingFound
-              others={Object.keys(s.wanted).length > 0}
-              scan={() => discover("ble")}
-            />
+            <NothingFound scanning={s.scanning} />
           ) : (
             <p className="text-xs text-slate-300">
               No other matching sensors found. Wake the device and scan again.
@@ -755,11 +784,13 @@ export function SensorPanel({ hw, imperial }) {
               : "Show all discovered devices (" + available.length + ")"}
           </button>
         )}
-        <p className="text-slate-400 text-xs leading-5">
-          Connect each device once, then choose its readings above. Only
-          Automatic can switch sources. For a second recorder, try ANT+ on the
-          head unit and leave trainer control to Aero.
-        </p>
+        {!android && (
+          <p className="text-slate-400 text-xs leading-5">
+            Connect each device once, then choose its readings above. Only
+            Automatic can switch sources. For a second recorder, try ANT+ on the
+            head unit and leave trainer control to Aero.
+          </p>
+        )}
       </Card>
       <Card title="Resistance" icon={SlidersHorizontal}>
         <div className="grid grid-cols-2 gap-3">
