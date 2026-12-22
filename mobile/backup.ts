@@ -162,7 +162,8 @@ const readers: Record<string, (value: any) => unknown> = {
       config: pick(config, {
         disciplineId: text(40),
         baseStyle: text(40),
-        weeklyHours: number(0, 40),
+        dayMinutes: map(number(0, 600), /^[0-6]$/),
+        weeklyHours: number(0, 40), // This and the days below: from before dayMinutes.
         totalWeeks: number28,
         eventDate: text(10),
         firstWorkoutDay: number(0, 6),

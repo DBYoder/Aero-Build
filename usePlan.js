@@ -1,12 +1,17 @@
 import { useMemo, useState } from "react";
 import {
   addDaysStr,
+  createRampTestWorkout,
+  defaultDayMinutes,
   defaultProgressionLevels,
   generateTrainingPlan,
+  mergeSchedule,
 } from "./planner.mjs";
 import { dayKey } from "./training.mjs";
 
-/** What the rider chose on the Plan screen, and the plan it makes. */
+const rampMinutes = createRampTestWorkout().durationMin;
+
+/** What the rider chose for a plan, and the plan it makes. */
 export function usePlan({
   profile,
   setProfile,
@@ -15,8 +20,11 @@ export function usePlan({
   onPullIntervals,
   onApplyPlan,
   activePlanMeta,
+  plans,
   showToast,
 }) {
+  // A rider without a plan starts with the setup.
+  const [guided, setGuided] = useState(!activePlanMeta);
   const [powerSource, setPowerSource] = useState("manual");
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
@@ -34,9 +42,6 @@ export function usePlan({
   const [baseStyle, setBaseStyle] = useState(
     activePlanMeta?.config?.baseStyle || "general",
   );
-  const [weeklyHours, setWeeklyHours] = useState(
-    activePlanMeta?.config?.weeklyHours || 6,
-  );
   const [lengthMode, setLengthMode] = useState(
     activePlanMeta?.config?.eventDate ? "event" : "weeks",
   );
@@ -47,29 +52,21 @@ export function usePlan({
     activePlanMeta?.config?.eventDate || "",
   );
 
-  // Calendar placement controls (Start Date, First Workout of Week, Long Ride Days)
   const [startDate, setStartDate] = useState(dayKey());
-  const [firstWorkoutDay, setFirstWorkoutDay] = useState(
-    activePlanMeta?.config?.firstWorkoutDay ?? 2,
+  // A day that is off keeps its limit for when it is on again.
+  const [first] = useState(
+    () => activePlanMeta?.config?.dayMinutes || defaultDayMinutes(activePlanMeta?.config),
   );
-  const [longRideDays, setLongRideDays] = useState(
-    activePlanMeta?.config?.longRideDays || [6, 0],
+  const [days, setDays] = useState(() => Object.keys(first).map(Number));
+  const [limits, setLimits] = useState({ 0: 90, 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 90, ...first });
+  const dayMinutes = useMemo(
+    () => Object.fromEntries(days.map((day) => [day, limits[day]])),
+    [days, limits],
   );
-  const [restDays, setRestDays] = useState(
-    activePlanMeta?.config?.restDays || [1],
-  );
+  const toggleDay = (day) =>
+    setDays((old) => (old.includes(day) ? old.filter((d) => d !== day) : [...old, day]));
+  const setLimit = (day, minutes) => setLimits((old) => ({ ...old, [day]: minutes }));
   const [replaceFuture, setReplaceFuture] = useState(false);
-
-  function toggleDay(list, setter, dayIdx, otherList, otherSetter) {
-    if (list.includes(dayIdx)) {
-      setter(list.filter((d) => d !== dayIdx));
-    } else {
-      setter([...list, dayIdx]);
-      if (otherList.includes(dayIdx)) {
-        otherSetter(otherList.filter((d) => d !== dayIdx));
-      }
-    }
-  }
 
   const preview = useMemo(() => {
     const levels =
@@ -78,10 +75,7 @@ export function usePlan({
     return generateTrainingPlan(
       {
         startDate: startDate || dayKey(),
-        firstWorkoutDay,
-        longRideDays,
-        restDays,
-        weeklyHours,
+        dayMinutes,
         totalWeeks,
         eventDate: lengthMode === "event" ? eventDate : "",
         disciplineId,
@@ -97,10 +91,7 @@ export function usePlan({
     );
   }, [
     startDate,
-    firstWorkoutDay,
-    longRideDays,
-    restDays,
-    weeklyHours,
+    dayMinutes,
     totalWeeks,
     lengthMode,
     eventDate,
@@ -131,14 +122,18 @@ export function usePlan({
   const validFtp = Number.isInteger(ftp) && ftp >= 50 && ftp <= 600;
   const minEvent = startDate && addDaysStr(startDate, 28);
   const maxEvent = startDate && addDaysStr(startDate, 196);
-  const error = !startDate
-    ? "Choose a starting date."
+  const dateError = !startDate
+    ? "Choose a start date."
     : lengthMode === "event" &&
         !(eventDate >= minEvent && eventDate <= maxEvent)
-      ? "Choose an event 4 to 28 weeks after the starting date."
-      : !Object.keys(preview.planMap).length
-        ? "Choose at least one available training day."
-        : "";
+      ? "Choose an event 4 to 28 weeks after the start."
+      : "";
+  const error = dateError || (days.length ? "" : "Choose at least one day.");
+  /** Days where the rider has planned something else. */
+  const conflicts = useMemo(
+    () => mergeSchedule(plans, preview, false, activePlanMeta).kept,
+    [plans, preview, activePlanMeta],
+  );
   function handleApply() {
     if (!validFtp || error || !onApplyPlan(preview, replaceFuture)) return;
     setProfile({
@@ -167,15 +162,14 @@ export function usePlan({
     mastersMode,
     disciplineId,
     baseStyle,
-    weeklyHours,
     lengthMode,
     totalWeeks,
     eventDate,
     startDate,
-    firstWorkoutDay,
-    longRideDays,
-    restDays,
+    days,
+    limits,
     replaceFuture,
+    guided,
     setPowerSource,
     setFtp,
     setWeightKg,
@@ -184,16 +178,18 @@ export function usePlan({
     setMastersMode,
     setDisciplineId,
     setBaseStyle,
-    setWeeklyHours,
     setLengthMode,
     setTotalWeeks,
     setEventDate,
     setStartDate,
-    setFirstWorkoutDay,
-    setLongRideDays,
-    setRestDays,
     setReplaceFuture,
+    setGuided,
     toggleDay,
+    setLimit,
+    hasPlan: !!activePlanMeta,
+    rampFits: days.some((day) => limits[day] >= rampMinutes),
+    conflicts,
+    dateError,
     preview,
     handleIntervalsPull,
     validFtp,

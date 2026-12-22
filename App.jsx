@@ -184,7 +184,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           ? profileFrom.current
           : "today",
     );
-  useBack(android && activeTab !== "today", goUp);
+  useBack(android && activeTab !== "today", goUp, true);
   useEffect(() => {
     window.scrollTo(0, (android && scrolls.current[activeTab]) || 0);
   }, [activeTab]);
@@ -512,10 +512,9 @@ function AeroTrainerApp({ notice, onRestore }) {
     [plans, today, CALENDAR_LIBRARY],
   );
   function applyGeneratedPlan(preview, replaceFuture = false) {
-    const { next, dayMeta } = mergeSchedule(plans, preview, replaceFuture);
-    const count = Object.keys(dayMeta).length;
-    if (!count) {
-      showToast("All planned days already have workouts. Choose another date or enable replacement.");
+    const { next, dayMeta, added } = mergeSchedule(plans, preview, replaceFuture, planMeta);
+    if (!added) {
+      showToast("These days already have workouts");
       return false;
     }
     setPlans(next);
@@ -527,9 +526,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     });
     setActiveTab("calendar");
     setMonthly(true);
-    showToast(
-      `Applied ${count} workouts (${preview.config.disciplineName}) to Calendar`,
-    );
+    showToast(added + " workouts added");
     return true;
   }
   const syncRequest = useRef(null);
@@ -1650,15 +1647,12 @@ function AeroTrainerApp({ notice, onRestore }) {
               profile={profile}
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}
-              intervalsOn={intervalsOn}
+              plans={plans}
               intervalsApiKey={intervalsApiKey}
               onPullIntervals={() => sync(true)}
               pullingIcu={syncing}
               importedFtp={importedFtp}
               syncMessage={syncMessage}
-              onLaunchRampTest={(ramp, ftp) =>
-                launch({ workout: ramp, ftp, scale: 100, layout: "single" })
-              }
               onApplyPlan={applyGeneratedPlan}
               activePlanMeta={planMeta}
               showToast={showToast}

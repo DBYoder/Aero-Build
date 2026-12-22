@@ -198,7 +198,7 @@ describe("backup", () => {
   test("keeps a real training plan whole", async () => {
     const levels = defaultProgressionLevels(250, 61.5, "experienced");
     const plan = generateTrainingPlan(
-      { startDate: "2026-12-21", longRideDays: [6, 0], restDays: [1], weeklyHours: 9.5, totalWeeks: 28,
+      { startDate: "2026-12-21", dayMinutes: { 0: 180, 2: 60, 4: 60, 5: 45, 6: 240 }, totalWeeks: 28,
         eventDate: "2027-06-01", disciplineId: "gran_fondo", includeRampTest: true, ftp: 250, weightKg: 61.5 },
       BUILTIN.map(buildWorkout),
       levels,

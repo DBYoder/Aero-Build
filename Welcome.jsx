@@ -1,11 +1,12 @@
 // The setup on first start: which connections to use, and how to make them.
 // What the rider turns off here stays out of every screen. Settings can change it.
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { Row } from "./Menu.jsx";
 import { coaches } from "./Providers";
+import Setup from "./Setup.jsx";
 
 function Points({ items }) {
   return (
@@ -25,7 +26,6 @@ export default function Welcome({ p, profile, setProfile, connect, syncing, impo
   const [linked, setLinked] = useState(""); // The key that works.
   const [known, setKnown] = useState(""); // The coach that a rider had before.
   const [problem, setProblem] = useState("");
-  const page = useRef(null);
   const key = p.data.intervals?.trim();
   const icu = !!key && linked === key;
   const coach = p.works || (p.ready && known === p.door);
@@ -36,10 +36,6 @@ export default function Welcome({ p, profile, setProfile, connect, syncing, impo
     setLinked(key || "");
     if (p.ready) setKnown(p.door);
   }, [p.restored]);
-  useEffect(() => {
-    page.current.scrollTop = 0;
-    page.current.focus({ preventScroll: true });
-  }, [step, open]);
   /** `data` replaces the settings that are saved. */
   function go(next, data) {
     p.keep(data);
@@ -164,37 +160,12 @@ export default function Welcome({ p, profile, setProfile, connect, syncing, impo
   ][step];
 
   return (
-    <div className="welcome" role="dialog" aria-modal="true" aria-label="Set up Aero">
-      <div className="welcome-card">
-        <div className="welcome-head">
-          {(step > 0 || open) && (
-            <button type="button" className="icon-button" aria-label="Back" onClick={back}>
-              <ArrowLeft size={22} />
-            </button>
-          )}
-          <span>{step === 0 && !open ? "Welcome to Aero" : `Step ${step + 1} of 3`}</span>
-        </div>
-        <div className="welcome-page" ref={page} tabIndex={-1}>
-          <h2>{view.title}</h2>
-          {view.body}
-        </div>
-        <div className="welcome-foot">
-          {/* Beside the button, so that an answer is always in view. */}
-          {view.status && (
-            <p role="status" className="menu-status">
-              {view.status}
-            </p>
-          )}
-          <button type="button" className="big-button" disabled={view.main.disabled} onClick={view.main.run}>
-            {view.main.label}
-          </button>
-          {view.other && (
-            <button type="button" className="quiet-button" onClick={view.other.run}>
-              {view.other.label}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+    <Setup
+      name="Set up Aero"
+      head={step === 0 && !open ? "Welcome to Aero" : `Step ${step + 1} of 3`}
+      page={step + "-" + open}
+      view={view}
+      onBack={step > 0 || open ? back : null}
+    />
   );
 }

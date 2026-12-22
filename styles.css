@@ -1146,6 +1146,7 @@ html[data-android] .switch:checked {
 }
 .day-picks button {
   width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: #ffffff0d;
   color: #cbd5e1;
@@ -1179,6 +1180,31 @@ html[data-android] .switch:checked {
   margin-right: 7px;
   border-radius: 50%;
 }
+.phase-notes {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+}
+.phase-notes small {
+  margin-left: 8px;
+  color: #94a3b8;
+  font-size: 14px;
+}
+/* The desktop's Plan Builder. */
+.plan-screen {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.plan-screen .menu-foot {
+  bottom: 0;
+}
+@media (max-width: 899px) {
+  .plan-screen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .week-bars {
   display: flex;
   align-items: flex-end;
@@ -1197,7 +1223,7 @@ html[data-android] .switch:checked {
 }
 .week-days li {
   display: grid;
-  grid-template-columns: 76px 1fr auto;
+  grid-template-columns: 6.4em 1fr auto;
   gap: 8px;
   align-items: baseline;
   padding: 7px 0;
@@ -1705,7 +1731,7 @@ html[data-android]:has(.sheet) .app-toast {
   padding-block: 24px;
   outline: none;
 }
-.welcome-page h2 {
+.welcome-page > h2 {
   font-size: 28px;
   font-weight: 800;
   line-height: 1.2;

@@ -1,0 +1,55 @@
+package app.aero.trainer;
+
+import static org.junit.Assert.assertEquals;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** The setup of a training plan, with real taps and the phone's own Back. */
+@RunWith(AndroidJUnit4.class)
+public class PlanTest {
+    private static final String TITLE = "document.querySelector('.welcome h2')?.textContent";
+    private static final String NEXT = "document.querySelector('.welcome .big-button')";
+    private static final String CLEAR = "['plans', 'planMeta'].forEach((k) => localStorage.removeItem('aero:' + k))";
+    /** Weekdays with a planned ride, from Sunday, and the longest ride. */
+    private static final String PLANNED = "(() => { const plans = JSON.parse(localStorage.getItem('aero:plans') || '{}');" +
+        " return [...new Set(Object.keys(plans).map((d) => new Date(d + 'T12:00').getDay()))].sort().join(); })()";
+
+    private static String day(String name) {
+        return "document.querySelector('.welcome .day-picks [aria-label=\"" + name + "\"]')";
+    }
+
+    @Test
+    public void asksForDaysAndLimits() throws Exception {
+        try (AppScreen app = new AppScreen()) {
+            app.turn(false);
+            app.restart(CLEAR);
+            String tab = "[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent.includes('Plan'))";
+            app.waitFor("Boolean(" + tab + ")", "true");
+            app.tap(tab);
+            app.waitFor(TITLE + ".endsWith('your goal?')", "true");
+            app.picture("Plan goal");
+            app.tap(NEXT);
+            app.waitFor(TITLE, "\"When can you ride?\"");
+            // Back goes one step, and does not leave the tab.
+            app.back();
+            app.waitFor(TITLE + ".endsWith('your goal?')", "true");
+            app.tap(NEXT);
+            app.waitFor(TITLE, "\"When can you ride?\"");
+            app.tap(day("Sun"));
+            app.tap(day("Fri"));
+            app.waitFor("document.querySelectorAll('.welcome input[type=range]').length", "4");
+            app.picture("Plan days");
+            app.tap(NEXT);
+            app.waitFor(TITLE, "\"How fit are you?\"");
+            app.tap(NEXT);
+            app.waitFor(TITLE, "\"Your plan\"");
+            app.picture("Plan review");
+            app.tap(NEXT);
+            app.waitFor("document.querySelector('h1')?.textContent", "\"Calendar\"");
+            assertEquals("\"2,4,5,6\"", app.run(PLANNED));
+            app.restart(CLEAR); // Other tests start without a plan.
+        }
+    }
+}

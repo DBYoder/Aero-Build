@@ -8,6 +8,7 @@ import {
   calculateRampTestResult,
   computeLocalLoadState,
   evaluateReadiness,
+  defaultDayMinutes,
   generateTrainingPlan,
   mergeSchedule,
   evaluatePostRideAdaptation,
@@ -31,14 +32,11 @@ test("Ramp Test calculates peak 1-minute MAP and 75% FTP accurately", () => {
   assert.equal(res.sufficientData, true);
 });
 
-test("Plan Builder honors startDate, firstWorkoutDay, longRideDays, restDays and 0 consecutive key days", () => {
+test("Plan Builder honors the start, the days, their limits and 0 consecutive key days", () => {
   const plan = generateTrainingPlan(
     {
       startDate: "2026-12-21", // Monday
-      firstWorkoutDay: 2, // Tuesday
-      longRideDays: [6], // Saturday
-      restDays: [1, 5], // Mon & Fri rest
-      weeklyHours: 6,
+      dayMinutes: { 2: 60, 3: 45, 4: 60, 6: 120, 0: 60 }, // Mon & Fri rest
       totalWeeks: 12,
       disciplineId: "gran_fondo",
       baseStyle: "general",
@@ -54,10 +52,13 @@ test("Plan Builder honors startDate, firstWorkoutDay, longRideDays, restDays and
   assert.ok(plan.phases.base > 0 && plan.phases.build > 0);
   const allDays = plan.weeks.flatMap((w) => w.days);
   assert.equal(allDays[0].date, "2026-12-21");
-  // Rest days (Mon=1, Fri=5) have zero workouts
-  for (const d of allDays) {
-    if (d.dow === 1 || d.dow === 5) assert.equal(d.workout, null);
-  }
+  // Rest days (Mon=1, Fri=5) have zero workouts, and every other day has one
+  for (const d of allDays) assert.equal(!d.workout, d.dow === 1 || d.dow === 5);
+  assert.equal(plan.shape.long, 6);
+  assert.deepEqual(plan.shape.hard, [2, 4]);
+  // The long ride grows, up to the limit of its day
+  const long = allDays.filter((d) => d.dow === 6).map((d) => d.workout.durationMin);
+  assert.ok(long[0] < Math.max(...long) && Math.max(...long) <= 120);
   // Day 1 Ramp Test placed on first open riding day (Tue 2026-12-22)
   assert.equal(plan.planMap["2026-12-22"], "aero-ramp-test");
   // Zero consecutive key-stress rides across entire 12-week plan
@@ -81,9 +82,7 @@ test("All 15 Training Plans.docx disciplines generate valid plans", () => {
     const plan = generateTrainingPlan(
       {
         startDate: "2027-01-04",
-        firstWorkoutDay: 1,
-        longRideDays: [6, 0],
-        weeklyHours: 6,
+        dayMinutes: { 1: 60, 4: 60, 6: 90, 0: 90 },
         totalWeeks: 12,
         disciplineId: disc.id,
         ftp: 220,
@@ -195,38 +194,87 @@ test("Aerobic decoupling computes positive Pa:Hr drift when HR rises at constant
   assert.ok(drift > 8 && drift < 10, `Unexpected drift: ${drift}`);
 });
 
-test("Weekly budgets, first available day, hard-day spacing and Masters cap across disciplines", () => {
-  for (let i = 0; i < 120; i++) {
+test("Limits of each day, hard-day spacing and Masters cap across disciplines", () => {
+  for (let i = 0; i < 140; i++) {
+    const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => d === i % 7 || (i * 5 + d * 3) % 4 > 1);
+    const dayMinutes = Object.fromEntries(days.map((d) => [d, 30 + 15 * ((i + d) % 19)]));
     const config = {
       startDate: "2027-01-04",
-      weeklyHours: [2, 3, 4, 6, 9, 12, 8, 5][i % 8],
+      dayMinutes,
       totalWeeks: 4 + (i % 24),
-      firstWorkoutDay: i % 7,
       disciplineId: DISCIPLINES[i % DISCIPLINES.length].id,
+      baseStyle: ["general", "traditional", "polarized"][i % 3],
       mastersMode: !!(i % 3),
-      restDays: [5],
-      longRideDays: [6],
       includeRampTest: !!(i % 2),
     };
     const plan = generateTrainingPlan(config, library);
-    const first = plan.weeks[0].days.find((d) => d.workout);
-    assert.equal(first.dow, i % 7 === 5 ? 6 : i % 7);
-    assert.equal(!!first.workout.isRampTest, config.includeRampTest);
+    const { long, hard: hardDays, maxHard } = plan.shape;
+    const total = Object.values(dayMinutes).reduce((n, m) => n + m);
+    assert.equal(maxHard, config.mastersMode || days.length <= 4 || total <= 240 ? 2 : 3);
+    if (days.length > 1) assert.equal(dayMinutes[long], Math.max(...Object.values(dayMinutes)));
+    assert.ok(hardDays.length >= 1 && !hardDays.includes(long));
+    const longEnough = days.some((d) => dayMinutes[d] >= 38);
+    const ramps = Object.values(plan.planMap).filter((id) => id === "aero-ramp-test").length;
+    assert.equal(ramps, config.includeRampTest && longEnough ? 1 : 0);
     let hard = false;
     for (const week of plan.weeks) {
       assert.equal(week.days.length, 7);
-      assert.ok(week.totalMin <= config.weeklyHours * 60);
-      const keys = week.days.filter((d) => d.workout?.isKeyStress);
-      assert.ok(
-        keys.length <= (config.mastersMode || config.weeklyHours <= 4 ? 2 : 3),
-      );
+      assert.ok(week.days.filter((d) => d.workout?.isKeyStress).length <= maxHard);
       for (const day of week.days) {
+        assert.equal(!!day.workout, day.dow in dayMinutes);
+        if (day.workout) assert.ok(day.workout.durationMin <= dayMinutes[day.dow]);
         assert.ok(!(hard && day.workout?.isKeyStress));
         hard = !!day.workout?.isKeyStress;
-        if (day.dow === 5) assert.equal(day.workout, null);
       }
     }
   }
+});
+
+test("Hard rides keep away from the long ride where they can", () => {
+  const hard = (...days) =>
+    generateTrainingPlan(
+      { startDate: "2027-01-04", totalWeeks: 4, dayMinutes: { 6: 120, ...Object.fromEntries(days.map((d) => [d, 60])) } },
+      library,
+    ).shape.hard;
+  assert.deepEqual(hard(0, 2, 4), [2, 4]);
+  assert.deepEqual(hard(0, 2, 3, 4), [2, 4]);
+  assert.deepEqual(hard(0, 1, 2, 3, 4, 5), [1, 3]);
+  assert.deepEqual(hard(0, 3), [0, 3]);
+  assert.deepEqual(hard(0), [0]);
+  assert.deepEqual(hard(5, 0).length, 1);
+});
+
+test("Weekly hours of an earlier plan become days with limits", () => {
+  assert.deepEqual(defaultDayMinutes(), { 0: 90, 2: 60, 4: 60, 6: 90 });
+  for (let hours = 2; hours <= 16; hours += 0.5) {
+    const days = defaultDayMinutes({ weeklyHours: hours, firstWorkoutDay: 3, longRideDays: [0], restDays: [1, 5] });
+    assert.ok(days[3] && days[0] >= days[3] && !days[1] && !days[5]);
+    assert.ok(Object.values(days).reduce((n, m) => n + m) <= hours * 60);
+  }
+});
+
+test("A new plan takes the place of the old one from its start", () => {
+  const make = (startDate, dayMinutes) =>
+    generateTrainingPlan({ startDate, dayMinutes, totalWeeks: 4 }, library);
+  const old = make("2027-01-04", { 1: 60, 3: 60 });
+  const first = mergeSchedule({}, old);
+  assert.equal(first.added, 8);
+  // The rider changed one planned day, removed one, and added a day.
+  const plans = { ...first.next, "2027-01-13": "mine", "2027-01-15": "extra" };
+  delete plans["2027-01-20"];
+  const next = make("2027-01-11", { 2: 60, 3: 60 });
+  const { next: merged, dayMeta, added, kept } = mergeSchedule(plans, next, false, first);
+  assert.equal(merged["2027-01-04"], first.next["2027-01-04"]); // Before the new start
+  assert.equal(dayMeta["2027-01-04"].week, 1);
+  assert.equal(merged["2027-01-13"], "mine");
+  assert.equal(merged["2027-01-15"], "extra");
+  assert.equal(merged["2027-01-11"], undefined);
+  assert.equal(merged["2027-01-20"], next.planMap["2027-01-20"]);
+  assert.deepEqual([added, kept], [7, 1]);
+  assert.equal(mergeSchedule(plans, next, true, first).next["2027-01-13"], next.planMap["2027-01-13"]);
+  // Plans from an earlier version don't say which workout was theirs.
+  for (const meta of Object.values(first.dayMeta)) delete meta.id;
+  assert.equal(mergeSchedule(plans, next, false, first).next["2027-01-13"], next.planMap["2027-01-13"]);
 });
 
 test("Event day and unrelated calendar entries stay untouched when applying a plan", () => {

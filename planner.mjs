@@ -428,7 +428,8 @@ function workoutMatchesCategory(w, cat) {
   return true;
 }
 
-function pickWorkout(library, category, targetMin, targetLevel, recentIds) {
+/** `inCategory` gives the workouts of a category, and `fits` says which are allowed. */
+function pickWorkout(inCategory, fits, category, targetMin, targetLevel, recentIds) {
   const maxMin = targetMin + 12;
   const minMin = Math.max(25, targetMin - 25);
   const fallbacks = {
@@ -443,38 +444,77 @@ function pickWorkout(library, category, targetMin, targetLevel, recentIds) {
   }[category] || [category, "endurance"];
 
   for (const cat of new Set([...fallbacks, "endurance", "recovery"])) {
-    let pool = library.filter(
-      (w) => workoutMatchesCategory(w, cat) && w.durationMin <= maxMin && w.durationMin >= minMin,
-    );
-    if (!pool.length) {
-      pool = library.filter((w) => workoutMatchesCategory(w, cat) && w.durationMin <= maxMin + 20);
+    const allowed = inCategory(cat).filter(fits);
+    let pool = allowed.filter((w) => w.durationMin <= maxMin && w.durationMin >= minMin);
+    if (!pool.length) pool = allowed.filter((w) => w.durationMin <= maxMin + 20);
+    if (!pool.length) pool = allowed;
+    let best = null;
+    let least = Infinity;
+    for (const w of pool) {
+      const off =
+        (recentIds.includes(w.id) ? 4 : 0) +
+        Math.abs(w.durationMin - targetMin) / 15 +
+        Math.abs((w.level || 3.5) - targetLevel) * 1.1;
+      if (off < least) [least, best] = [off, w];
     }
-    if (!pool.length) {
-      pool = library.filter((w) => workoutMatchesCategory(w, cat));
-    }
-    if (!pool.length) continue;
-
-    pool.sort((a, b) => {
-      const repA = recentIds.includes(a.id) ? 4.0 : 0;
-      const repB = recentIds.includes(b.id) ? 4.0 : 0;
-      const durErrA = Math.abs(a.durationMin - targetMin) / 15;
-      const durErrB = Math.abs(b.durationMin - targetMin) / 15;
-      const lvlErrA = Math.abs((a.level || 3.5) - targetLevel) * 1.1;
-      const lvlErrB = Math.abs((b.level || 3.5) - targetLevel) * 1.1;
-      return repA + durErrA + lvlErrA - (repB + durErrB + lvlErrB);
-    });
-    return pool[0];
+    if (best) return best;
   }
   return null;
+}
+
+const daysApart = (a, b) => Math.min((a - b + 7) % 7, (b - a + 7) % 7);
+
+/** Days and limits for a plan from before riders chose them, and for a first plan. */
+export function defaultDayMinutes({
+  weeklyHours = 5,
+  firstWorkoutDay = 2,
+  longRideDays = [6, 0],
+  restDays = [1],
+} = {}) {
+  const order = Array.from({ length: 7 }, (_, i) => (firstWorkoutDay + i) % 7);
+  const open = order.filter((d) => !restDays.includes(d));
+  const rides = weeklyHours <= 3.5 ? 3 : weeklyHours <= 6.5 ? 4 : weeklyHours <= 9.5 ? 5 : 6;
+  const spaced = [2, 4, 3, 5, 1, 6].map((n) => (firstWorkoutDay + n) % 7);
+  const long = order.filter((d) => longRideDays.includes(d));
+  const days = [...new Set([open[0], ...long, ...spaced])]
+    .filter((d) => open.includes(d))
+    .slice(0, rides);
+  const share = (d) => (long.includes(d) ? 1.5 : 1);
+  const minutes = (weeklyHours * 60) / days.reduce((n, d) => n + share(d), 0);
+  return Object.fromEntries(
+    days.map((d) => [d, Math.max(30, Math.min(300, Math.floor((minutes * share(d)) / 15) * 15))]),
+  );
+}
+
+/** Which day gets the long ride, and which get hard rides: apart from each other,
+ * and away from the long ride where possible. */
+function shapeWeek(dayMinutes, mostHard) {
+  const days = [6, 0, 5, 4, 3, 2, 1].filter((d) => dayMinutes[d] > 0);
+  // The longest day. The weekend goes first when two are equal.
+  const long =
+    days.length > 1
+      ? days.reduce((best, d) => (dayMinutes[d] > dayMinutes[best] ? d : best))
+      : undefined;
+  let hard = [];
+  let best = -1;
+  for (let set = 0; set < 128; set++) {
+    const some = days.filter((d) => d !== long && (set >> d) & 1);
+    if (some.length > mostHard || some.some((a) => some.some((b) => a !== b && daysApart(a, b) < 2)))
+      continue;
+    // A hard ride next to the long one is only for a week without better days.
+    const near = some.filter((d) => long !== undefined && daysApart(d, long) < 2).length;
+    if (near > 1) continue;
+    const score = some.length * 10 - near * (some.length > 2 ? 11 : 5);
+    if (score > best) [best, hard] = [score, some];
+  }
+  const afterLong = (d) => (d - (long ?? 0) + 7) % 7;
+  return { days, long, hard: hard.sort((a, b) => afterLong(a) - afterLong(b)) };
 }
 
 export function generateTrainingPlan(config, library, progressionLevels = null) {
   const {
     startDate = dayKey(),
-    firstWorkoutDay = 2, // 0=Sun..6=Sat
-    longRideDays = [6, 0],
-    restDays = [],
-    weeklyHours = 6,
+    dayMinutes = defaultDayMinutes(config), // The longest ride on each day, 0=Sun..6=Sat
     totalWeeks: rawWeeks = 12,
     eventDate = "",
     disciplineId = "general_fitness",
@@ -499,98 +539,29 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   const phases = allocatePhases(totalWeeks, discipline.id);
   const isMastersOrBeginner = mastersMode || experience === "beginner";
   const cycleLen = isMastersOrBeginner ? 3 : 4; // 2:1 vs 3:1
+  const weeklyHours = Object.values(dayMinutes).reduce((n, m) => n + m, 0) / 60;
   const isPolarized = baseStyle === "polarized" || weeklyHours >= 9.5;
 
-  const desiredRides =
-    weeklyHours <= 3.5 ? 3 : weeklyHours <= 6.5 ? 4 : weeklyHours <= 9.5 ? 5 : 6;
-  const restSet = new Set(restDays);
-  const longSet = new Set((longRideDays.length ? longRideDays : [6]).filter((d) => !restSet.has(d)));
+  const rideCount = Object.values(dayMinutes).filter((m) => m > 0).length;
+  const maxKeySessions = isMastersOrBeginner || rideCount <= 4 || weeklyHours <= 4 ? 2 : 3;
+  const shape = shapeWeek(dayMinutes, maxKeySessions);
+  // Rides grow to the limits over the first weeks, and stay there until the taper.
+  const growWeeks = Math.max(1, (totalWeeks - phases.taper) * 0.6);
 
-  // Order the 7 weekdays anchored on firstWorkoutDay
-  const weekOrder = Array.from({ length: 7 }, (_, i) => (firstWorkoutDay + i) % 7);
-  const openDays = weekOrder.filter((d) => !restSet.has(d));
-  const rideCount = Math.min(openDays.length || 1, desiredRides);
-
-  const firstOffset = (openDays[0] - new Date(startDate + "T12:00:00").getDay() + 7) % 7;
-  const chosenDays = [];
-  if (openDays.length) chosenDays.push(openDays[0]);
-  for (const d of weekOrder) {
-    if (longSet.has(d) && !chosenDays.includes(d) && chosenDays.length < rideCount) {
-      chosenDays.push(d);
-    }
-  }
-  const spacingPref = [2, 4, 3, 5, 1, 6];
-  for (const offset of spacingPref) {
-    if (chosenDays.length >= rideCount) break;
-    const d = (firstWorkoutDay + offset) % 7;
-    if (openDays.includes(d) && !chosenDays.includes(d)) chosenDays.push(d);
-  }
-  const chosenSet = new Set(chosenDays);
-
-  const maxKeySessions = isMastersOrBeginner || weeklyHours <= 4 ? 2 : 3;
-  const totalMinBudget = Math.round(weeklyHours * 60);
-  const longSlots = weekOrder.filter((d) => chosenSet.has(d) && longSet.has(d));
-  const primaryLongDay = longSlots[0] ?? chosenDays[chosenDays.length - 1];
-
-  const slotRoles = new Map();
-  let keyCount = 0;
-  const keyDays = [];
-  const isAdjacentToKey = (d) =>
-    keyDays.some((k) => {
-      const diff = (d - k + 7) % 7;
-      return diff === 1 || diff === 6;
-    });
-
-  if (chosenSet.has(firstWorkoutDay) && (firstWorkoutDay !== primaryLongDay || chosenDays.length <= 2)) {
-    slotRoles.set(firstWorkoutDay, "KEY_1");
-    keyDays.push(firstWorkoutDay);
-    keyCount = 1;
-  }
-  for (const d of longSlots) {
-    if (!slotRoles.has(d)) slotRoles.set(d, "LONG");
-  }
-  for (const d of weekOrder) {
-    if (!chosenSet.has(d) || slotRoles.has(d)) continue;
-    if (keyCount < maxKeySessions && !isAdjacentToKey(d)) {
-      keyCount++;
-      slotRoles.set(d, `KEY_${keyCount}`);
-      keyDays.push(d);
-    } else {
-      slotRoles.set(d, "ENDURANCE");
-    }
-  }
-  if (keyCount < 2) {
-    for (const d of weekOrder) {
-      if (chosenSet.has(d) && slotRoles.get(d) === "LONG" && d !== primaryLongDay && !isAdjacentToKey(d)) {
-        keyCount++;
-        slotRoles.set(d, `KEY_${keyCount}`);
-        keyDays.push(d);
-        break;
-      }
-    }
-  }
-
-  // Allocate target minutes per slot (Long Ride days get 1.55x share)
-  const slotWeights = {};
-  let weightSum = 0;
-  for (const d of chosenDays) {
-    const role = slotRoles.get(d) || "ENDURANCE";
-    const w = role === "LONG" ? 1.55 : role.startsWith("KEY_") ? 1.0 : 0.9;
-    slotWeights[d] = w;
-    weightSum += w;
-  }
-  const slotMinutes = {};
-  for (const d of chosenDays) {
-    const raw = (totalMinBudget * slotWeights[d]) / (weightSum || 1);
-    slotMinutes[d] = Math.max(30, Math.min(180, Math.round(raw / 15) * 15));
-  }
+  // Sorting out thousands of workouts once keeps the sliders smooth.
+  const usable = library.filter((w) => !w.isTrainerTest && w.durationMin > 0);
+  const categories = {};
+  const inCategory = (cat) =>
+    (categories[cat] ??= usable.filter((w) => workoutMatchesCategory(w, cat)));
 
   const weeks = [];
   const planMap = {};
   const dayMeta = {};
   const recentIds = [];
   const rampWorkout = createRampTestWorkout(ftp);
-  let rampScheduled = false;
+  // On the first day with time for it. Rides before the test are easy.
+  let rampDue =
+    includeRampTest && Object.values(dayMinutes).some((m) => m >= rampWorkout.durationMin);
   let prevDayWasKey = false;
 
   for (let wk = 0; wk < totalWeeks; wk++) {
@@ -620,65 +591,62 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       keyFocus = ["threshold", "recovery", "endurance"];
     }
 
-    let remaining = totalMinBudget;
     let hardDays = 0;
     const weekDays = [];
     for (let offset = 0; offset < 7; offset++) {
       const dk = addDaysStr(startDate, wk * 7 + offset);
       const dow = new Date(dk + "T12:00:00").getDay();
-      if (!chosenSet.has(dow) || (wk === 0 && offset < firstOffset) || (eventDate && dk >= eventDate)) {
+      const limit = dayMinutes[dow];
+      if (!(limit > 0) || (eventDate && dk >= eventDate)) {
         prevDayWasKey = false;
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
         continue;
       }
 
-      const role = slotRoles.get(dow) || "ENDURANCE";
-      if (includeRampTest && !rampScheduled && wk === 0 && rampWorkout.durationMin <= remaining) {
-        rampScheduled = true;
+      const role =
+        dow === shape.long
+          ? "LONG"
+          : shape.hard.includes(dow)
+            ? `KEY_${shape.hard.indexOf(dow) + 1}`
+            : "ENDURANCE";
+      if (rampDue && rampWorkout.durationMin <= limit) {
+        rampDue = false;
         hardDays++;
-        remaining -= rampWorkout.durationMin;
         prevDayWasKey = true;
         planMap[dk] = rampWorkout.id;
-        dayMeta[dk] = { phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", targetLevel: 5.0, isRampTest: true };
+        dayMeta[dk] = { id: rampWorkout.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", targetLevel: 5.0, isRampTest: true };
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: rampWorkout, slot: "Ramp Test" });
         continue;
       }
 
       let cat = "endurance";
-      let dur = slotMinutes[dow] || 60;
+      let dur = limit;
       if (weekRole === "Deload") {
-        cat = role === "KEY_1" ? "endurance" : "recovery";
+        cat = role === "KEY_1" || role === "LONG" ? "endurance" : "recovery";
         dur = Math.max(30, Math.round((dur * 0.65) / 15) * 15);
       } else if (weekRole === "Taper") {
         const isLastDays = wk === totalWeeks - 1 && offset >= 4;
         cat = isLastDays ? "recovery" : role === "KEY_1" ? keyFocus[0] : "endurance";
         dur = Math.max(30, Math.round((dur * (isLastDays ? 0.5 : 0.65)) / 15) * 15);
-      } else if (role === "KEY_1") {
-        cat = keyFocus[0];
-      } else if (role === "KEY_2") {
-        cat = keyFocus[1];
-      } else if (role === "KEY_3") {
-        cat = keyFocus[2];
-      } else if (role === "LONG") {
-        cat = "endurance";
+      } else {
+        if (role.startsWith("KEY_")) cat = keyFocus[role.at(-1) - 1];
+        const share = Math.min(1, 0.75 + (0.25 * wk) / growWeeks);
+        dur = Math.max(30, Math.round((dur * share) / 15) * 15);
       }
 
       // Hard cross-day spacing guardrail: never place two key-stress rides back to back
       const wantsKey = ["sweet", "threshold", "vo2", "anaerobic", "sprint"].includes(cat);
-      if ((prevDayWasKey || hardDays >= maxKeySessions) && wantsKey) {
+      if ((rampDue || prevDayWasKey || hardDays >= maxKeySessions) && wantsKey) {
         cat = "endurance";
       }
 
       const baseLvl = levels[cat] ?? levels.endurance ?? 3.0;
       const targetLvl = +Math.max(1.0, Math.min(9.0, baseLvl + progStep)).toFixed(1);
       // Enforce limits on actual workouts, including all category fallbacks.
-      const eligible = library.filter((w) =>
-        !w.isTrainerTest && w.durationMin > 0 && w.durationMin <= remaining &&
-        (!w.isKeyStress || (!prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload")),
-      );
-      const picked = pickWorkout(eligible, cat, dur, targetLvl, recentIds.slice(-6));
+      const hardAllowed = !rampDue && !prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload";
+      const fits = (w) => w.durationMin <= limit && (hardAllowed || !w.isKeyStress);
+      const picked = pickWorkout(inCategory, fits, cat, dur, targetLvl, recentIds.slice(-6));
       if (picked) {
-        remaining -= picked.durationMin;
         if (picked.isKeyStress) hardDays++;
         if (picked.zone <= 2) cat = picked.zone === 1 ? "recovery" : "endurance";
         recentIds.push(picked.id);
@@ -692,7 +660,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
               : cat === "recovery"
                 ? "Recovery"
                 : "Endurance";
-        dayMeta[dk] = { phase, week: wk + 1, weekRole, slot: slotLabel, targetLevel: targetLvl };
+        dayMeta[dk] = { id: picked.id, phase, week: wk + 1, weekRole, slot: slotLabel, targetLevel: targetLvl };
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: picked, slot: slotLabel });
       } else {
         prevDayWasKey = false;
@@ -716,12 +684,15 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     config: {
       ...config,
       startDate,
+      dayMinutes,
       totalWeeks,
       disciplineName: discipline.name,
       mesocycle: isMastersOrBeginner ? "2:1 Masters/Recovery" : "3:1 Standard",
       distribution: isPolarized ? "Polarized (80/20)" : "Pyramidal / Sweet Spot",
     },
     phases,
+    /** How a normal week looks, for the rider. */
+    shape: { ...shape, maxHard: maxKeySessions, easyEvery: cycleLen, weeklyHours },
     weeks,
     planMap,
     dayMeta,
@@ -804,14 +775,26 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
   };
 }
 
-export function mergeSchedule(plans, preview, replace = false) {
+/** Puts a new plan on the calendar in place of `old`, the meta of the plan before.
+ * What the rider planned stays, unless `replace` is set. `kept` counts those days. */
+export function mergeSchedule(plans, preview, replace = false, old = null) {
   const next = { ...plans };
   const dayMeta = {};
-  for (const [date, id] of Object.entries(preview.planMap)) {
-    if (replace || !next[date]) {
-      next[date] = id;
-      dayMeta[date] = preview.dayMeta[date];
-    }
+  const { startDate } = preview.config;
+  for (const [date, meta] of Object.entries(old?.dayMeta || {})) {
+    // A plan from an earlier version has no ids.
+    const untouched = next[date] && (!meta.id || meta.id === next[date]);
+    if (date < startDate) dayMeta[date] = meta;
+    else if (untouched) delete next[date];
   }
-  return { next, dayMeta };
+  let added = 0;
+  let kept = 0;
+  for (const [date, id] of Object.entries(preview.planMap)) {
+    if (next[date]) kept++;
+    if (next[date] && !replace) continue;
+    next[date] = id;
+    dayMeta[date] = preview.dayMeta[date];
+    added++;
+  }
+  return { next, dayMeta, added, kept };
 }

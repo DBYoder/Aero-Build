@@ -13,13 +13,15 @@ if (typeof window !== "undefined")
     if (pressBack()) e.preventDefault();
   });
 
-export function useBack(active, onBack) {
+/** `below` is for a tab: what opens together with it still goes first. */
+export function useBack(active, onBack, below = false) {
   const handler = useRef(onBack);
   handler.current = onBack;
   // Ready before the screen shows. Otherwise a quick press reaches the one behind.
   useLayoutEffect(() => {
     if (!active) return;
-    handlers.push(handler);
+    if (below) handlers.unshift(handler);
+    else handlers.push(handler);
     return () => {
       handlers.splice(handlers.indexOf(handler), 1);
     };
