@@ -121,7 +121,7 @@ public class FilesTest {
             app.await("window.aero.save({ intervals: 'sample-key' })", "true", 30);
             openSettings(app);
             app.run(String.format(BUTTON, "Back up") + ".click()");
-            String save = "document.querySelector('.file-choice:last-child')";
+            String save = "[...document.querySelectorAll('.sheet button')].find((b) => b.textContent.trim() === 'Save')";
             app.waitFor("Boolean(" + save + ")", "true");
             app.picture("Backup ready");
             app.run(save + ".click()");
@@ -135,7 +135,7 @@ public class FilesTest {
             // The message can cover the button.
             app.waitFor("document.querySelector('.app-toast') === null", "true");
             app.tap(String.format(BUTTON, "Restore"));
-            app.waitFor("document.querySelector('.sheet')?.innerText.includes('It adds 1 ride')", "true");
+            app.waitFor("document.querySelector('.sheet')?.innerText.replace(/\\s+/g, ' ').includes('New rides 1')", "true");
             app.picture("Restore");
             app.run("document.querySelector('.sheet-foot button').click()");
             app.waitFor("document.body.innerText.includes('Restored 1 ride')", "true");

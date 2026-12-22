@@ -83,8 +83,8 @@ final class AppScreen implements AutoCloseable {
         // A ride that an earlier test left unfinished blocks the next one.
         run("window.confirm = () => true; " + String.format(button, "Discard") + "?.click()");
         run(String.format(button, "Library") + ".click()");
-        waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
-        run(String.format(button, "Ride Now") + ".click()");
+        waitFor("Boolean(" + String.format(button, "Ride now") + ")", "true");
+        run(String.format(button, "Ride now") + ".click()");
         waitFor("document.querySelector('.ride-play')?.disabled", "false");
         tap("document.querySelector('.ride-play')");
         waitFor("document.querySelector('.ride-play')?.textContent.trim()", "\"Pause\"");

@@ -35,6 +35,8 @@ import {
 
 import Month from "./Month";
 import Planner from "./Planner.jsx";
+import MobileCalendar from "./MobileCalendar.jsx";
+import MobileLibrary from "./MobileLibrary.jsx";
 import MobilePlanner from "./MobilePlanner.jsx";
 import MobileProfile from "./MobileProfile.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
@@ -57,7 +59,7 @@ import {
   selectedChips,
   overrideQuery,
 } from "./search.mjs";
-import { AppBar, FilterPanel, MoreOnScroll, NavBar } from "./AndroidShell";
+import { AppBar, NavBar } from "./AndroidShell";
 import { FileSheet } from "./Files.jsx";
 import { useBack } from "./back.mjs";
 import { android } from "./platform.mjs";
@@ -257,7 +259,6 @@ function AeroTrainerApp({ notice, onRestore }) {
     window.scrollTo(0, 0);
   }
   const [libSort, setLibSort] = useState("recommended");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   useBack(!!alternativeView && activeTab === "library", () => setAlternativeView(null));
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
   useBack(!!scheduleModalWorkout, () => setScheduleModalWorkout(null));
@@ -1738,7 +1739,66 @@ function AeroTrainerApp({ notice, onRestore }) {
             />
           )}
 
-          {activeTab === "library" && (
+          {android && activeTab === "library" && (
+            <MobileLibrary
+              list={filteredLibrary}
+              shown={page * 12 + 12}
+              onMore={() => setPage((p) => p + 1)}
+              search={libSearch}
+              setSearch={setLibSearch}
+              summary={libQuery ? describeQuery(libQuery) : ""}
+              message={customMessage || catalogError}
+              filters={{
+                ranges, setRanges,
+                zones: libZones, setZones: setLibZones,
+                sort: libSort, setSort: setLibSort,
+                source, setSource,
+                favorites: libFavOnly, setFavorites: setLibFavOnly,
+                matches: onlyMatches, setMatches: setOnlyMatches,
+                clear: () => clearFilters(),
+              }}
+              filterCount={filterCount}
+              alternatives={alternativeView}
+              onAlternatives={findAlternatives}
+              onCloseAlternatives={() => setAlternativeView(null)}
+              importing={importing}
+              hasDomestique={catalog.rows.length > 0}
+              onDomestique={() => loadLibrary(true)}
+              onFiles={(files) => importFiles(files)}
+              onRemove={(id) => importFiles([], id)}
+              favorites={favorites}
+              setFavorites={setFavorites}
+              ftp={profile.ftp}
+              onRide={(workout) => launch({ workout, scale: 100, layout: "single" })}
+              onSchedule={setScheduleModalWorkout}
+            />
+          )}
+          {android && activeTab === "calendar" && (
+            <MobileCalendar
+              today={today}
+              monthly={monthly}
+              setMonthly={setMonthly}
+              plans={plans}
+              setPlans={setPlans}
+              hasPlan={!!planMeta}
+              onPlan={() => setActiveTab("planner")}
+              logs={logs}
+              activities={activities}
+              library={CALENDAR_LIBRARY}
+              ftp={profile.ftp}
+              launch={launch}
+              onAdd={(key) => {
+                setScheduleDate(key);
+                setActiveTab("library");
+                showToast("Pick a workout to schedule");
+              }}
+              waiting={intervalsApiKey ? logs.filter((l) => !l.uploaded).length : 0}
+              uploading={!!sending}
+              onUpload={uploadUnsyncedRides}
+              exportRide={exportRide}
+            />
+          )}
+          {!android && activeTab === "library" && (
             <div className="space-y-5">
               {alternativeView ? (
                 <section className="glass-1 p-4 rounded-2xl space-y-3">
@@ -1763,64 +1823,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </section>
               ) : (
               <>
-              {android && (
-                <div className="space-y-3">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-5 h-5 text-[#A1A7B8] absolute left-4 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="search"
-                        enterKeyHint="search"
-                        value={libSearch}
-                        onChange={(e) => setLibSearch(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-                        aria-label="Search workouts"
-                        maxLength={250}
-                        placeholder="45 min threshold"
-                        className="w-full h-12 pl-12 pr-4 rounded-full bg-[#171d27] text-base outline-none"
-                      />
-                    </div>
-                    <button
-                      className={"h-12 px-5 rounded-full text-sm font-bold " + (filterCount ? "bg-emerald-400/20 text-emerald-200" : "bg-[#171d27]")}
-                      onClick={() => setFiltersOpen(true)}
-                    >
-                      Filters{filterCount ? " • " + filterCount : ""}
-                    </button>
-                  </div>
-                  <p className="text-sm text-slate-400" role="status">
-                    {importing ? "Loading library…" : filteredLibrary.length + " workouts"}
-                    {libQuery ? " • " + (describeQuery(libQuery) || "All workouts") : ""}
-                  </p>
-                  {(customMessage || catalogError) && (
-                    <p role="status" className="text-sm text-amber-300 break-words">
-                      {customMessage || catalogError}
-                    </p>
-                  )}
-                  {!catalog.rows.length && !importing && (
-                    <div className="glass-1 rounded-3xl p-4 flex items-center gap-3 text-sm">
-                      <p className="flex-1">
-                        Add about 4,000 free workouts from Domestique. It downloads 19 MB once.
-                      </p>
-                      <button
-                        className="px-4 rounded-full bg-emerald-400 text-[#090B10] font-bold"
-                        onClick={() => loadLibrary(true)}
-                      >
-                        Import
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              <FilterPanel
-                open={filtersOpen}
-                onClose={() => setFiltersOpen(false)}
-                footer={
-                  <button onClick={() => setFiltersOpen(false)}>
-                    Show {filteredLibrary.length} workouts
-                  </button>
-                }
-              >
-              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs android-last">
+              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs">
                 <button
                   className="action text-emerald-300"
                   onClick={() => loadLibrary(true)}
@@ -1834,8 +1837,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </button>
                 <input
                   type="file"
-                  // Android has no file type for these, so its picker would grey them out.
-                  accept={window.aero?.platform === "android" ? undefined : ".zwo,.erg,.mrc"}
+                  accept=".zwo,.erg,.mrc"
                   multiple
                   hidden
                   ref={picker}
@@ -1898,7 +1900,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               {/* Sticky Frosted Filter Bar */}
               <div className="glass-1 rounded-3xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className={android ? "hidden" : "relative flex-1"}>
+                  <div className="relative flex-1">
                     <Search className="w-4 h-4 text-[#A1A7B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       value={libSearch}
@@ -2037,11 +2039,10 @@ function AeroTrainerApp({ notice, onRestore }) {
                 )}
                 <WorkoutFilters ranges={ranges} setRanges={setRanges} />
               </div>
-              </FilterPanel>
               </>
               )}
 
-              {!android && filteredLibrary.length > 12 && (
+              {filteredLibrary.length > 12 && (
                 <div className="flex items-center gap-3 text-xs">
                   <button
                     className="action"
@@ -2065,7 +2066,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               )}
               {/* Workout Cards Grid */}
               <div className="grid md:grid-cols-2 gap-4">
-                {filteredLibrary.slice(android ? 0 : page * 12, page * 12 + 12).map((w) => {
+                {filteredLibrary.slice(page * 12, page * 12 + 12).map((w) => {
                   const isFav = favorites.includes(w.id);
                   const z = ZONES[w.zone];
                   return (
@@ -2153,7 +2154,6 @@ function AeroTrainerApp({ notice, onRestore }) {
                             Ride Now
                           </button>
                           <button
-                            hidden={android}
                             onClick={() =>
                               launch({ workout: w, scale: 100, layout: "dual" })
                             }
@@ -2189,16 +2189,13 @@ function AeroTrainerApp({ notice, onRestore }) {
                   );
                 })}
               </div>
-              {android && (page + 1) * 12 < filteredLibrary.length && (
-                <MoreOnScroll key={page} onReach={() => setPage((p) => p + 1)} />
-              )}
             </div>
           )}
 
           {/* ============================================================== */}
           {/* TAB 3: WEEKLY CALENDAR PLANNER                                 */}
           {/* ============================================================== */}
-          {activeTab === "calendar" && (
+          {!android && activeTab === "calendar" && (
             <div className="space-y-5">
               <div className="flex gap-2 flex-wrap items-center">
                 <button
@@ -2326,7 +2323,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                       return (
                         <div
                           key={dayObj.day}
-                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between ${android ? "min-h-[120px]" : "min-h-[220px]"} border transition ${
+                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between min-h-[220px] border transition ${
                             isToday
                               ? "border-orange-400/70 shadow-[0_0_25px_rgba(249,115,22,0.2)]"
                               : "border-white/10"

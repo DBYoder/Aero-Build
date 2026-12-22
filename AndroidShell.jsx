@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useBack } from "./back.mjs";
-import { android, haptic } from "./platform.mjs";
+import { haptic } from "./platform.mjs";
 
 const destinations = [
   { id: "today", label: "Today", icon: Sparkles },
@@ -192,14 +192,3 @@ export function MoreOnScroll({ onReach }) {
   return <div ref={mark} className="h-12" />;
 }
 
-/** In place on the desktop. On Android, a sheet that opens on request. */
-export function FilterPanel({ open, onClose, footer, children }) {
-  if (!android) return children;
-  return (
-    open && (
-      <Sheet label="Filters and sources" onClose={onClose} footer={footer}>
-        {children}
-      </Sheet>
-    )
-  );
-}

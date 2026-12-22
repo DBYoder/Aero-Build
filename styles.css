@@ -376,9 +376,6 @@ html[data-android] button:not(:disabled):active {
   flex-direction: column;
   gap: 12px;
 }
-.sheet-body > .android-last {
-  order: 1;
-}
 .sheet-foot {
   flex-shrink: 0;
   padding: 10px 16px calc(var(--bottom) + 10px);
@@ -1345,4 +1342,185 @@ html[data-android] .switch:checked {
 }
 .sheet-body > .menu-note {
   padding: 0 16px;
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.agenda {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: center;
+}
+.agenda > span {
+  display: grid;
+  justify-items: center;
+  padding-left: 8px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+.agenda > span b {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 17px;
+}
+.agenda > span.on b {
+  background: #34d399;
+  color: #090b10;
+}
+.agenda > div {
+  min-width: 0;
+}
+.month {
+  padding: 8px;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0 !important;
+}
+.month-head > button:nth-child(2) {
+  padding: 0 12px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.month-days span {
+  padding: 4px 0;
+  color: #94a3b8;
+  font-size: 13px;
+  text-align: center;
+}
+.month-days button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.month-days button[aria-current] {
+  color: #6ee7b7;
+  font-weight: 800;
+}
+.month-days button[aria-pressed="true"] {
+  background: #34d39926;
+  box-shadow: inset 0 0 0 1.5px #34d399;
+}
+.month-days i {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 12px;
+  color: #6ee7b7;
+}
+.month-days i b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.library {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.library-search {
+  display: flex;
+  gap: 8px;
+}
+.library-search label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #171d27;
+  color: #94a3b8;
+}
+.library-search input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  outline: none;
+  background: none;
+  color: #fff;
+  font-size: 16px;
+}
+.library-search button {
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 24px;
+  background: #171d27;
+  font-size: 14px;
+  font-weight: 700;
+}
+.library-search button[aria-pressed="true"] {
+  background: #34d39933;
+  color: #a7f3d0;
+}
+.library > .menu-status {
+  padding: 0 16px;
+}
+.workout-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.workout-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 24px;
+  background: #12171f;
+}
+.workout-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.workout-card .zone-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+}
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+.card-actions > button:first-child {
+  flex: 1;
+  border-radius: 22px;
+  background: #34d399;
+  color: #090b10;
+  font-size: 15px;
+  font-weight: 700;
+}
+.card-actions .round-button {
+  width: 44px;
+  height: 44px;
+}
+.card-actions .round-button[aria-pressed="true"] {
+  color: #fb7185;
+}
+.zone-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
 }
