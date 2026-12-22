@@ -92,6 +92,7 @@ import {
   rideSummary,
   tcx,
   workout as buildWorkout,
+  findWorkout,
 } from "./training.mjs";
 function useSaved(key, initial) {
   const [value, set] = useState(() => {
@@ -508,7 +509,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     [loadState, recentLogs, tiredToday],
   );
   const todayPlannedWorkout = useMemo(
-    () => (plans[today] ? CALENDAR_LIBRARY.find((w) => w.id === plans[today]) : null),
+    () => (plans[today] ? findWorkout(CALENDAR_LIBRARY, plans[today]) : null),
     [plans, today, CALENDAR_LIBRARY],
   );
   function applyGeneratedPlan(preview, replaceFuture = false) {
@@ -2182,7 +2183,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   {(() => {
                     const scheduled = calendarDays
                       .map((d) =>
-                        CALENDAR_LIBRARY.find((w) => w.id === d.workoutId),
+                        findWorkout(CALENDAR_LIBRARY, d.workoutId),
                       )
                       .filter(Boolean);
                     const totalMin = scheduled.reduce(
@@ -2243,9 +2244,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   {/* 7-Day Grid (Stacks cleanly on mobile, 7 cols on desktop) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                     {calendarDays.map((dayObj, idx) => {
-                      const w = CALENDAR_LIBRARY.find(
-                        (item) => item.id === dayObj.workoutId,
-                      );
+                      const w = findWorkout(CALENDAR_LIBRARY, dayObj.workoutId);
                       const isToday = idx === 0;
                       const zColor = w ? ZONES[w.zone]?.color : "#636A7E";
                       return (
@@ -2897,9 +2896,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                     </p>
                   )}
                   {(history ? logs : recentLogs).map((log) => {
-                    const w = WORKOUT_LIBRARY.find(
-                      (item) => item.id === log.workoutId,
-                    ) || { name: log.name, zone: 1, intervals: [] };
+                    const w = findWorkout(WORKOUT_LIBRARY, log.workoutId) || { name: log.name, zone: 1, intervals: [] };
                     const z = ZONES[w.zone];
                     return (
                       <div

@@ -22,7 +22,7 @@ function weekText({ days, limits, preview }) {
   if (!days.length) return "Choose at least one day.";
   const { long, hard } = preview.shape;
   const parts = [
-    `Up to ${span(days.reduce((n, day) => n + limits[day], 0))} a week`,
+    `${span(days.reduce((n, day) => n + limits[day], 0))} a week`,
     long !== undefined && "Long ride " + dayNames([long]),
     hard.length > 0 && "Harder rides " + dayNames(hard),
     days.length === 7 && "Keep a day free to recover",

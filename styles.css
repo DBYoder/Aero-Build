@@ -712,6 +712,10 @@ html[data-android] .aero-quick > :last-child {
 .ride-time .ride-value {
   font-size: clamp(24px, min(25cqi, 5.8vh), 76px);
 }
+/* 1:30:00 also fits with a large text size. */
+.ride-time .ride-hours {
+  font-size: clamp(20px, min(20cqi, 5.8vh), 76px);
+}
 .ride-heart {
   position: absolute;
   top: 9px;
@@ -841,6 +845,9 @@ html[data-android] .aero-quick > :last-child {
   }
   .ride-time .ride-value {
     font-size: clamp(24px, min(24.5cqi, 9.5vh), 80px);
+  }
+  .ride-time .ride-hours {
+    font-size: clamp(18px, min(19cqi, 9.5vh), 80px);
   }
   .ride-body .ride-tile {
     flex-direction: row;

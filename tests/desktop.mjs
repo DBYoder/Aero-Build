@@ -452,11 +452,14 @@ try {
   const planDay = (name) => planSetup.getByRole("button", { name, exact: true }).click();
   await planDay("Sun");
   await planSetup.getByRole("slider", { name: "Tue" }).fill("45");
-  await planSetup.getByText("Up to 3 h 15 a week • Long ride Sat • Harder rides Tue, Thu").waitFor();
+  await planSetup.getByText("3 h 15 a week • Long ride Sat • Harder rides Tue, Thu").waitFor();
   await shot("plan-days");
   await nextStep();
   await planSetup.getByRole("button", { name: /Use 235 W/ }).click();
-  assert.equal(await planSetup.getByLabel("FTP", { exact: false }).first().inputValue(), "235");
+  // The field shows the new value a frame later.
+  await w.waitForFunction(() =>
+    [...document.querySelectorAll('[role="dialog"] input, dialog input')].some((e) => e.value === "235"),
+  );
   await nextStep();
   await shot("plan-review");
   await planSetup.getByRole("button", { name: "See every week" }).click();

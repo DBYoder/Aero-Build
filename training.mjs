@@ -1,3 +1,5 @@
+import { libraryId } from "./search.mjs";
+
 export function zone(pct) {
   return [55, 75, 90, 105, 120, 150, Infinity].findIndex((x) => pct <= x) + 1;
 }
@@ -159,6 +161,68 @@ export function workout(row) {
     peak,
     tags: row.tags || [row.source, "Z" + focus],
   };
+}
+
+const fitted = new WeakMap();
+
+/** The workout at a full `minutes`, with steady easy riding before its cool-down.
+ * Its hard part stays the same. A longer workout stays as it is. */
+export function fitWorkout(w, minutes) {
+  const extra = minutes * 60 - w.durationSec;
+  if (extra < 60) return w;
+  const known = fitted.get(w) || new Map();
+  fitted.set(w, known);
+  if (known.has(minutes)) return known.get(minutes);
+
+  const blocks = w.intervals;
+  let end = blocks.length; // Where the cool-down starts.
+  while (
+    end > 0 &&
+    blocks[end - 1].pctFtp <= 75 &&
+    (end === blocks.length || blocks[end - 1].pctFtp >= blocks[end].pctFtp)
+  )
+    end--;
+  // An endurance ride goes on at its own power.
+  const steady = blocks
+    .filter((b) => b.pctFtp >= 56 && b.pctFtp <= 75)
+    .reduce((best, b) => (b.durationSec > (best?.durationSec || 0) ? b : best), null);
+  const pctFtp = w.zone === 1 ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
+  const intervals = [...blocks];
+  if (blocks[end]?.pctFtp === pctFtp) {
+    intervals[end] = { ...blocks[end], durationSec: blocks[end].durationSec + extra };
+  } else {
+    intervals.splice(end, 0, {
+      name: "Easy",
+      durationSec: extra,
+      pctFtp,
+      cadenceTarget: null,
+      zone: zone(pctFtp),
+    });
+  }
+  const zones = [...w.zones];
+  zones[zone(pctFtp)] += extra;
+  const full = {
+    ...w,
+    ...stats(intervals.map((b) => [b.durationSec, b.pctFtp]), 100),
+    id: `${w.id}@${minutes}`,
+    name: w.name.replace(/(?<![×x\d/])(\d+)( ?min\b(?!\/)|$)/g, (text, n, unit) =>
+      Math.abs(n - w.durationMin) <= 1 ? minutes + unit : text,
+    ),
+    intervals,
+    zones,
+    durationSec: minutes * 60,
+  };
+  known.set(minutes, full);
+  return full;
+}
+
+/** A planned or ridden workout by its id. */
+export function findWorkout(library, id) {
+  if (!id) return undefined;
+  const exact = library.find((w) => w.id === id);
+  if (exact || libraryId(id) === id) return exact;
+  const short = library.find((w) => w.id === libraryId(id));
+  return short && fitWorkout(short, Number(id.slice(id.lastIndexOf("@") + 1)));
 }
 
 export { preferences, recommend } from "./search.mjs";

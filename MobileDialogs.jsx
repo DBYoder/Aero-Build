@@ -5,13 +5,14 @@ import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
+import { findWorkout } from "./training.mjs";
 
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export function ScheduleSheet({ workout, today, first, plans, library, onAdd, onClose }) {
   const [day, setDay] = useState(first >= today ? first : today);
-  const planned = library.find((w) => w.id === plans[day]);
+  const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
       label={workout.name}
@@ -25,7 +26,7 @@ export function ScheduleSheet({ workout, today, first, plans, library, onAdd, on
       <div className="menu-rows">
         <div className="week-picks" role="group" aria-label="Day">
           {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
-            const other = library.find((w) => w.id === plans[key]);
+            const other = findWorkout(library, plans[key]);
             return (
               <button
                 key={key}

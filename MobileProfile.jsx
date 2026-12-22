@@ -6,7 +6,7 @@ import { Field, Group, Row, Segments } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
-import { dayKey } from "./training.mjs";
+import { dayKey, findWorkout } from "./training.mjs";
 
 const LB = 2.20462262185;
 const date = (key, options = { weekday: "short", month: "short", day: "numeric" }) =>
@@ -90,7 +90,7 @@ export default function MobileProfile({
   const weight = imperial ? LB : 1;
   const queued = logs.filter((l) => l.queued);
   const workoutOf = (log) =>
-    library.find((w) => w.id === log.workoutId) || { name: log.name, zone: 1, intervals: [] };
+    findWorkout(library, log.workoutId) || { name: log.name, zone: 1, intervals: [] };
   const ride = logs.find((l) => l.id === openRide);
   const days = Array.from({ length: 7 }, (_, i) => {
     const key = dayKey(i - 6);

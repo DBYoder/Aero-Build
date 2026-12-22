@@ -1,4 +1,4 @@
-import { dayKey, workout as buildWorkout } from "./training.mjs";
+import { dayKey, fitWorkout, workout as buildWorkout } from "./training.mjs";
 
 // ============================================================================
 // 1. DISCIPLINE & PHASE CATALOG (Aligned with Training Plans.docx)
@@ -428,10 +428,67 @@ function workoutMatchesCategory(w, cat) {
   return true;
 }
 
-/** `inCategory` gives the workouts of a category, and `fits` says which are allowed. */
-function pickWorkout(inCategory, fits, category, targetMin, targetLevel, recentIds) {
-  const maxMin = targetMin + 12;
-  const minMin = Math.max(25, targetMin - 25);
+/** How each kind of hard ride goes from the start of a plan to its end: the minutes
+ * of an interval, its power in % of FTP, and the share of the ride at work.
+ * `floor` is the power that counts as work, and `step` a clear change in power. */
+const PROGRESS = {
+  tempo: { floor: 76, step: 3, minutes: [8, 35], power: [80, 88], share: [0.3, 0.6] },
+  sweet: { floor: 84, step: 3, minutes: [5, 25], power: [88, 94], share: [0.3, 0.6] },
+  threshold: { floor: 91, step: 3, minutes: [4, 20], power: [95, 102], share: [0.22, 0.5] },
+  vo2: { floor: 106, step: 5, minutes: [1, 5], power: [108, 118], share: [0.1, 0.3] },
+  anaerobic: { floor: 118, step: 10, minutes: [0.4, 1.2], power: [122, 145], share: [0.04, 0.12] },
+  sprint: { floor: 121, step: 18, minutes: [0.15, 0.6], power: [140, 190], share: [0.02, 0.08] },
+};
+const HARD = ["sweet", "threshold", "vo2", "anaerobic", "sprint"];
+
+const efforts = new WeakMap();
+/** The usual interval of a workout in minutes, its power, and the minutes at work. */
+export function intervalEffort(w, category) {
+  const known = efforts.get(w) || {};
+  efforts.set(w, known);
+  if (known[category]) return known[category];
+  let run = 0;
+  let squares = 0;
+  let work = 0;
+  let power = 0;
+  for (const b of w.intervals) {
+    if (b.pctFtp >= PROGRESS[category].floor) {
+      run += b.durationSec;
+      work += b.durationSec;
+      power += b.durationSec * b.pctFtp;
+    } else {
+      squares += run * run;
+      run = 0;
+    }
+  }
+  squares += run * run;
+  return (known[category] = {
+    minutes: work ? squares / work / 60 : 0,
+    power: work ? power / work : 0,
+    work: work / 60,
+  });
+}
+
+/** What a ride of `limit` minutes aims for at `progress`, from 0 to 1. */
+function aimFor(category, limit, progress, weekRole) {
+  const at = ([from, to], p = progress) => from + (to - from) * p;
+  if (!PROGRESS[category]) {
+    const easy = category === "recovery" ? 0.5 : weekRole === "Build" ? at([0.58, 0.68]) : 0.56;
+    return { intensity: easy };
+  }
+  const { minutes, power, share } = PROGRESS[category];
+  // Before an event the intervals are short again, at the same power.
+  const long = weekRole === "Taper" ? 0 : progress;
+  return {
+    minutes: at([minutes[0], minutes[0] + (minutes[1] - minutes[0]) * Math.min(1, limit / 75)], long),
+    power: at(power),
+    work: at(share, long) * Math.min(limit, 90),
+  };
+}
+
+/** `inCategory` gives the workouts of a category, `fits` says which are allowed, and
+ * `last` has the effort of the latest ride in each category. */
+function pickWorkout({ inCategory, fits, category, limit, aim, recentIds, last }) {
   const fallbacks = {
     sprint: ["sprint", "anaerobic", "vo2"],
     anaerobic: ["anaerobic", "vo2", "threshold"],
@@ -444,22 +501,34 @@ function pickWorkout(inCategory, fits, category, targetMin, targetLevel, recentI
   }[category] || [category, "endurance"];
 
   for (const cat of new Set([...fallbacks, "endurance", "recovery"])) {
-    const allowed = inCategory(cat).filter(fits);
-    let pool = allowed.filter((w) => w.durationMin <= maxMin && w.durationMin >= minMin);
-    if (!pool.length) pool = allowed.filter((w) => w.durationMin <= maxMin + 20);
-    if (!pool.length) pool = allowed;
+    const goal = aim(cat);
+    const before = last[cat];
     let best = null;
     let least = Infinity;
-    for (const w of pool) {
-      const off =
-        (recentIds.includes(w.id) ? 4 : 0) +
-        Math.abs(w.durationMin - targetMin) / 15 +
-        Math.abs((w.level || 3.5) - targetLevel) * 1.1;
+    for (const w of inCategory(cat)) {
+      if (!fits(w)) continue;
+      let off = (3 * (limit - w.durationMin)) / limit;
+      if (off >= least) continue;
+      if (goal.minutes) {
+        const effort = intervalEffort(w, cat);
+        if (!effort.work) continue;
+        off +=
+          2.5 * Math.abs(Math.log(effort.minutes / goal.minutes)) +
+          Math.abs(effort.power - goal.power) / PROGRESS[cat].step +
+          3 * Math.max(0, 1 - effort.work / goal.work) +
+          1.5 * Math.max(0, effort.work / goal.work - 1.4);
+        // Not easier than the last one.
+        if (before && effort.minutes < before.minutes * 0.95) off += 4;
+        if (before && effort.power < before.power - PROGRESS[cat].step / 4) off += 4;
+      } else {
+        off += Math.abs(w.ifVal - goal.intensity) * 40;
+      }
+      if (off < least && recentIds.includes(w.id)) off += 2;
       if (off < least) [least, best] = [off, w];
     }
-    if (best) return best;
+    if (best) return [best, cat];
   }
-  return null;
+  return [];
 }
 
 const daysApart = (a, b) => Math.min((a - b + 7) % 7, (b - a + 7) % 7);
@@ -514,7 +583,7 @@ function shapeWeek(dayMinutes, mostHard) {
 export function generateTrainingPlan(config, library, progressionLevels = null) {
   const {
     startDate = dayKey(),
-    dayMinutes = defaultDayMinutes(config), // The longest ride on each day, 0=Sun..6=Sat
+    dayMinutes = defaultDayMinutes(config), // The length of the ride on each day, 0=Sun..6=Sat
     totalWeeks: rawWeeks = 12,
     eventDate = "",
     disciplineId = "general_fitness",
@@ -545,8 +614,6 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   const rideCount = Object.values(dayMinutes).filter((m) => m > 0).length;
   const maxKeySessions = isMastersOrBeginner || rideCount <= 4 || weeklyHours <= 4 ? 2 : 3;
   const shape = shapeWeek(dayMinutes, maxKeySessions);
-  // Rides grow to the limits over the first weeks, and stay there until the taper.
-  const growWeeks = Math.max(1, (totalWeeks - phases.taper) * 0.6);
 
   // Sorting out thousands of workouts once keeps the sliders smooth.
   const usable = library.filter((w) => !w.isTrainerTest && w.durationMin > 0);
@@ -564,16 +631,13 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     includeRampTest && Object.values(dayMinutes).some((m) => m >= rampWorkout.durationMin);
   let prevDayWasKey = false;
 
-  for (let wk = 0; wk < totalWeeks; wk++) {
-    let phase = "Base";
+  const outline = Array.from({ length: totalWeeks }, (_, wk) => {
+    let phase = "Taper";
     if (wk < phases.base) phase = "Base";
     else if (wk < phases.base + phases.build) phase = "Build";
     else if (wk < phases.base + phases.build + phases.specialty) phase = "Specialty";
-    else phase = "Taper";
-
     const isDeload = phase !== "Taper" && (wk + 1) % cycleLen === 0;
     const weekRole = phase === "Taper" ? "Taper" : isDeload ? "Deload" : "Build";
-    const progStep = weekRole === "Deload" ? -0.5 : Math.min(2.2, wk * 0.25);
 
     let keyFocus;
     if (phase === "Base") {
@@ -590,7 +654,24 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     } else {
       keyFocus = ["threshold", "recovery", "endurance"];
     }
+    return { phase, weekRole, keyFocus };
+  });
+  // Ride length stays the same, so a plan gets harder through its intervals. Each kind
+  // of ride starts at the rider's level and takes one step in each week that has it.
+  const progressOf = (cat, wk) => {
+    const has = ({ weekRole, keyFocus }) =>
+      weekRole === "Build" &&
+      (!PROGRESS[cat] || keyFocus.slice(0, shape.hard.length).includes(cat));
+    const total = outline.filter(has).length;
+    const done = outline.slice(0, wk).filter(has).length;
+    const from = Math.max(0, Math.min(0.6, ((levels[cat] ?? levels.endurance ?? 3) - 1) / 9));
+    const step = Math.min(1 / 7, (1 - from) / Math.max(1, total - 1));
+    return Math.min(1, from + Math.min(done, Math.max(0, total - 1)) * step);
+  };
+  const last = {};
 
+  for (let wk = 0; wk < totalWeeks; wk++) {
+    const { phase, weekRole, keyFocus } = outline[wk];
     let hardDays = 0;
     const weekDays = [];
     for (let offset = 0; offset < 7; offset++) {
@@ -614,42 +695,46 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         hardDays++;
         prevDayWasKey = true;
         planMap[dk] = rampWorkout.id;
-        dayMeta[dk] = { id: rampWorkout.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", targetLevel: 5.0, isRampTest: true };
+        dayMeta[dk] = { id: rampWorkout.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", isRampTest: true };
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: rampWorkout, slot: "Ramp Test" });
         continue;
       }
 
+      // Easy weeks and the taper are easier, not shorter.
       let cat = "endurance";
-      let dur = limit;
       if (weekRole === "Deload") {
-        cat = role === "KEY_1" || role === "LONG" ? "endurance" : "recovery";
-        dur = Math.max(30, Math.round((dur * 0.65) / 15) * 15);
+        if (role !== "KEY_1" && role !== "LONG") cat = "recovery";
       } else if (weekRole === "Taper") {
         const isLastDays = wk === totalWeeks - 1 && offset >= 4;
         cat = isLastDays ? "recovery" : role === "KEY_1" ? keyFocus[0] : "endurance";
-        dur = Math.max(30, Math.round((dur * (isLastDays ? 0.5 : 0.65)) / 15) * 15);
-      } else {
-        if (role.startsWith("KEY_")) cat = keyFocus[role.at(-1) - 1];
-        const share = Math.min(1, 0.75 + (0.25 * wk) / growWeeks);
-        dur = Math.max(30, Math.round((dur * share) / 15) * 15);
+      } else if (role.startsWith("KEY_")) {
+        cat = keyFocus[role.at(-1) - 1];
       }
 
       // Hard cross-day spacing guardrail: never place two key-stress rides back to back
-      const wantsKey = ["sweet", "threshold", "vo2", "anaerobic", "sprint"].includes(cat);
+      const wantsKey = HARD.includes(cat);
       if ((rampDue || prevDayWasKey || hardDays >= maxKeySessions) && wantsKey) {
         cat = "endurance";
       }
 
-      const baseLvl = levels[cat] ?? levels.endurance ?? 3.0;
-      const targetLvl = +Math.max(1.0, Math.min(9.0, baseLvl + progStep)).toFixed(1);
       // Enforce limits on actual workouts, including all category fallbacks.
       const hardAllowed = !rampDue && !prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload";
       const fits = (w) => w.durationMin <= limit && (hardAllowed || !w.isKeyStress);
-      const picked = pickWorkout(inCategory, fits, cat, dur, targetLvl, recentIds.slice(-6));
-      if (picked) {
+      const [found, foundIn] = pickWorkout({
+        inCategory,
+        fits,
+        category: cat,
+        limit,
+        aim: (c) => aimFor(c, limit, progressOf(c, wk), weekRole),
+        recentIds: recentIds.slice(-6),
+        last: weekRole === "Build" ? last : {},
+      });
+      if (found) {
+        const picked = fitWorkout(found, limit);
+        if (weekRole === "Build" && PROGRESS[foundIn]) last[foundIn] = intervalEffort(found, foundIn);
         if (picked.isKeyStress) hardDays++;
         if (picked.zone <= 2) cat = picked.zone === 1 ? "recovery" : "endurance";
-        recentIds.push(picked.id);
+        recentIds.push(found.id);
         planMap[dk] = picked.id;
         prevDayWasKey = Boolean(picked.isKeyStress);
         const slotLabel =
@@ -660,7 +745,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
               : cat === "recovery"
                 ? "Recovery"
                 : "Endurance";
-        dayMeta[dk] = { id: picked.id, phase, week: wk + 1, weekRole, slot: slotLabel, targetLevel: targetLvl };
+        dayMeta[dk] = { id: picked.id, phase, week: wk + 1, weekRole, slot: slotLabel };
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: picked, slot: slotLabel });
       } else {
         prevDayWasKey = false;

@@ -608,6 +608,9 @@ function evaluate(w, b, levels) {
   return score;
 }
 
+/** The id in the library of a workout that `fitWorkout` in training.mjs made longer. */
+export const libraryId = (id) => String(id).replace(/@\d+$/, "");
+
 export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
 export function alternativesFor(library, anchor, kind = "Similar") {
@@ -631,7 +634,7 @@ export function alternativesFor(library, anchor, kind = "Similar") {
     workSeconds(w, focus === "sweet" ? "sweet" : anchor.zone) / w.durationSec;
   const rows = [];
   for (const w of library) {
-    if (w.id === anchor.id || category(w) !== focus || isTest(w)) continue;
+    if (w.id === libraryId(anchor.id) || category(w) !== focus || isTest(w)) continue;
     const seconds = w.durationSec - anchor.durationSec;
     const level = w.level - anchor.level;
     if (

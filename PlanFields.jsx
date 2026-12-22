@@ -82,7 +82,7 @@ export function DayFields({ plan }) {
         <Slide
           key={day}
           label={DAY_NAMES[day]}
-          text={"Up to " + span(plan.limits[day])}
+          text={span(plan.limits[day])}
           value={plan.limits[day]}
           min={30}
           max={300}
@@ -170,7 +170,7 @@ export function HowBuilt({ preview }) {
       {long !== undefined && <Row label="Long ride" value={DAY_NAMES[long]} />}
       {hard.length > 0 && <Row label="Harder rides" value={dayNames(hard)} />}
       <Row label="Easy week" value={nth[easyEvery]} />
-      <Row label="Rides get longer" note="Up to your limits" />
+      <Row label="Same ride length" note="Intervals get longer and harder" />
     </>
   );
 }

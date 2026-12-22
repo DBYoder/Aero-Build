@@ -5,6 +5,7 @@ import { Sheet } from "./AndroidShell";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
+import { findWorkout } from "./training.mjs";
 
 const at = (key) => new Date(key + "T12:00:00");
 const format = (key, options) => at(key).toLocaleDateString(undefined, options);
@@ -32,7 +33,7 @@ export default function MobileCalendar({
 }) {
   const [selected, select] = useState(today);
   const [open, setOpen] = useState("");
-  const find = (id) => library.find((w) => w.id === id);
+  const find = (id) => findWorkout(library, id);
   const day = (key) => ({
     key,
     plan: find(plans[key]),
