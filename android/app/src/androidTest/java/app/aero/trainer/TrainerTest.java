@@ -107,9 +107,10 @@ public class TrainerTest {
         assertEquals("the scan goes on", "true", app.run("document.body.textContent.includes('Scanning…')"));
     }
 
-    /** Lets go of both, so the next test can find them. */
+    /** Lets go of both, so the next test can find them. The app refuses this until the trainer is released. */
     private static void forget(AppScreen app) throws Exception {
-        app.await("(async () => { for (const kind of ['trainer', 'belt']) await __aeroService.call('connect', { kind, address: '' });" +
+        app.await("(async () => { while ((await __aeroService.call('status')).owner) await new Promise((r) => setTimeout(r, 200));" +
+            " for (const kind of ['trainer', 'belt']) await __aeroService.call('connect', { kind, address: '' });" +
             " return Object.keys((await __aeroService.call('status')).wanted).length; })()", "0", 30);
     }
 
