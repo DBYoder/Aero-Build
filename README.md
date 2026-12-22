@@ -24,7 +24,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 ## Linux beta 0.4.6
 
-- Open **Devices & Plex** or press **Q → Sensors** during a ride. Quick settings pauses the workout. Wake your sensors, scan Bluetooth or ANT+, and connect each device once. Scan results expire after a minute. Use the four source selectors to check which device reports each live value. Only Automatic can fall back to another device.
+- Open **Devices & Plex** or press **Q → Sensors** during a ride. Quick settings pauses the workout. Wake your sensors, scan Bluetooth or ANT+, and connect each device once. A Bluetooth scan goes on for two minutes, or until you stop it, and you can connect devices while it runs. Its results stay for another minute. Aero remembers connected sensors and reconnects them the next time it starts. Use the four source selectors to check which device reports each live value. Only Automatic can fall back to another device.
 - For a KICKR and a separate crank meter, assign the KICKR as Trainer and the crank as Power meter. Choose Power meter under Cadence. ERG lets you choose which power to record. PowerMatch uses meter power and adjusts resistance only after a stable comparison. Leave the head unit in recording mode with ANT+ where supported.
 - Find **Trainer Check** under **Workout Library → Workout source → Trainer tests**. The three original 15, 30 and 45 minute rides are included offline. See the [sensor test guide](docs/sensor-tests.md) for the comparison protocol, source references and remaining hardware checks.
 
@@ -57,7 +57,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 - **Settings** lets you turn off the second Plex screen and open the FIT folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
 - The Xbox left stick follows the D-pad. Scan Bluetooth and use auto-link for Zwift Ride or Play. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.
 
-- During setup, Aero keeps missing sensor assignments for up to 20 minutes. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
+- Aero looks for a missing sensor for up to 20 minutes. After that, scan again or select **Retry** to bring it back. Disconnect a sensor to forget it. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
 - An interrupted ride reopens paused at its recorded FTP. You can also save the recorded portion without reconnecting the trainer.
 - **Devices & Plex** can swap the workout and media displays. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
 - Duration, intensity factor (IF) and training stress score (TSS) filters start at **Off**. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.

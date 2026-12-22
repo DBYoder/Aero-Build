@@ -571,20 +571,20 @@ try {
   assert.equal(calls.at(-1), null);
   await key("Q");
   await w.getByRole("dialog").waitFor();
-  await w.route("**/api/scan", (r) =>
-    r.fulfill({
-      json: {
-        spare: {
-          name: "Spare strap",
-          source: "Live",
-          roles: ["belt"],
-          rssi: -57,
-        },
-        pedals: {name:"Pedals",source:"Live",roles:["power"],rssi:-55},
-        nearby: { name: "Nearby TV", source: "Live", roles: [] },
+  await w.route("**/api/scan", (r) => {
+    const { on } = r.request().postDataJSON();
+    state.scanning = on;
+    state.found = {
+      spare: {
+        name: "Spare strap",
+        source: "Live",
+        roles: ["belt"],
+        rssi: -57,
       },
-    }),
-  );
+      nearby: { name: "Nearby TV", source: "Live", roles: [] },
+    };
+    return r.fulfill({ json: state });
+  });
   await w.route("**/api/connect", (r) => {
     assert.equal(state.owner, false);
     if (r.request().postDataJSON().address === "pedals") {
@@ -608,8 +608,13 @@ try {
   await click("Replace Heart rate with Spare strap");
   await waitText("Live · Spare strap");
   assert.equal(calls.at(-1), null);
+  // The scan went on, and hears a sensor that woke up late.
+  await waitText("Scanning Bluetooth…");
+  state.found.pedals = {name:"Pedals",source:"Live",roles:["power"],rssi:-55};
   await click("Connect Pedals");
   await waitText("197 W");
+  await click("Stop scan");
+  await clickWait(w, "Scan Bluetooth");
   await w.getByLabel("Power source", {exact:true}).selectOption("powerB");
   await click("Use this meter for PowerMatch");
   await w.waitForFunction(() =>

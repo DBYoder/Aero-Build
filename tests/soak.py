@@ -49,7 +49,8 @@ async def setup():
         if age > SETUP_WINDOW + 1:
             break
         await asyncio.sleep(1)
-    assert "belt" not in t.wanted
+    # It is still remembered, but its channel is free.
+    assert "belt" in t.wanted and "belt" not in t.clients
     belt.disconnect.assert_awaited_once()
     assert not t.status()["waiting"]
     link._transfer.assert_not_awaited()
