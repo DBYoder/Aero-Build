@@ -274,10 +274,10 @@ function AeroTrainerApp({ notice, onRestore }) {
   const retries = useRef(0);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [custom, setCustom] = useState([]);
-  const imported = useRef([]);
+  const imported = useRef(null); // Until they are loaded, nothing is known to have changed.
   /** `changed` is for what the rider did, here or on a computer in the home network. */
   function showImported(rows, changed) {
-    if (changed) noteWorkouts(imported.current, rows);
+    if (changed && imported.current) noteWorkouts(imported.current, rows);
     imported.current = rows;
     setCustom(rows);
   }
