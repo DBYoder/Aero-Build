@@ -23,25 +23,6 @@ public class ScreensTest {
     private static final String TITLE = "document.querySelector('h1')?.textContent";
     private static final String PLAY = "document.querySelector('.ride-play')?.textContent.trim()";
 
-    /** A trainer that follows its target, so a ride can start without Bluetooth. */
-    private static final String TRAINER = """
-        (() => {
-          const real = __aeroService.call;
-          let target = null;
-          __aeroService.call = async (op, body = {}) => {
-            if (op !== 'status' && op !== 'control') return real(op, body);
-            if (op === 'control') target = body.watts;
-            const watts = target ?? 96;
-            return { ...(await real('status', {})), watts, rpm: 88, hr: 147, kph: 31.4, target,
-              owner: target != null, devices: { trainer: 'Test trainer' }, wanted: { trainer: 'x' },
-              raw: { trainer: { watts, rpm: 88, kph: 31.4 } },
-              sources: { watts: 'trainer', rpm: 'trainer', kph: 'trainer' },
-              features: { erg: true, grade: true, resistance: true },
-              ageMs: {}, powerAgeMs: { trainer: 100 }, powerFrame: null, fitDir: '' };
-          };
-          window.sameApp = true;
-        })()""";
-
     /** Controls and tiles of the ride screen that are cut off or outside the display. */
     private static final String CUT_OFF = """
         [...document.querySelectorAll('.ride-tile, .ride-power, .ride-chart, .ride-status, .ride button')]
@@ -80,11 +61,11 @@ public class ScreensTest {
     public void aRideSurvivesTurningAndBack() throws Exception {
         try (AppScreen app = new AppScreen()) {
             app.turn(false);
-            app.run(TRAINER);
+            app.simulateTrainer();
             assertEquals("false false", rideWindow(app));
             app.run(String.format(BUTTON, "Library") + ".click()");
-            app.waitFor("Boolean(" + String.format(BUTTON, "Ride Now") + ")", "true");
-            app.run(String.format(BUTTON, "Ride Now") + ".click()");
+            app.waitFor("Boolean(" + String.format(BUTTON, "Ride now") + ")", "true");
+            app.run(String.format(BUTTON, "Ride now") + ".click()");
             app.waitFor(PLAY, "\"Start\"");
             waitForRideWindow(app, "true true");
             assertEquals("\"\"", app.run(CUT_OFF));
@@ -94,11 +75,7 @@ public class ScreensTest {
             app.waitFor(TITLE, "\"Library\"");
             waitForRideWindow(app, "false false");
 
-            app.run(String.format(BUTTON, "Ride Now") + ".click()");
-            app.waitFor(PLAY, "\"Start\"");
-            app.waitFor("document.querySelector('.ride-play').disabled", "false");
-            app.tap("document.querySelector('.ride-play')");
-            app.waitFor(PLAY, "\"Pause\"");
+            app.startRide();
             app.picture("Ride portrait");
             app.turn(true);
             app.picture("Ride landscape");

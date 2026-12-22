@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
+import { android } from "./platform.mjs";
 import { api } from "./services.mjs";
 
 // The desktop saves keys with the OS keyring, the Android app with its Keystore.
-const onPhone = () => window.aero?.platform === "android";
-const saveLabel = () => (onPhone() ? "Save on this phone" : "Save to OS vault");
+const saveLabel = android ? "Save on this phone" : "Save to OS vault";
+export const here = android ? "this phone" : "this computer";
 const initial = { provider: "Local", providers: {}, intervals: "" };
 export function useProviders(notify) {
   const [data, update] = useState(initial);
@@ -95,7 +96,7 @@ export function useProviders(notify) {
         notify(
           clear
             ? "Stored keys removed"
-            : onPhone()
+            : android
               ? "Keys saved on this phone"
               : "Provider settings saved in the OS vault",
         );
@@ -108,8 +109,20 @@ export function useProviders(notify) {
       );
     }
   }
+  /** Save on the phone without a button. `next` also changes the settings. */
+  async function keep(next = data) {
+    if (next === saved || next === initial) return;
+    if (next !== data) set(next);
+    try {
+      if (await window.aero.save(next)) setSaved(next);
+      else notify("Keys last until you close Aero");
+    } catch {
+      notify("Could not save your keys");
+    }
+  }
   return {
     data,
+    keep,
     restored,
     saved: data === saved,
     set,
@@ -145,7 +158,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
               Gemini: "Google Gemini",
               OpenAI: "OpenAI",
               Anthropic: "Anthropic",
-              Ollama: "Ollama • on this computer",
+              Ollama: "Ollama • on " + here,
               Compatible: "OpenAI-compatible API",
             }).map(([v, label]) => (
               <option key={v} value={v}>
@@ -161,10 +174,17 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
                 API base URL
                 <input
                   className="field"
+                  // The phone's keyboard for addresses. It doesn't capitalize or correct.
+                  type={android ? "url" : "text"}
                   value={s.endpoint || ""}
                   onChange={(e) => patch({ endpoint: e.target.value, key: "" })}
                   placeholder="https://your-server/v1"
                 />
+                {android && (
+                  <span className="text-slate-400">
+                    Use https. Plain http works only for a server on this phone.
+                  </span>
+                )}
               </label>
             )}
             {provider !== "Ollama" && (
@@ -183,6 +203,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
               Model ID
               <input
                 className="field"
+                autoCapitalize="none"
                 value={s.model || ""}
                 onChange={(e) => patch({ model: e.target.value })}
                 placeholder={
@@ -208,9 +229,9 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
         )}
         <p className="text-slate-400 leading-5">
           {provider === "Local"
-            ? "Your note stays on this computer."
+            ? `Your note stays on ${here}.`
             : provider === "Ollama"
-              ? "Requires a running Ollama server and an installed model."
+              ? `Requires a running Ollama server and an installed model${android ? " on this phone" : ""}.`
               : "Ask Coach sends your note to the selected provider. Test sends a 45-minute sample request."}{" "}
           Workout matching stays local.
         </p>
@@ -228,7 +249,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
           />
         </label>
         {vault && !p.saved && data.intervals?.trim() && (
-          <p className="text-amber-200">Session only until you select {saveLabel()} below.</p>
+          <p className="text-amber-200">Session only until you select {saveLabel} below.</p>
         )}
         <label className="flex gap-2 items-center">
           <input
@@ -262,7 +283,7 @@ export function ProviderPanel({ p, vault, sync, syncing, syncMessage }) {
             className="action text-emerald-300"
             onClick={() => p.save(false)}
           >
-            {saveLabel()}
+            {saveLabel}
           </button>
         )}
         <button className="action" onClick={() => p.save(true)}>

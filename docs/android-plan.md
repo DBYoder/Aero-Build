@@ -2,6 +2,8 @@
 
 Draft, December 2026. Based on Aero 0.4.8 (`e1a5f30`).
 
+**Update:** the app now has everything in phases 0 to 4, including the parts that this plan left for later: ANT+ over a USB stick, Zwift controllers and background rides. What's missing is testing on real hardware. See [mobile/README.md](../mobile/README.md). The plan below is unchanged.
+
 ## Summary
 
 - **Recommended path:** host the existing React UI in a Capacitor app and port the local Python service to TypeScript, behind the existing `api(op, body)` call in `services.mjs`. Start with Bluetooth only: FTMS trainers, Cycling Power meters, heart rate straps, and speed and cadence sensors. Leave ANT+, Plex and HTPC, and Zwift Play for later.

@@ -1,6 +1,6 @@
 // The Android back button. The newest open screen or sheet takes the press.
 // mobile/install.ts leaves the app when nothing here does.
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const handlers = [];
 
@@ -16,7 +16,8 @@ if (typeof window !== "undefined")
 export function useBack(active, onBack) {
   const handler = useRef(onBack);
   handler.current = onBack;
-  useEffect(() => {
+  // Ready before the screen shows. Otherwise a quick press reaches the one behind.
+  useLayoutEffect(() => {
     if (!active) return;
     handlers.push(handler);
     return () => {

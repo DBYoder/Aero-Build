@@ -1,8 +1,10 @@
 // In-app replacement for the desktop's local HTTP service (aero.py api()).
 // Same operation names and response shapes, so the screens stay unchanged.
+import { fitExport } from "./fit.ts";
+import type { Finder } from "./finder.ts";
+import type { Blocker } from "./pairing.ts";
 import { Refusal, type Trainer } from "./trainer.ts";
 
-const LATER = "Not available in the Android preview yet";
 
 const title = (op: string) =>
   op.replace(/(^|[^a-z])([a-z])/g, (_, before, c) => before + c.toUpperCase());
@@ -13,24 +15,50 @@ export function createService(
     record,
     intervals,
     catalog,
+    coach,
+    pairing,
+    finder,
   }: {
     record: (body: Record<string, any>) => Promise<unknown>;
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
     catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
+    coach: (body: Record<string, any>) => Promise<unknown>;
+    pairing: (fix?: Blocker) => Promise<{ blocker: Blocker }>;
+    finder?: Finder;
   },
 ) {
+  const status = () => ({ ...trainer.status(), ...finder?.status(), fitDir: "" });
+
+  /** The left half of a Zwift Ride reports the buttons of both sides. */
+  async function linkLeftHalf(right: string) {
+    const { listing, wanted } = trainer;
+    if (listing[right]?.zwiftKind !== "rideRight") return;
+    const left = Object.keys(listing).find((a) => listing[a].zwiftKind === "rideLeft");
+    if (left && wanted.playLeft !== left)
+      await trainer.connect("playLeft", left).catch(() => {});
+  }
+
   async function handle(op: string, body: Record<string, any>) {
     switch (op) {
       case "status":
         break;
       case "scan":
-        return trainer.scan(body.protocol ?? "ble");
+        if (body.protocol === "ant") return trainer.scan();
+        if (body.on && trainer.owner) throw new Refusal("Pause before scanning");
+        await finder?.scan(body.on);
+        break;
       case "connect":
         await trainer.connect(body.kind, body.address);
+        if (body.kind === "playRight") await linkLeftHalf(body.address);
         break;
-      case "connect-zwift":
-        return { ...trainer.status(), linked: [], fitDir: "" };
+      case "connect-zwift": {
+        const linked = await trainer.linkZwift();
+        return { ...status(), linked };
+      }
+      case "bluetooth":
+        return pairing(body.fix);
       case "route":
+        if (!trainer.owner) await trainer.foreground();
         trainer.configure(body);
         break;
       case "control": {
@@ -38,7 +66,7 @@ export function createService(
           start: body.start === true,
           motion: body.motion,
         });
-        return { ...trainer.status(), powerFrame, fitDir: "" };
+        return { ...status(), powerFrame };
       }
       case "record":
         return record(body);
@@ -52,12 +80,15 @@ export function createService(
       case "activities":
         return intervals(op, body);
       case "fit":
+        return fitExport(
+          (await record({ action: "get", id: body.id })) as Record<string, any> | null,
+        );
       case "coach":
-        throw new Refusal(LATER);
+        return coach(body);
       default:
         throw new Refusal("Unknown operation");
     }
-    return { ...trainer.status(), fitDir: "" };
+    return status();
   }
 
   return {

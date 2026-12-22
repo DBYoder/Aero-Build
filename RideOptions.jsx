@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Choice, Slide, Switch } from "./Menu.jsx";
 import { signals, requiredMetric } from "./motion.mjs";
+import { android } from "./platform.mjs";
 
 let context;
 export async function enableAudio() {
@@ -55,6 +57,54 @@ export function RideOptions({ profile, setProfile, route, quick = false }) {
     setProfile((prev) => ({ ...prev, ...values }));
   }
   const metric = requiredMetric(route);
+  if (android) {
+    const volume = profile.cueVolume ?? 65;
+    return (
+      <>
+        {!quick && (
+          <Switch
+            label="Countdown sounds"
+            checked={profile.audioCues !== false}
+            onChange={(on) => patch({ audioCues: on })}
+          />
+        )}
+        <Slide
+          label="Volume"
+          text={volume + "%"}
+          value={volume}
+          min={5}
+          max={100}
+          step={5}
+          onChange={(value) => patch({ cueVolume: value })}
+        >
+          <button type="button" className="menu-action" onClick={preview}>
+            Test
+          </button>
+        </Slide>
+        {error && <p role="alert" className="menu-status">{error}</p>}
+        <Switch
+          label="Auto-start"
+          note="After 10 s of riding"
+          checked={profile.autoStart}
+          onChange={(on) => patch({ autoStart: on })}
+        />
+        <Switch
+          label="Auto-resume"
+          note="After 5 s of riding"
+          checked={profile.autoResume}
+          onChange={(on) => patch({ autoResume: on })}
+        />
+        {(profile.autoStart || profile.autoResume) && metric === "watts" && (
+          <Choice
+            label="Detect riding by"
+            value={profile.motionSignal || "watts"}
+            options={Object.entries(signals)}
+            onChange={(value) => patch({ motionSignal: value })}
+          />
+        )}
+      </>
+    );
+  }
   return (
     <div className="space-y-3">
       {!quick && (

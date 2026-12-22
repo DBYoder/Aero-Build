@@ -27,6 +27,25 @@ jobs:
       - run: npm run check:mobile
       - run: node --test tests/mobile-*.test.mjs
       - run: npm run android:sync
+      # Without the secrets every build gets a throwaway key, and then a new build
+      # can't be installed over an old one. See docs/android-release.md.
+      - name: Get the signing key
+        env:
+          KEYSTORE: ${{ secrets.AERO_KEYSTORE }}
+          PASSWORD: ${{ secrets.AERO_KEYSTORE_PASSWORD }}
+        run: |
+          file="$RUNNER_TEMP/aero.jks"
+          if [ -n "$KEYSTORE" ]; then
+            base64 -d <<< "$KEYSTORE" > "$file"
+          else
+            echo "::notice::No AERO_KEYSTORE secret. This build uses a throwaway signing key."
+            PASSWORD=$(openssl rand -hex 16)
+            echo "::add-mask::$PASSWORD"
+            keytool -genkeypair -keystore "$file" -storepass "$PASSWORD" -alias aero \
+              -keyalg RSA -keysize 2048 -validity 365 -dname CN=Throwaway
+          fi
+          echo "AERO_KEYSTORE=$file" >> "$GITHUB_ENV"
+          echo "AERO_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: android
       - name: Inspect APK
@@ -60,6 +79,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install "bumble[android]==0.0.236" $(grep -E "^(aiohttp|cryptography)==" requirements.txt)
       - run: npm ci
       - run: npm run android:sync
       - name: Allow hardware acceleration
@@ -74,10 +97,20 @@ jobs:
           arch: x86_64
           profile: pixel_7
           working-directory: android
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
-      # Gradle also passes when no test ran. grep fails if none are listed.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -packet-streamer-endpoint default
+          # A simulated trainer and strap join the emulator's Bluetooth.
+          script: |
+            adb shell svc bluetooth enable
+            nohup python ../tests/virtual_trainer.py > "$RUNNER_TEMP/trainer.log" 2>&1 &
+            PYTHONPATH=.. nohup python ../tests/sync_server.py > "$RUNNER_TEMP/sync.log" 2>&1 &
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.trainer=virtual -Pandroid.testInstrumentationRunnerArguments.computer=10.0.2.2
+      - name: Virtual trainer and computer logs
+        if: always()
+        run: tail -n 60 "$RUNNER_TEMP/trainer.log" "$RUNNER_TEMP/sync.log"
+      # Gradle hides why a test failed, and also passes when no test ran. grep fails if none are listed.
       - name: List device tests
-        run: find android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | grep -oE '<(testsuite|testcase) [^>]*>'
+        if: always()
+        run: find android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | grep -A3 -E '<(testsuite|testcase|failure)[ >]' | grep -vE '</|^--|^\s+at (androidx?\.|org\.|java\.)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

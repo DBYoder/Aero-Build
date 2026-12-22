@@ -65,7 +65,7 @@ const telemetry = {
   hr: "Heart rate",
   kph: "Speed",
 };
-const choices = {
+export const sourceChoices = {
   watts: ["trainer", ...meterRoles],
   rpm: ["auto", "trainer", ...meterRoles, "combined", "cadence"],
   hr: ["auto", "belt", "trainer"],
@@ -106,9 +106,9 @@ function remember(key, data) {
 export function useHardware(notify, active) {
   const [state, setState] = useState(empty);
   const [busy, setBusy] = useState("");
+  const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [found, setFound] = useState({});
-  const [last, setLast] = useState({});
   const scanExpiry = useRef(null);
   useEffect(() => () => clearTimeout(scanExpiry.current), []);
   const [desktop, setDesktop] = useState({
@@ -151,10 +151,12 @@ export function useHardware(notify, active) {
     let stop = false,
       t;
     async function poll() {
+      let live = active;
       try {
-        await refresh();
+        const { scanning, connecting } = await refresh();
+        live ||= scanning || connecting.length > 0;
       } catch {}
-      if (!stop) t = setTimeout(poll, active ? 900 : 3000);
+      if (!stop) t = setTimeout(poll, live ? 900 : 3000);
     }
     poll();
     return () => {
@@ -210,6 +212,15 @@ export function useHardware(notify, active) {
       lock.current = false;
     }
   }
+  // Devices arrive in the status while the scan goes on.
+  async function listen(on) {
+    setError("");
+    try {
+      update(await api("scan", { protocol: "ble", on }));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   function scan(protocol) {
     return work(
       "Scanning " + (protocol === "ble" ? "Bluetooth" : "ANT+"),
@@ -237,13 +248,9 @@ export function useHardware(notify, active) {
     return work(
       (address ? "Connecting " : "Disconnecting ") + roleNames[kind],
       async () => {
-        const data = await api("connect", { kind, address });
+        setPending(address);
+        const data = await api("connect", { kind, address }).finally(() => setPending(""));
         update(data);
-        const next = { ...last };
-        if (address)
-          next[kind] = { address, name: found[address]?.name || last[kind]?.name || address };
-        else delete next[kind];
-        setLast(next);
         if (address) setFound((rows) => {
           const next = { ...rows };
           delete next[address];
@@ -270,13 +277,14 @@ export function useHardware(notify, active) {
   return {
     state,
     busy,
+    pending,
     error,
     scan,
+    listen,
     route,
     connect,
     autoLinkZwift,
-    found,
-    last,
+    found: { ...found, ...state.found },
     desktop,
     lastKey,
     configure,
@@ -308,12 +316,14 @@ export function readiness(s) {
     )
   )
     return "Waiting for sensor setup";
+  if (android && mode !== "free" && !s.devices.trainer && s.wanted.trainer)
+    return "Waiting for " + s.names.trainer;
   if (mode !== "free" && !s.devices.trainer && s.errors?.trainer)
     return s.wanted?.trainer
       ? "Trainer offline • Retry in Sensors"
       : "Trainer connection failed • scan again";
   if (mode !== "free" && !s.devices.trainer && s.wanted?.trainer)
-    return "Trainer assigned • not connected";
+    return "Waiting for " + (s.names?.trainer || "the trainer");
   if (mode !== "free" && !s.devices.trainer)
     return "Connect a trainer or choose Free ride";
   if (mode !== "free" && !s.raw.trainer)
@@ -451,14 +461,15 @@ function DeviceRow({ id, row, hw }) {
   );
 }
 export function SensorPanel({ hw, imperial }) {
-  const { state: s, busy, route, scan, found, last } = hw;
+  const { state: s, busy, route, scan, found } = hw;
   const [all, setAll] = useState(false);
   const [filter, setFilter] = useState("");
   const [scanned, setScanned] = useState(false);
   function discover(protocol) {
     setAll(false);
     setScanned(true);
-    scan(protocol);
+    if (protocol === "ble") hw.listen(true);
+    else scan(protocol);
   }
   const available = Object.entries(found).filter(
     ([id]) => !Object.values(s.wanted).includes(id),
@@ -488,7 +499,7 @@ export function SensorPanel({ hw, imperial }) {
     <div className="space-y-4">
       <Card title="Connections" icon={Bluetooth}>
         <div className="grid grid-cols-2 gap-2">
-          {Object.entries(choices).map(([k, opts]) => {
+          {Object.entries(sourceChoices).map(([k, opts]) => {
             const source = s.sources[k];
             const pinned = r[k] !== "auto";
             const noPower = k === "watts" && requiredMetric(r) !== "watts";
@@ -595,7 +606,7 @@ export function SensorPanel({ hw, imperial }) {
                     : "text-amber-300"
                 }
               >
-                {s.devices[kind] || last[kind]?.name || id}
+                {s.devices[kind] || s.names?.[kind] || id}
               </span>
               <span className="text-xs text-slate-300 pl-2">
                 {Object.entries(s.raw[kind] || {})
@@ -664,11 +675,11 @@ export function SensorPanel({ hw, imperial }) {
         </div>
         <div className="flex gap-2 items-center flex-wrap">
           <button
-            onClick={() => discover("ble")}
+            onClick={() => (s.scanning ? hw.listen(false) : discover("ble"))}
             disabled={!!busy}
             className="action inline-flex gap-1 items-center"
           >
-            <Bluetooth size={14} /> Scan Bluetooth
+            <Bluetooth size={14} /> {s.scanning ? "Stop scan" : "Scan Bluetooth"}
           </button>
           <button
             className="action inline-flex gap-1 items-center"
@@ -697,13 +708,13 @@ export function SensorPanel({ hw, imperial }) {
             {s.ant ? "USB receiver detected" : "No ANT+ receiver"}
           </span>
         </div>
-        {busy && (
+        {(busy || s.scanning) && (
           <div
             role="status"
             className="text-emerald-300 flex gap-2 text-xs items-center"
           >
             <RefreshCw size={14} className="animate-spin" />
-            {busy}…
+            {busy || "Scanning Bluetooth"}…
           </div>
         )}
         {[
@@ -726,7 +737,7 @@ export function SensorPanel({ hw, imperial }) {
               {e}
             </p>
           ))}
-        {scanned && !busy && !sensors.length && !hw.error && (
+        {scanned && !busy && !s.scanning && !sensors.length && !hw.error && (
           <p className="text-xs text-slate-300">
             No other matching sensors found. Wake the device and scan again.
           </p>
@@ -827,7 +838,7 @@ export function SensorPanel({ hw, imperial }) {
     </div>
   );
 }
-const commands = {
+export const commands = {
   playPause: "Play / pause",
   back: "Back",
   left: "Extend 1 min",
@@ -1414,19 +1425,15 @@ export default function Devices({ hw, profile, openSetup, openControls }) {
     <div className="grid xl:grid-cols-2 gap-5">
       <SensorPanel hw={hw} imperial={profile.imperial} />
       <div className="space-y-4">
-        {!android && (
-          <>
-            <MediaPanel hw={hw} />
-            <button
-              className="action flex gap-2 items-center text-emerald-300"
-              onClick={openControls}
-            >
-              <Gamepad2 size={16} />
-              Controller & keyboard settings
-            </button>
-            <Diagnostics hw={hw} />
-          </>
-        )}
+        <MediaPanel hw={hw} />
+        <button
+          className="action flex gap-2 items-center text-emerald-300"
+          onClick={openControls}
+        >
+          <Gamepad2 size={16} />
+          Controller & keyboard settings
+        </button>
+        <Diagnostics hw={hw} />
         <button className="action text-cyan-300 flex gap-2" onClick={openSetup}>
           <Settings2 size={16} />
           AI & Intervals.icu settings

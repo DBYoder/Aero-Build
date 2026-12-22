@@ -1,0 +1,164 @@
+// The Android app's schedule and ride-complete sheets, and the card for an
+// interrupted ride.
+import React, { useState } from "react";
+import { Sheet } from "./AndroidShell";
+import { ZONES, formatTime } from "./IntervalProfileChart";
+import { DateRow, Row, Switch } from "./Menu.jsx";
+import { addDaysStr } from "./planner.mjs";
+
+export const shortDay = (key) =>
+  new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+export function ScheduleSheet({ workout, today, first, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(first >= today ? first : today);
+  const planned = library.find((w) => w.id === plans[day]);
+  return (
+    <Sheet
+      label={workout.name}
+      onClose={onClose}
+      footer={
+        <button disabled={!day || day < today} onClick={() => onAdd(day)}>
+          {planned && planned.id !== workout.id ? "Replace" : "Schedule"}
+        </button>
+      }
+    >
+      <div className="menu-rows">
+        <div className="week-picks" role="group" aria-label="Day">
+          {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
+            const other = library.find((w) => w.id === plans[key]);
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-label={shortDay(key) + (other ? ", " + other.name : "")}
+                aria-pressed={day === key}
+                onClick={() => setDay(key)}
+              >
+                {new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "narrow" })}
+                <b>{+key.slice(8)}</b>
+                <i style={{ background: other && ZONES[other.zone].color }} />
+              </button>
+            );
+          })}
+        </div>
+        <DateRow label="Date" value={day} min={today} onChange={setDay} />
+        {planned && planned.id !== workout.id && <Row label={planned.name} note="Planned that day" />}
+      </div>
+    </Sheet>
+  );
+}
+
+const efforts = [
+  [2, "Easy"],
+  [4, "Moderate"],
+  [6, "Hard"],
+  [8, "Very hard"],
+  [10, "All out"],
+];
+const causes = [
+  ["sleep", "Sleep"],
+  ["nutrition", "Fueling"],
+  ["illness", "Illness"],
+  ["time", "Short on time"],
+  ["hardware", "Equipment"],
+];
+
+export function RideCompleteSheet({
+  ride,
+  ramp,
+  applyFtp,
+  setApplyFtp,
+  effort,
+  setEffort,
+  cause,
+  setCause,
+  saving,
+  uploads,
+  onSave,
+  onDiscard,
+}) {
+  const test = ride.workout.isRampTest;
+  return (
+    <Sheet
+      label="Ride complete"
+      footer={
+        <button disabled={saving} onClick={onSave}>
+          {uploads ? "Save and upload" : "Save"}
+        </button>
+      }
+    >
+      <p className="menu-note">{ride.workout.name}</p>
+      <dl className="ride-facts">
+        <div>
+          <dt>Time</dt>
+          <dd>{formatTime(ride.elapsedSec)}</dd>
+        </div>
+        <div>
+          <dt>Power</dt>
+          <dd>{ride.avgWatts ?? "—"} W</dd>
+        </div>
+        <div>
+          <dt>TSS</dt>
+          <dd>{ride.earnedTss ?? "—"}</dd>
+        </div>
+      </dl>
+      <div className="menu-rows">
+        <div className="picks" role="group" aria-label="Effort">
+          <span className="menu-label">Effort</span>
+          {efforts.map(([value, name]) => (
+            <button key={value} type="button" className="chip" aria-pressed={effort === value} onClick={() => setEffort(value)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        {!test && (
+          <div className="picks" role="group" aria-label="Anything wrong?">
+            <span className="menu-label">Anything wrong?</span>
+            {causes.map(([value, name]) => (
+              <button
+                key={value}
+                type="button"
+                className="chip"
+                aria-pressed={cause === value}
+                onClick={() => setCause(cause === value ? "" : value)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        {test && !ramp?.sufficientData && <Row label="Test not finished" note="Your FTP stays the same" />}
+        {test && ramp?.sufficientData && (
+          <Switch
+            label={`Use ${ramp.calculatedFtp} W as my FTP`}
+            note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+            checked={applyFtp}
+            onChange={setApplyFtp}
+          />
+        )}
+        <Row label="Discard ride" tone="danger" disabled={saving} onClick={onDiscard} />
+      </div>
+    </Sheet>
+  );
+}
+
+export function InterruptedRide({ ride, unfinished, onResume, onSave, onDiscard }) {
+  return (
+    <section className="menu-rows interrupted" aria-label="Unfinished ride">
+      <Row label="Unfinished ride" note={`${ride.workout.name} • ${formatTime(ride.samples.length)}`} />
+      <div className="picks">
+        {unfinished && (
+          <button type="button" className="chip chip-main" onClick={onResume}>
+            Resume
+          </button>
+        )}
+        <button type="button" className="chip" onClick={onSave}>
+          Save
+        </button>
+        <button type="button" className="chip" onClick={onDiscard}>
+          Discard
+        </button>
+      </div>
+    </section>
+  );
+}

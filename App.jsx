@@ -35,6 +35,14 @@ import {
 
 import Month from "./Month";
 import Planner from "./Planner.jsx";
+import MobileCalendar from "./MobileCalendar.jsx";
+import { InterruptedRide, RideCompleteSheet, ScheduleSheet, shortDay } from "./MobileDialogs.jsx";
+import MobileLibrary from "./MobileLibrary.jsx";
+import MobilePlanner from "./MobilePlanner.jsx";
+import MobileProfile from "./MobileProfile.jsx";
+import MobileDevices from "./MobileDevices.jsx";
+import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
+import MobileToday from "./MobileToday.jsx";
 import {
   defaultProgressionLevels,
   calculateRampTestResult,
@@ -53,8 +61,10 @@ import {
   selectedChips,
   overrideQuery,
 } from "./search.mjs";
-import { AppBar, FilterPanel, MoreOnScroll, NavBar } from "./AndroidShell";
-import { useBack } from "./back.mjs";
+import { AppBar, NavBar } from "./AndroidShell";
+import { FileSheet } from "./Files.jsx";
+import { PhonePanel } from "./PhoneSync.jsx";
+import { pressBack, useBack } from "./back.mjs";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
 import { withinRanges } from "./filters.mjs";
@@ -74,7 +84,7 @@ import Devices, {
   InputPanel,
   Diagnostics,
 } from "./Devices";
-import { ProviderPanel, useProviders } from "./Providers";
+import { here, ProviderPanel, useProviders } from "./Providers";
 import {
   dayKey,
   recommend,
@@ -150,7 +160,7 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 // Application shell
 // ============================================================================
-function AeroTrainerApp() {
+function AeroTrainerApp({ notice, onRestore }) {
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'library' | 'calendar' | 'devices' | 'profile'
   // On Android each tab keeps its scroll position, and tapping the open tab
   // returns to the top.
@@ -233,7 +243,12 @@ function AeroTrainerApp() {
   const displayWeight = +(profile.weightKg * (imperial ? lbs : 1)).toFixed(1);
 
   const [showApiPanel, setShowApiPanel] = useState(false);
-  useBack(showApiPanel && activeTab === "today", () => setShowApiPanel(false));
+  const [account, setAccount] = useState(""); // Android: "intervals" or "coach"
+  function openAccount() {
+    if (android) return setAccount("intervals");
+    setActiveTab("today");
+    setShowApiPanel(true);
+  }
 
   const [libSearch, setLibSearch] = useState("");
   const [libZones, setLibZones] = useState([]);
@@ -247,9 +262,12 @@ function AeroTrainerApp() {
     window.scrollTo(0, 0);
   }
   const [libSort, setLibSort] = useState("recommended");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   useBack(!!alternativeView && activeTab === "library", () => setAlternativeView(null));
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
+  const [addTo, setAddTo] = useState("");
+  useEffect(() => {
+    if (activeTab !== "library") setAddTo("");
+  }, [activeTab]);
   useBack(!!scheduleModalWorkout, () => setScheduleModalWorkout(null));
 
   // Active Live Workout Session & Post-Ride RPE Modal
@@ -261,12 +279,20 @@ function AeroTrainerApp() {
   const [applyRampFtp, setApplyRampFtp] = useState(false);
   const [importedFtp, setImportedFtp] = useState(null);
   usePadNavigation(!activeWorkoutSession, {
-    onBack: scheduleModalWorkout ? () => setScheduleModalWorkout(null) : null,
+    onBack: android
+      ? pressBack
+      : scheduleModalWorkout
+        ? () => setScheduleModalWorkout(null)
+        : null,
   });
 
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type, id: Date.now() });
     setTimeout(() => setToast((t) => (t && t.msg === msg ? null : t)), 3200);
+  }, []);
+
+  useEffect(() => {
+    if (notice) showToast(notice);
   }, []);
 
   const provider = useProviders(showToast);
@@ -306,7 +332,6 @@ function AeroTrainerApp() {
       });
       setCustom(data.rows);
       if (selected.length) {
-        setFiltersOpen(false);
         clearFilters();
         setSource("Local");
         setCustomMessage(
@@ -374,6 +399,18 @@ function AeroTrainerApp() {
         showToast("Could not open local recordings • " + e.message),
       );
   }, [showToast]);
+  // A sync with the phone or the computer adds rides and workouts.
+  const loadSynced = useCallback(() => {
+    recordings("logs")
+      .then((list) =>
+        // A ride that ended meanwhile may not be in the list yet.
+        setLogs((old) => [...old.filter((l) => !list.some((n) => n.id === l.id)), ...list]),
+      )
+      .catch(() => {});
+    api("import-files")
+      .then((result) => setCustom(result.rows))
+      .catch(() => {});
+  }, []);
   const [today, setToday] = useState(dayKey());
   useEffect(() => {
     const id = setInterval(() => setToday(dayKey()), 30000);
@@ -403,6 +440,9 @@ function AeroTrainerApp() {
     activeTab === "devices" || !!activeWorkoutSession,
   );
   const hardware = hw.state;
+  useEffect(() => {
+    if (hardware.synced) loadSynced();
+  }, [hardware.synced, loadSynced]);
   function launch(session) {
     if (!archiveReady) {
       showToast("Local recordings are still loading");
@@ -591,21 +631,25 @@ function AeroTrainerApp() {
     setPref(local);
     setSwap(false);
     if (localOnly || !note.trim() || provider.provider === "Local") {
-      setProviderStatus("Matched on this computer");
+      setProviderStatus(android ? "" : "Matched on " + here);
       return;
     }
     const req = new AbortController();
     question.current = req;
     setCoachThinking(true);
     setProviderStatus(
-      "Local results ready • Checking " + provider.provider + "…",
+      android
+        ? "Asking " + provider.provider + "…"
+        : "Local results ready • Checking " + provider.provider + "…",
     );
     try {
       const ai = await provider.ask(note, req.signal);
       if (req !== question.current) return;
       const enriched = coachQuery(note, ai);
       const differs = JSON.stringify(enriched) !== JSON.stringify(local);
-      setProviderStatus(
+      if (android)
+        setProviderStatus(provider.provider + (differs ? " found another match" : " agrees"));
+      else setProviderStatus(
         provider.provider +
           " • " +
           ai.model +
@@ -616,10 +660,41 @@ function AeroTrainerApp() {
       if (differs) setAlternative(enriched);
     } catch (e) {
       if (req === question.current)
-        setProviderStatus(e.message + " • Showing local results");
+        setProviderStatus(e.message + (android ? "" : " • Showing local results"));
     } finally {
       if (req === question.current) setCoachThinking(false);
     }
+  }
+  // The answer appears below the chips, on a phone often below the screen.
+  const coachStatus = useRef(null);
+  useEffect(() => {
+    if (android)
+      coachStatus.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [providerStatus, alternative]);
+  function scheduleOn(key, workout) {
+    setPlans((old) => ({ ...old, [key]: workout.id }));
+    showToast("Added to " + shortDay(key));
+  }
+  function applyAlternative() {
+    setPref(alternative);
+    setAlternative(null);
+    setSwap(false);
+    setProviderStatus(android ? "" : provider.provider + " filters applied");
+  }
+  function swapPlanned() {
+    const red = trafficLight.state === "RED";
+    setPlans((old) => ({ ...old, [today]: red ? "w-z1-rec-30" : "w-z2-flush-45" }));
+    showToast(`Swapped today to ${red ? "Active Recovery Spin" : "Aerobic Flush 45"}`);
+  }
+  function applyRescue() {
+    setProfile((prev) => ({
+      ...prev,
+      ftp: ftpRescueBanner.suggestedFtp,
+      ftpToMapRatio: ftpRescueBanner.suggestedMapRatio,
+      saved: true,
+    }));
+    setFtpRescueBanner(null);
+    showToast(`FTP calibrated to ${ftpRescueBanner.suggestedFtp}W`);
   }
   function adjustCoach(which, value) {
     cancelRequest();
@@ -705,6 +780,29 @@ function AeroTrainerApp() {
   };
   const [history, setHistory] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pendingUnfinished =
+    pending?.elapsedSec <
+    (pending?.intervals ?? pending?.workout.intervals)?.reduce((n, b) => n + b.durationSec, 0);
+  const resumePending = () =>
+    launch({ workout: pending.workout, scale: pending.intensityPct, resume: pending });
+  const savePending = () =>
+    setRpeSummary(rideSummary({ ...pending, ftp: pending.ftp ?? profile.ftp }));
+  async function discardPending() {
+    if (!confirm(android ? "Discard this ride?" : "Discard this interrupted ride?")) return;
+    await recordings("delete", "pending");
+    setPending(null);
+  }
+  function discardRide() {
+    if (!confirm(android ? "Discard this ride?" : "Discard this recording?")) return;
+    recordings("delete", "pending")
+      .then(() => {
+        setPending(null);
+        setApplyRampFtp(false);
+        setFailureCause("");
+        setRpeSummary(null);
+      })
+      .catch((e) => showToast(e.message));
+  }
   async function handleSaveRpe() {
     if (!rpeSummary || saving) return;
     setSaving(true);
@@ -808,7 +906,7 @@ function AeroTrainerApp() {
       setSelectedRpe(6);
       setFailureCause("");
       setApplyRampFtp(false);
-      const fitNote = savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • FIT archive unavailable. Use Export FIT to save a copy.";
+      const fitNote = android ? "" : savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • FIT archive unavailable. Use Export FIT to save a copy.";
       showToast(
         (rampResult?.sufficientData && applyRampFtp
           ? `Ramp Test saved • FTP updated to ${rampResult.calculatedFtp}W (MAP ${rampResult.mapWatts}W)`
@@ -825,8 +923,7 @@ function AeroTrainerApp() {
   const [sending, setSending] = useState("");
   async function exportRide(log, upload, format = "tcx") {
     if (upload && !intervalsApiKey) {
-      setActiveTab("today");
-      setShowApiPanel(true);
+      openAccount();
       showToast("Enter an Intervals.icu key before uploading");
       return;
     }
@@ -840,7 +937,7 @@ function AeroTrainerApp() {
     try {
       if (format === "fit") {
         const data = await api("fit", { id: log.id });
-        download(
+        await download(
           Uint8Array.from(atob(data.fit), (c) => c.charCodeAt(0)),
           data.filename || "aero-" + log.start + ".fit",
         );
@@ -850,12 +947,12 @@ function AeroTrainerApp() {
       ride = await recordings("get", log.id);
       if (format === "erg") {
         const csv = ergReport(ride.samples);
-        if (csv.trimEnd().includes("\n")) download(csv, "Aero-ERG-" + log.start + ".csv");
+        if (csv.trimEnd().includes("\n")) await download(csv, "Aero-ERG-" + log.start + ".csv");
         else showToast("This ride has no recorded ERG or PowerMatch intervals.");
         return;
       }
       if (format === "sensors") {
-        download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
+        await download(sensorCsv(ride.samples), "Aero-sensors-" + log.start + ".csv");
         return;
       }
       const xml = tcx({ ...log, samples: ride.samples });
@@ -872,7 +969,7 @@ function AeroTrainerApp() {
             ? "Already on Intervals.icu"
             : "Uploaded to Intervals.icu",
         );
-      } else download(xml, "aero-" + log.start + ".tcx");
+      } else await download(xml, "aero-" + log.start + ".tcx");
     } catch (e) {
       if (upload && ride) await change({ queued: true }).catch(() => {});
       showToast(e.message);
@@ -882,7 +979,8 @@ function AeroTrainerApp() {
   }
   async function uploadUnsyncedRides() {
     if (!intervalsApiKey) {
-      setActiveTab("settings");
+      if (android) openAccount();
+      else setActiveTab("settings");
       showToast("Enter your Intervals.icu API key in Settings to upload rides");
       return;
     }
@@ -1125,60 +1223,90 @@ function AeroTrainerApp() {
             (activeTab === "today" ? "today" : "")
           }
         >
-          {pending && (
+          {android && pending && (
+            <InterruptedRide
+              ride={pending}
+              unfinished={pendingUnfinished}
+              onResume={resumePending}
+              onSave={savePending}
+              onDiscard={discardPending}
+            />
+          )}
+          {!android && pending && (
             <div className="glass-1 p-4 rounded-2xl text-sm flex flex-wrap gap-3 items-center">
               <b>Interrupted ride • {pending.workout.name}</b>
               <span>
                 {formatTime(pending.samples.length)} recorded • FTP{" "}
                 {pending.ftp ?? profile.ftp} W
               </span>
-              {pending.elapsedSec <
-                (pending.intervals ?? pending.workout.intervals).reduce(
-                  (n, b) => n + b.durationSec,
-                  0,
-                ) && (
-                <button
-                  className="action text-emerald-300"
-                  onClick={() =>
-                    launch({
-                      workout: pending.workout,
-                      scale: pending.intensityPct,
-                      resume: pending,
-                    })
-                  }
-                >
+              {pendingUnfinished && (
+                <button className="action text-emerald-300" onClick={resumePending}>
                   Resume paused
                 </button>
               )}
-              <button
-                className="action text-cyan-300"
-                onClick={() =>
-                  setRpeSummary(
-                    rideSummary({
-                      ...pending,
-                      ftp: pending.ftp ?? profile.ftp,
-                    }),
-                  )
-                }
-              >
+              <button className="action text-cyan-300" onClick={savePending}>
                 Save recorded ride
               </button>
-              <button
-                className="action"
-                onClick={async () => {
-                  if (confirm("Discard this interrupted ride?")) {
-                    await recordings("delete", "pending");
-                    setPending(null);
-                  }
-                }}
-              >
+              <button className="action" onClick={discardPending}>
                 Discard
               </button>
             </div>
           )}
           {/* TAB 1: TODAY'S SUGGESTED WORKOUT + GEMINI SMART COACH          */}
           {/* ============================================================== */}
-          {activeTab === "today" && (
+          {android && activeTab === "today" && (
+            <MobileToday
+              coach={coachRec}
+              workout={primaryWorkout}
+              backup={backupWorkout}
+              profile={profile}
+              mode={modes[hardware.route.mode]}
+              onStart={() =>
+                launch({ workout: primaryWorkout, scale: coachRec.intensityScale, layout: "single" })
+              }
+              onSwap={() => setSwap(!swap)}
+              onSchedule={() => setScheduleModalWorkout(primaryWorkout)}
+              onMatches={() => {
+                clearFilters(true);
+                setActiveTab("library");
+              }}
+              onAlternatives={() => findAlternatives(primaryWorkout)}
+              onOverride={() => {
+                setOverride(coachRec.recovery ? { pref, loadState } : null);
+                setSwap(false);
+              }}
+              note={coachNote}
+              setNote={(note) => {
+                cancelRequest();
+                setCoachNote(note);
+              }}
+              onAsk={handleAskCoach}
+              thinking={coachThinking}
+              status={providerStatus}
+              statusRef={coachStatus}
+              provider={provider.provider}
+              alternative={alternative}
+              onAlternative={applyAlternative}
+              time={timeChip}
+              focus={vibeChip}
+              onAdjust={adjustCoach}
+              load={loadState}
+              light={trafficLight}
+              planned={todayPlannedWorkout}
+              onStartPlanned={() =>
+                launch({ workout: todayPlannedWorkout, scale: 100, layout: "single" })
+              }
+              onEasier={swapPlanned}
+              hasPlan={!!planMeta}
+              onPlan={() => setActiveTab("planner")}
+              connected={!!intervalsApiKey}
+              onConnect={openAccount}
+              rescue={ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null}
+              onRescue={applyRescue}
+              onDismissRescue={() => setFtpRescueBanner(null)}
+            />
+          )}
+          {!android && activeTab === "today" && (
             <>
               {/* Wellness and check-in */}
               <div className="glass-1 rounded-3xl p-4 sm:p-5 space-y-4">
@@ -1285,19 +1413,7 @@ function AeroTrainerApp() {
                         todayPlannedWorkout.isKeyStress ? (
                           <button
                             className="action text-amber-300"
-                            onClick={() => {
-                              const swapTarget =
-                                trafficLight.state === "RED"
-                                  ? "w-z1-rec-30"
-                                  : "w-z2-flush-45";
-                              setPlans((old) => ({
-                                ...old,
-                                [today]: swapTarget,
-                              }));
-                              showToast(
-                                `Swapped today to ${trafficLight.state === "RED" ? "Active Recovery Spin" : "Aerobic Flush 45"}`,
-                              );
-                            }}
+                            onClick={swapPlanned}
                           >
                             Swap Planned ({todayPlannedWorkout.name}) → Easy
                           </button>
@@ -1332,18 +1448,7 @@ function AeroTrainerApp() {
                     <div className="flex gap-2">
                       <button
                         className="action !bg-amber-400 !text-[#090B10]"
-                        onClick={() => {
-                          setProfile((prev) => ({
-                            ...prev,
-                            ftp: ftpRescueBanner.suggestedFtp,
-                            ftpToMapRatio: ftpRescueBanner.suggestedMapRatio,
-                            saved: true,
-                          }));
-                          setFtpRescueBanner(null);
-                          showToast(
-                            `FTP calibrated to ${ftpRescueBanner.suggestedFtp}W`,
-                          );
-                        }}
+                        onClick={applyRescue}
                       >
                         Apply {ftpRescueBanner.suggestedFtp}W (-4%)
                       </button>
@@ -1367,7 +1472,9 @@ function AeroTrainerApp() {
                       cancelRequest();
                       setCoachNote(e.target.value);
                     }}
-                    onKeyDown={(e) => e.key === "Enter" && handleAskCoach()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleAskCoach();
+                    }}
                     placeholder="Tell your coach how you feel... e.g. 'Heavy legs from yesterday, only have 45m before work'"
                     className="flex-1 px-4 py-3 rounded-2xl bg-black/45 border border-white/15 text-sm text-white placeholder:text-[#636A7E] outline-none focus:border-emerald-400"
                   />
@@ -1413,14 +1520,7 @@ function AeroTrainerApp() {
                     {alternative && (
                       <button
                         className="action text-cyan-200"
-                        onClick={() => {
-                          setPref(alternative);
-                          setAlternative(null);
-                          setSwap(false);
-                          setProviderStatus(
-                            provider.provider + " filters applied",
-                          );
-                        }}
+                        onClick={applyAlternative}
                       >
                         Use {provider.provider} filters •{" "}
                         {alternative.tired
@@ -1544,7 +1644,7 @@ function AeroTrainerApp() {
 
                   {/* Full Interactive Wattage Graph (hover to inspect actual watts) */}
                   <div className="rounded-2xl bg-black/45 border border-white/10 p-3.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
+                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-[#A1A7B8] mb-2">
                       <span>
                         Interval Power Profile (Hover any block for exact target
                         watts)
@@ -1651,7 +1751,7 @@ function AeroTrainerApp() {
           {/* TAB 2: FILTERABLE WORKOUT LIBRARY                              */}
           {/* ============================================================== */}
           {activeTab === "planner" && (
-            <Planner
+            <PlanScreen
               profile={profile}
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}
@@ -1669,7 +1769,72 @@ function AeroTrainerApp() {
             />
           )}
 
-          {activeTab === "library" && (
+          {android && activeTab === "library" && (
+            <MobileLibrary
+              list={filteredLibrary}
+              shown={page * 12 + 12}
+              onMore={() => setPage((p) => p + 1)}
+              search={libSearch}
+              setSearch={setLibSearch}
+              summary={libQuery ? describeQuery(libQuery) : ""}
+              message={customMessage}
+              problem={catalogError}
+              filters={{
+                ranges, setRanges,
+                zones: libZones, setZones: setLibZones,
+                sort: libSort, setSort: setLibSort,
+                source, setSource,
+                favorites: libFavOnly, setFavorites: setLibFavOnly,
+                matches: onlyMatches, setMatches: setOnlyMatches,
+                clear: () => clearFilters(),
+              }}
+              filterCount={filterCount}
+              alternatives={alternativeView}
+              onAlternatives={findAlternatives}
+              onCloseAlternatives={() => setAlternativeView(null)}
+              importing={importing}
+              hasDomestique={catalog.rows.length > 0}
+              onDomestique={() => loadLibrary(true)}
+              onFiles={(files) => importFiles(files)}
+              onRemove={(id) => importFiles([], id)}
+              favorites={favorites}
+              setFavorites={setFavorites}
+              ftp={profile.ftp}
+              onRide={(workout) => launch({ workout, scale: 100, layout: "single" })}
+              addTo={addTo}
+              onCancelAdd={() => setAddTo("")}
+              onAdd={(workout) => {
+                scheduleOn(addTo, workout);
+                setActiveTab("calendar");
+              }}
+              onSchedule={setScheduleModalWorkout}
+            />
+          )}
+          {android && activeTab === "calendar" && (
+            <MobileCalendar
+              today={today}
+              monthly={monthly}
+              setMonthly={setMonthly}
+              plans={plans}
+              setPlans={setPlans}
+              hasPlan={!!planMeta}
+              onPlan={() => setActiveTab("planner")}
+              logs={logs}
+              activities={activities}
+              library={CALENDAR_LIBRARY}
+              ftp={profile.ftp}
+              launch={launch}
+              onAdd={(key) => {
+                setActiveTab("library");
+                setAddTo(key);
+              }}
+              waiting={intervalsApiKey ? logs.filter((l) => !l.uploaded).length : 0}
+              uploading={!!sending}
+              onUpload={uploadUnsyncedRides}
+              exportRide={exportRide}
+            />
+          )}
+          {!android && activeTab === "library" && (
             <div className="space-y-5">
               {alternativeView ? (
                 <section className="glass-1 p-4 rounded-2xl space-y-3">
@@ -1694,64 +1859,7 @@ function AeroTrainerApp() {
                 </section>
               ) : (
               <>
-              {android && (
-                <div className="space-y-3">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-5 h-5 text-[#A1A7B8] absolute left-4 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="search"
-                        enterKeyHint="search"
-                        value={libSearch}
-                        onChange={(e) => setLibSearch(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-                        aria-label="Search workouts"
-                        maxLength={250}
-                        placeholder="45 min threshold"
-                        className="w-full h-12 pl-12 pr-4 rounded-full bg-[#171d27] text-base outline-none"
-                      />
-                    </div>
-                    <button
-                      className={"h-12 px-5 rounded-full text-sm font-bold " + (filterCount ? "bg-emerald-400/20 text-emerald-200" : "bg-[#171d27]")}
-                      onClick={() => setFiltersOpen(true)}
-                    >
-                      Filters{filterCount ? " • " + filterCount : ""}
-                    </button>
-                  </div>
-                  <p className="text-sm text-slate-400" role="status">
-                    {importing ? "Loading library…" : filteredLibrary.length + " workouts"}
-                    {libQuery ? " • " + (describeQuery(libQuery) || "All workouts") : ""}
-                  </p>
-                  {(customMessage || catalogError) && (
-                    <p role="status" className="text-sm text-amber-300 break-words">
-                      {customMessage || catalogError}
-                    </p>
-                  )}
-                  {!catalog.rows.length && !importing && (
-                    <div className="glass-1 rounded-3xl p-4 flex items-center gap-3 text-sm">
-                      <p className="flex-1">
-                        Add about 4,000 free workouts from Domestique. It downloads 19 MB once.
-                      </p>
-                      <button
-                        className="px-4 rounded-full bg-emerald-400 text-[#090B10] font-bold"
-                        onClick={() => loadLibrary(true)}
-                      >
-                        Import
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              <FilterPanel
-                open={filtersOpen}
-                onClose={() => setFiltersOpen(false)}
-                footer={
-                  <button onClick={() => setFiltersOpen(false)}>
-                    Show {filteredLibrary.length} workouts
-                  </button>
-                }
-              >
-              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs android-last">
+              <div className="glass-1 p-4 rounded-2xl flex flex-wrap gap-3 items-center text-xs">
                 <button
                   className="action text-emerald-300"
                   onClick={() => loadLibrary(true)}
@@ -1765,8 +1873,7 @@ function AeroTrainerApp() {
                 </button>
                 <input
                   type="file"
-                  // Android has no file type for these, so its picker would grey them out.
-                  accept={window.aero?.platform === "android" ? undefined : ".zwo,.erg,.mrc"}
+                  accept=".zwo,.erg,.mrc"
                   multiple
                   hidden
                   ref={picker}
@@ -1829,7 +1936,7 @@ function AeroTrainerApp() {
               {/* Sticky Frosted Filter Bar */}
               <div className="glass-1 rounded-3xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className={android ? "hidden" : "relative flex-1"}>
+                  <div className="relative flex-1">
                     <Search className="w-4 h-4 text-[#A1A7B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       value={libSearch}
@@ -1968,11 +2075,10 @@ function AeroTrainerApp() {
                 )}
                 <WorkoutFilters ranges={ranges} setRanges={setRanges} />
               </div>
-              </FilterPanel>
               </>
               )}
 
-              {!android && filteredLibrary.length > 12 && (
+              {filteredLibrary.length > 12 && (
                 <div className="flex items-center gap-3 text-xs">
                   <button
                     className="action"
@@ -1996,7 +2102,7 @@ function AeroTrainerApp() {
               )}
               {/* Workout Cards Grid */}
               <div className="grid md:grid-cols-2 gap-4">
-                {filteredLibrary.slice(android ? 0 : page * 12, page * 12 + 12).map((w) => {
+                {filteredLibrary.slice(page * 12, page * 12 + 12).map((w) => {
                   const isFav = favorites.includes(w.id);
                   const z = ZONES[w.zone];
                   return (
@@ -2084,7 +2190,6 @@ function AeroTrainerApp() {
                             Ride Now
                           </button>
                           <button
-                            hidden={android}
                             onClick={() =>
                               launch({ workout: w, scale: 100, layout: "dual" })
                             }
@@ -2120,16 +2225,13 @@ function AeroTrainerApp() {
                   );
                 })}
               </div>
-              {android && (page + 1) * 12 < filteredLibrary.length && (
-                <MoreOnScroll key={page} onReach={() => setPage((p) => p + 1)} />
-              )}
             </div>
           )}
 
           {/* ============================================================== */}
           {/* TAB 3: WEEKLY CALENDAR PLANNER                                 */}
           {/* ============================================================== */}
-          {activeTab === "calendar" && (
+          {!android && activeTab === "calendar" && (
             <div className="space-y-5">
               <div className="flex gap-2 flex-wrap items-center">
                 <button
@@ -2257,7 +2359,7 @@ function AeroTrainerApp() {
                       return (
                         <div
                           key={dayObj.day}
-                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between ${android ? "min-h-[120px]" : "min-h-[220px]"} border transition ${
+                          className={`glass-1 rounded-2xl p-3 flex flex-col justify-between min-h-[220px] border transition ${
                             isToday
                               ? "border-orange-400/70 shadow-[0_0_25px_rgba(249,115,22,0.2)]"
                               : "border-white/10"
@@ -2377,14 +2479,27 @@ function AeroTrainerApp() {
           {/* ============================================================== */}
           {/* TAB 4: DEVICES, CONTROLLERS & PLEX CONNECTIONS                 */}
           {/* ============================================================== */}
-          {activeTab === "settings" && (
+          {android && activeTab === "settings" && (
+            <MobileSettings
+              profile={profile}
+              setProfile={setProfile}
+              route={hardware.route}
+              provider={provider}
+              onAccount={setAccount}
+              version={version}
+              onRestore={onRestore}
+              onSynced={loadSynced}
+              notify={showToast}
+            />
+          )}
+          {!android && activeTab === "settings" && (
             <div className="space-y-5">
               <div className="glass-1 p-5 rounded-3xl space-y-3 text-xs">
                 <h2 className="text-base flex items-center gap-2 font-bold">
                   <Tv size={18} className="text-amber-300" />
-                  {android ? "Sync" : "Display, Sync & FIT Archive"}
+                  Display, Sync & FIT Archive
                 </h2>
-                <label hidden={android} className="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3 cursor-pointer">
                   <div>
                     <div className="font-bold text-slate-200">
                       Enable secondary Plex screen
@@ -2422,7 +2537,7 @@ function AeroTrainerApp() {
                     }
                   />
                 </label>
-                <div hidden={android} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-3">
                   <div>
                     <div className="font-bold text-slate-200">
                       Automatic FIT Ride Archive Folder
@@ -2443,7 +2558,7 @@ function AeroTrainerApp() {
                   </button>
                 </div>
               </div>
-              {!android && <InputPanel hw={hw} />}
+              <InputPanel hw={hw} />
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Workout sounds and automatic starts</h2>
                 <RideOptions profile={profile} setProfile={setProfile} route={hardware.route}/>
@@ -2461,9 +2576,10 @@ function AeroTrainerApp() {
                   syncMessage={syncMessage}
                 />
               </div>
+              <PhonePanel />
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
-                <h2 className="font-bold">Aero {version} • {android ? "Android preview" : "Linux beta"}</h2>
-                {!android && !update?.ready && (
+                <h2 className="font-bold">Aero {version} • Linux beta</h2>
+                {!update?.ready && (
                   <button className="action" disabled={update?.busy} onClick={checkUpdates}>
                     {update?.busy && !update.latest ? "Checking…" : "Check for updates"}
                   </button>
@@ -2493,25 +2609,50 @@ function AeroTrainerApp() {
                   </div>
                 )}
               </section>
-              {!android && <Diagnostics hw={hw} />}
+              <Diagnostics hw={hw} />
             </div>
           )}
-          {activeTab === "devices" && (
+          {android && activeTab === "devices" && (
+            <MobileDevices hw={hw} imperial={profile.imperial} />
+          )}
+          {!android && activeTab === "devices" && (
             <Devices
               hw={hw}
               profile={profile}
               openControls={() => setActiveTab("settings")}
-              openSetup={() => {
-                setActiveTab("today");
-                setShowApiPanel(true);
-              }}
+              openSetup={openAccount}
             />
           )}
 
           {/* ============================================================== */}
           {/* TAB 5: ATHLETE PROFILE + TRAINING STATUS + ROLLING 7-DAY LOG   */}
           {/* ============================================================== */}
-          {activeTab === "profile" && (
+          {android && activeTab === "profile" && (
+            <MobileProfile
+              profile={profile}
+              setProfile={setProfile}
+              syncing={syncing}
+              syncMessage={syncMessage}
+              importedFtp={importedFtp}
+              connected={!!intervalsApiKey}
+              onImport={() =>
+                intervalsApiKey ? sync(true) : openAccount()
+              }
+              onUseFtp={() => {
+                setProfile((prev) => ({ ...prev, ftp: importedFtp, saved: true }));
+                setSyncMessage("");
+              }}
+              onRampTest={(workout) => launch({ workout, scale: 100, layout: "single" })}
+              status={trainingStatus}
+              rampRate={loadState.rampRate}
+              logs={logs}
+              recentLogs={recentLogs}
+              library={WORKOUT_LIBRARY}
+              sending={sending}
+              exportRide={exportRide}
+            />
+          )}
+          {!android && activeTab === "profile" && (
             <div className="space-y-5">
               <div className="glass-1 rounded-2xl p-4 flex items-center gap-4 flex-wrap text-xs">
                 <strong className="text-sm">Display units</strong>
@@ -2550,8 +2691,7 @@ function AeroTrainerApp() {
                   disabled={syncing}
                   onClick={() => {
                     if (intervalsApiKey) return sync(true);
-                    setActiveTab("today");
-                    setShowApiPanel(true);
+                    openAccount();
                   }}
                 >
                   {syncing
@@ -3021,7 +3161,21 @@ function AeroTrainerApp() {
       )}
 
       {/* SCHEDULE TO CALENDAR MODAL */}
-      {scheduleModalWorkout && (
+      {android && scheduleModalWorkout && (
+        <ScheduleSheet
+          workout={scheduleModalWorkout}
+          today={today}
+          first={scheduleDate}
+          plans={plans}
+          library={CALENDAR_LIBRARY}
+          onClose={() => setScheduleModalWorkout(null)}
+          onAdd={(key) => {
+            scheduleOn(key, scheduleModalWorkout);
+            setScheduleModalWorkout(null);
+          }}
+        />
+      )}
+      {!android && scheduleModalWorkout && (
         <div
           role="dialog"
           aria-modal="true"
@@ -3103,7 +3257,23 @@ function AeroTrainerApp() {
       )}
 
       {/* POST-RIDE RPE SUMMARY MODAL */}
-      {rpeSummary && (
+      {android && rpeSummary && (
+        <RideCompleteSheet
+          ride={rpeSummary}
+          ramp={rpeSummary.workout.isRampTest && calculateRampTestResult(rpeSummary.samples, profile.ftpToMapRatio)}
+          applyFtp={applyRampFtp}
+          setApplyFtp={setApplyRampFtp}
+          effort={selectedRpe}
+          setEffort={setSelectedRpe}
+          cause={failureCause}
+          setCause={setFailureCause}
+          saving={saving}
+          uploads={!!intervalsApiKey && profile.autoUploadIntervals !== false}
+          onSave={handleSaveRpe}
+          onDiscard={discardRide}
+        />
+      )}
+      {!android && rpeSummary && (
         <div
           role="dialog"
           aria-modal="true"
@@ -3239,24 +3409,27 @@ function AeroTrainerApp() {
             <button
               className="text-slate-300 text-sm"
               disabled={saving}
-              onClick={() => {
-                if (confirm("Discard this recording?")) {
-                  recordings("delete", "pending")
-                    .then(() => {
-                      setPending(null);
-                      setApplyRampFtp(false);
-                      setFailureCause("");
-                      setRpeSummary(null);
-                    })
-                    .catch((e) => showToast(e.message));
-                }
-              }}
+              onClick={discardRide}
             >
               Discard ride
             </button>
           </div>
         </div>
       )}
+
+      {android && account === "intervals" && (
+        <IntervalsSheet
+          p={provider}
+          sync={sync}
+          syncing={syncing}
+          syncMessage={syncMessage}
+          onClose={() => setAccount("")}
+        />
+      )}
+      {android && account === "coach" && (
+        <CoachSheet p={provider} onClose={() => setAccount("")} />
+      )}
+      {android && <FileSheet notify={showToast} />}
 
       {/* TOAST NOTIFICATION */}
       {toast && (
@@ -3268,10 +3441,18 @@ function AeroTrainerApp() {
   );
 }
 
+const PlanScreen = android ? MobilePlanner : Planner;
+
 export default function App() {
+  // A restored backup changes what the screens have loaded, so they start again.
+  const [start, setStart] = useState({ id: 0, notice: "" });
   return (
     <ErrorBoundary>
-      <AeroTrainerApp />
+      <AeroTrainerApp
+        key={start.id}
+        notice={start.notice}
+        onRestore={(notice) => setStart((s) => ({ id: s.id + 1, notice }))}
+      />
     </ErrorBoundary>
   );
 }
