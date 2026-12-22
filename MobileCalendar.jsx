@@ -5,7 +5,7 @@ import { Sheet } from "./AndroidShell";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
-import { findWorkout } from "./training.mjs";
+import { findWorkout, workoutKcal } from "./training.mjs";
 
 const at = (key) => new Date(key + "T12:00:00");
 const format = (key, options) => at(key).toLocaleDateString(undefined, options);
@@ -195,7 +195,7 @@ export default function MobileCalendar({
         >
           <p className="menu-note">
             {format(open, { weekday: "long", month: "short", day: "numeric" })} • {openDay.plan.durationMin} min •{" "}
-            {openDay.plan.tss} TSS
+            {openDay.plan.tss} TSS • {workoutKcal(openDay.plan, ftp)} kcal
           </p>
           <IntervalProfileChart intervals={openDay.plan.intervals} ftp={ftp} height={120} mode="full" />
           <div className="menu-rows">

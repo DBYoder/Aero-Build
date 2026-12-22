@@ -92,8 +92,10 @@ import Welcome from "./Welcome.jsx";
 import {
   dayKey,
   recommend,
+  rideKcal,
   rideSummary,
   tcx,
+  workoutKcal,
   workout as buildWorkout,
   findWorkout,
 } from "./training.mjs";
@@ -1515,6 +1517,8 @@ function AeroTrainerApp({ notice, onRestore }) {
                         <span>{stimulusLabel(primaryWorkout, coachRec.query)} · Level {primaryWorkout.level}</span>
                         <span>{primaryWorkout.tss} TSS</span>
                         <span>•</span>
+                        <span>{workoutKcal(primaryWorkout, profile.ftp, coachRec.intensityScale)} kcal</span>
+                        <span>•</span>
                         <span>{primaryWorkout.ifVal.toFixed(2)} IF</span>
                         <span>•</span>
                         <span>
@@ -2092,6 +2096,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                         <div className="flex items-center justify-between text-xs font-bold text-[#A1A7B8] tabular pt-1">
                           <span>{w.durationMin} min</span>
                           <span>{w.tss} TSS</span>
+                          <span>{workoutKcal(w, profile.ftp)} kcal</span>
                           <span>{w.ifVal.toFixed(2)} IF</span>
                           <span>
                             {w.source} •{" "}
@@ -2189,6 +2194,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               {monthly ? (
                 <Month
                   today={today}
+                  ftp={profile.ftp}
                   plans={plans}
                   planMeta={planMeta}
                   setPlans={setPlans}
@@ -2336,7 +2342,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                                   </div>
                                   <div className="text-[10px] text-[#A1A7B8] tabular mt-0.5">
                                     {w.durationMin}m • {w.tss} TSS •{" "}
-                                    {w.ifVal.toFixed(2)} IF
+                                    {w.ifVal.toFixed(2)} IF • {workoutKcal(w, profile.ftp)} kcal
                                   </div>
                                 </div>
                                 <div className="rounded-xl bg-black/45 p-1.5 border border-white/5">
@@ -2966,6 +2972,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                             <span className="text-emerald-300">
                               Avg {log.avgWatts ?? "—"}W
                             </span>
+                            <span>{rideKcal(log.avgWatts, log.seconds) ?? "—"} kcal</span>
                           </div>
                           <div className="flex flex-wrap gap-2 items-center text-xs">
                             <button
@@ -3230,7 +3237,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 {rpeSummary.workout.name}
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-2 tabular">
+            <div className="grid grid-cols-4 gap-2 tabular">
               <div className="rounded-xl bg-black/40 p-2.5">
                 <div className="text-[10px] text-[#A1A7B8] uppercase font-bold">
                   Time
@@ -3253,6 +3260,14 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </div>
                 <div className="text-base font-extrabold text-orange-400">
                   {rpeSummary.earnedTss ?? "—"}
+                </div>
+              </div>
+              <div className="rounded-xl bg-black/40 p-2.5">
+                <div className="text-[10px] text-[#A1A7B8] uppercase font-bold">
+                  Calories
+                </div>
+                <div className="text-base font-extrabold">
+                  {rideKcal(rpeSummary.avgWatts, rpeSummary.elapsedSec) ?? "—"}
                 </div>
               </div>
             </div>

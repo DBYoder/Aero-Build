@@ -5,7 +5,7 @@ import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
-import { findWorkout } from "./training.mjs";
+import { findWorkout, rideKcal } from "./training.mjs";
 
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -101,6 +101,10 @@ export function RideCompleteSheet({
         <div>
           <dt>TSS</dt>
           <dd>{ride.earnedTss ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>Calories</dt>
+          <dd>{rideKcal(ride.avgWatts, ride.elapsedSec) ?? "—"}</dd>
         </div>
       </dl>
       <div className="menu-rows">

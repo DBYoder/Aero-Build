@@ -215,6 +215,7 @@ try {
   assert.doesNotMatch(await page(), FITNESS);
   assert.doesNotMatch(await page(), /coach|API Keys/i);
   assert.match(await seen(), /No plan yet\s+Build Plan/);
+  assert.match(await seen(), /\d+ kcal/);
   await shot("today-both-off");
   await click("Settings");
   await w.getByLabel("Use an AI coach").check();

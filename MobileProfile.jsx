@@ -6,7 +6,7 @@ import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
-import { dayKey, findWorkout } from "./training.mjs";
+import { dayKey, findWorkout, rideKcal } from "./training.mjs";
 
 const date = (key, options = { weekday: "short", month: "short", day: "numeric" }) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, options);
@@ -34,6 +34,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
           ["Power", (log.avgWatts ?? "—") + " W"],
           ["TSS", log.tss ?? "—"],
           ["IF", log.ifVal?.toFixed(2) ?? "—"],
+          ["Calories", rideKcal(log.avgWatts, log.seconds) ?? "—"],
         ].map(([name, value]) => (
           <div key={name}>
             <dt>{name}</dt>
