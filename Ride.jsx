@@ -34,6 +34,7 @@ export function useRide({
   targetWatts,
   intervals,
   intensityPct,
+  feeling,
 }) {
   const [isPlaying, playing] = useState(false);
   const [autoHint, setAutoHint] = useState("");
@@ -84,6 +85,7 @@ export function useRide({
       ftp: latest.profile.ftp,
       minIntensityPct: s.minIntensityPct,
       ergBailoutCount: s.ergBailoutCount,
+      feeling,
     };
     s.file = s.file
       .then(() => recordings("put", "pending", record))
@@ -145,6 +147,7 @@ export function useRide({
         ftp: profile.ftp,
         minIntensityPct: s.minIntensityPct,
         ergBailoutCount: s.ergBailoutCount,
+        feeling,
       }),
     );
   }

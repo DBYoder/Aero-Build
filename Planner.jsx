@@ -25,7 +25,7 @@ const GROUPS = [
 ];
 
 export default function Planner(props) {
-  const { profile, pullingIcu, importedFtp, syncMessage, onLaunchRampTest } =
+  const { profile, pullingIcu, importedFtp, syncMessage, onLaunchRampTest, intervalsOn } =
     props;
   const {
     powerSource,
@@ -94,7 +94,7 @@ export default function Planner(props) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
             ["manual", "Manual FTP Input", "Use your known FTP & HR"],
-            ["intervals", "Intervals.icu Pull", "Import FTP, weight & LTHR"],
+            ...(intervalsOn ? [["intervals", "Intervals.icu Pull", "Import FTP, weight & LTHR"]] : []),
             ["ramp", "Start with Ramp Test", "Schedule Day-1 Ramp Test"],
           ].map(([id, title, sub]) => (
             <button

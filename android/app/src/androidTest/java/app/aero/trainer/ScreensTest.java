@@ -66,6 +66,7 @@ public class ScreensTest {
             app.run(String.format(BUTTON, "Library") + ".click()");
             app.waitFor("Boolean(" + String.format(BUTTON, "Ride now") + ")", "true");
             app.run(String.format(BUTTON, "Ride now") + ".click()");
+            app.answer("Great");
             app.waitFor(PLAY, "\"Start\"");
             waitForRideWindow(app, "true true");
             assertEquals("\"\"", app.run(CUT_OFF));

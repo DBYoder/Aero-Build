@@ -5,6 +5,7 @@ import { Sheet } from "./AndroidShell";
 import { Field, Group, Row, Segments } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
 import { createRampTestWorkout } from "./planner.mjs";
+import { feltText } from "./StartSurvey.jsx";
 import { dayKey } from "./training.mjs";
 
 const LB = 2.20462262185;
@@ -17,12 +18,13 @@ const exports = [
   ["erg", "Interval report", "CSV, target and actual power"],
 ];
 
-function RideSheet({ log, workout, ftp, busy, onExport, onClose }) {
+function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
   const [sharing, setSharing] = useState(false);
   return (
     <Sheet label={workout.name} onClose={onClose}>
       <p className="menu-note">
         {date(log.dateLabel)} • Effort {log.rpe}/10
+        {feltText(log) && " • " + feltText(log)}
       </p>
       {workout.intervals.length > 0 && (
         <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={90} mode="compact" />
@@ -41,7 +43,7 @@ function RideSheet({ log, workout, ftp, busy, onExport, onClose }) {
         ))}
       </dl>
       <div className="menu-rows">
-        {log.uploaded ? (
+        {!uploads ? null : log.uploaded ? (
           <Row icon={Check} label="On Intervals.icu" />
         ) : (
           <Row
@@ -67,6 +69,7 @@ export default function MobileProfile({
   syncing,
   syncMessage,
   importedFtp,
+  intervalsOn,
   connected,
   onImport,
   onUseFtp,
@@ -163,12 +166,14 @@ export default function MobileProfile({
         </Group>
         <Group>
           <Row label="Ramp test" note="Find your FTP" onClick={() => onRampTest(createRampTestWorkout(profile.ftp))} />
-          <Row
-            label={connected ? "Import from Intervals.icu" : "Connect Intervals.icu"}
-            note={syncing ? "Importing…" : syncMessage}
-            disabled={syncing}
-            onClick={onImport}
-          />
+          {intervalsOn && (
+            <Row
+              label={connected ? "Import from Intervals.icu" : "Connect Intervals.icu"}
+              note={syncing ? "Importing…" : syncMessage}
+              disabled={syncing}
+              onClick={onImport}
+            />
+          )}
           {importedFtp && importedFtp !== profile.ftp && (
             <Row label={"Use " + importedFtp + " W"} note="FTP from Intervals.icu" disabled={syncing} onClick={onUseFtp} />
           )}
@@ -238,6 +243,7 @@ export default function MobileProfile({
 
       {ride && (
         <RideSheet
+          uploads={intervalsOn}
           log={ride}
           workout={workoutOf(ride)}
           ftp={profile.ftp}

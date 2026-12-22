@@ -115,10 +115,57 @@ describe("Domestique", () => {
       [archive({ "src/workouts/Big.zwo": " ".repeat(500001) }), /exceeds limits/],
     ])
       await assert.rejects(catalogWith(data, {}, store)("import", source), reason);
-    const riding = catalogWith(good, { riding: () => true }, store);
-    await assert.rejects(riding("import", source), /Pause before importing/);
+    const riding = catalogWith(good, { riding: () => true, check: 5 }, store);
     await assert.rejects(riding("import", { source: "toString" }), /Unknown workout source/);
     assert.equal((await riding("library", source)).rows.length, 1);
+  });
+
+  test("an import waits for the ride, and a second request joins it", async () => {
+    let riding = true;
+    let downloads = 0;
+    const store = memoryStore();
+    const catalog = createCatalog(store, {
+      riding: () => riding,
+      check: 5,
+      parse,
+      fetchArchive: async () => {
+        downloads++;
+        return archive({ "src/workouts/Easy.zwo": ZWO });
+      },
+    });
+    const first = catalog("import", source);
+    const second = catalog("import", source);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(downloads, 0);
+    riding = false;
+    assert.equal((await first).rows.length, 1);
+    assert.equal(await second, await first);
+    assert.equal(downloads, 1);
+    await catalog("import", source);
+    assert.equal(downloads, 2);
+  });
+
+  test("a slow download goes on, and a stalled one ends", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let stream;
+    t.mock.method(globalThis, "fetch", async (_, { signal }) => {
+      signal.addEventListener("abort", () => stream.error(signal.reason));
+      return new Response(new ReadableStream({ start: (c) => void (stream = c) }));
+    });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const slow = download("https://x");
+    for (let i = 0; i < 10; i++) {
+      await settle();
+      t.mock.timers.tick(29_000);
+      stream.enqueue(Uint8Array.of(i));
+    }
+    await settle();
+    stream.close();
+    assert.equal((await slow).length, 10);
+    const stalled = download("https://x");
+    await settle();
+    t.mock.timers.tick(30_000);
+    await assert.rejects(stalled, { name: "TimeoutError" });
   });
 
   test("download reports what went wrong", async (t) => {

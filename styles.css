@@ -138,7 +138,7 @@ html[data-android] .field {
   min-height: 44px;
 }
 /* The page behind a dialog or a sheet stays where it is. */
-html[data-android]:has(.modal, .sheet, dialog[open]) {
+html[data-android]:has(.modal, .sheet, .welcome, dialog[open]) {
   overflow: hidden;
 }
 html[data-android] [hidden] {
@@ -248,9 +248,6 @@ html[data-android] button:not(:disabled):active {
   padding: 0 var(--right) var(--bottom) var(--left);
   background: #10151c;
   border-top: 1px solid #ffffff0d;
-}
-.coach-status {
-  scroll-margin-bottom: calc(var(--bar) + var(--bottom) + 16px);
 }
 .nav-bar > button {
   flex: 1;
@@ -1364,7 +1361,7 @@ html[data-android] .switch:checked {
   gap: 10px;
   padding-top: 10px;
 }
-.today-start {
+:is(.today-start, .big-button) {
   display: flex;
   flex: 1;
   align-items: center;
@@ -1664,4 +1661,160 @@ html[data-android] .switch:checked {
 html[data-android]:has(.sheet) .app-toast {
   top: calc(var(--top) + 12px);
   bottom: auto;
+}
+
+/* ------------------------------------------- Setup and the start of a ride --
+   Both builds use these. The phone shows the setup as a whole screen. */
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: #090b10;
+}
+.welcome-card {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  min-height: min(600px, 100%);
+  padding: 24px;
+  border: 1px solid #ffffff1a;
+  border-radius: 28px;
+  background: #0d1118;
+}
+.welcome-head {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 600;
+}
+.welcome-head .icon-button {
+  margin-left: -12px;
+}
+.welcome-page {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 20px;
+  padding-block: 24px;
+  outline: none;
+}
+.welcome-page h2 {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.welcome-foot .menu-status {
+  padding: 0 4px 4px;
+  text-align: center;
+}
+.welcome-points {
+  display: grid;
+  gap: 16px;
+  color: #cbd5e1;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.welcome-points li {
+  display: flex;
+  gap: 12px;
+}
+.welcome-points svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #6ee7b7;
+}
+.welcome-foot {
+  display: grid;
+  gap: 8px;
+}
+.quiet-button {
+  min-height: 48px;
+  border-radius: 24px;
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.big-button:disabled {
+  opacity: 0.4;
+}
+html[data-android] .welcome {
+  display: block;
+  overflow: hidden;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+html[data-android] .welcome-card {
+  width: min(560px, 100%);
+  height: 100%;
+  margin-inline: auto;
+  padding: 8px 20px 12px;
+  border: 0;
+  background: none;
+}
+html[data-android] .welcome-page {
+  min-height: 0;
+  overflow-y: auto;
+}
+@media (orientation: landscape) {
+  html[data-android] .welcome-card {
+    display: grid;
+    grid-template: auto 1fr / 1fr 260px;
+    column-gap: 32px;
+    width: min(960px, 100%);
+  }
+  html[data-android] .welcome-head {
+    grid-column: 1 / -1;
+  }
+  html[data-android] .welcome-page {
+    padding-block: 8px;
+  }
+  html[data-android] .welcome-foot {
+    align-content: center;
+  }
+}
+.feelings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.feelings button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: #ffffff0d;
+  font-size: 16px;
+  font-weight: 600;
+}
+.feelings button[aria-pressed="true"] {
+  background: #34d399;
+  color: #090b10;
+}
+.feelings svg {
+  flex-shrink: 0;
+}
+@media (orientation: landscape) {
+  html[data-android] .feelings {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  html[data-android] .feelings button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 4px;
+    font-size: 14px;
+  }
+}
+html:not([data-android]) :is(.feelings, .menu-rows) button:not(:disabled):hover {
+  background-color: #ffffff1f;
+}
+html:not([data-android]) .modal .menu-rows {
+  background: #ffffff0d;
 }

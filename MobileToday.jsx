@@ -1,6 +1,6 @@
 // The Today screen of the Android app: one workout, then ways to change it.
 import React from "react";
-import { ArrowUp, CalendarPlus, Play, RefreshCw, Shuffle } from "lucide-react";
+import { CalendarPlus, Play, Shuffle } from "lucide-react";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
 
@@ -13,7 +13,6 @@ const focuses = [
   ["threshold", "Threshold"],
   ["vo2", "VO2 max"],
 ];
-const feelings = ["Fresh", "Heavy legs", "Slept 5 hours", "Only 45 minutes"];
 const readiness = {
   GREEN: ["Ready to train", "#34d399"],
   YELLOW: ["Take it easier today", "#fbbf24"],
@@ -80,15 +79,6 @@ export default function MobileToday({
   onMatches,
   onAlternatives,
   onOverride,
-  note,
-  setNote,
-  onAsk,
-  thinking,
-  status,
-  statusRef,
-  provider,
-  alternative,
-  onAlternative,
   time,
   focus,
   onAdjust,
@@ -99,7 +89,7 @@ export default function MobileToday({
   onEasier,
   hasPlan,
   onPlan,
-  connected,
+  offerIntervals,
   onConnect,
   rescue,
   onRescue,
@@ -160,52 +150,6 @@ export default function MobileToday({
 
       <div className="menus">
         <div className="menu-rows">
-          <form
-            className="ask"
-            onSubmit={(e) => {
-              e.preventDefault();
-              // Closes the on-screen keyboard, which would cover the answer.
-              document.activeElement?.blur();
-              onAsk();
-            }}
-          >
-            <input
-              value={note}
-              aria-label="Coach check-in"
-              maxLength={800}
-              enterKeyHint="send"
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="How do you feel today?"
-            />
-            <button className="round-button" aria-label="Ask coach" disabled={!note.trim()}>
-              {thinking ? <RefreshCw size={20} className="animate-spin" /> : <ArrowUp size={20} />}
-            </button>
-          </form>
-          <div className="chip-row" role="group" aria-label="Quick check-in">
-            {feelings.map((text) => (
-              <button
-                key={text}
-                type="button"
-                className="chip"
-                onClick={() => {
-                  setNote(text);
-                  onAsk(text, true);
-                }}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-          {status && (
-            <p ref={statusRef} role="status" className="coach-status menu-status">
-              {status}
-              {alternative && (
-                <button type="button" className="menu-action" onClick={onAlternative}>
-                  Use {provider}’s
-                </button>
-              )}
-            </p>
-          )}
           <Chips
             label="Time"
             options={times.map((t) => [t, t === "Any" ? t : t.slice(0, -1) + " min"])}
@@ -244,7 +188,7 @@ export default function MobileToday({
               ))}
             </dl>
           )}
-          {!connected && (
+          {offerIntervals && (
             <Row label="Connect Intervals.icu" note="Adds fitness, sleep and HRV" onClick={onConnect} />
           )}
           <Row label={hasPlan ? "Change your plan" : "Make a training plan"} onClick={onPlan} />

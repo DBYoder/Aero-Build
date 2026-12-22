@@ -24,6 +24,7 @@ export default function MobileCalendar({
   ftp,
   launch,
   onAdd,
+  uploads,
   waiting,
   uploading,
   onUpload,
@@ -68,7 +69,7 @@ export default function MobileCalendar({
     <>
       {d.rides.map((ride) => (
         <Row key={ride.id} icon={Check} label={ride.name} note={`${Math.round(ride.seconds / 60)} min • ${ride.tss ?? "—"} TSS`}>
-          {!ride.uploaded && (
+          {uploads && !ride.uploaded && (
             <button type="button" className="menu-action" disabled={uploading} onClick={() => exportRide(ride, true)}>
               Upload
             </button>

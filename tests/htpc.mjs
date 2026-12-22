@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { noDownloads, skipSetup } from "./first-start.mjs";
 const dir = mkdtempSync(join(tmpdir(), "aero-tv-"));
 const htpc =
   process.env.AERO_HTPC_TEST_PATH ||
@@ -48,8 +49,10 @@ function layout() {
   return [found["Aero Trainer"], found["Plex HTPC"]];
 }
 try {
+  await noDownloads(app);
   const w = await app.firstWindow();
   await w.waitForLoadState("domcontentloaded");
+  await skipSetup(w);
   const state = () => w.evaluate(() => window.aero.displays());
   const key = async (keyCode, modifiers = []) => {
     await app.evaluate(

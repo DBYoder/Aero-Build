@@ -182,6 +182,7 @@ export function rideSummary({
   ftp,
   minIntensityPct,
   ergBailoutCount,
+  feeling,
 }) {
   if (!samples?.length) throw Error("No recorded seconds");
   const metrics = samples.every(row => Number.isFinite(row[1]))
@@ -199,6 +200,7 @@ export function rideSummary({
     decouplingPct,
     minIntensityPct: minIntensityPct ?? 100,
     ergBailoutCount: ergBailoutCount ?? 0,
+    feeling: feeling || null,
   };
 }
 

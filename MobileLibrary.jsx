@@ -65,7 +65,7 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
 
 const counted = (n) => n + (n === 1 ? " workout" : " workouts");
 
-function Filters({ f, count, onClose, importing, hasDomestique, onDomestique, onFiles }) {
+function Filters({ f, count, onClose, importing, adding, hasDomestique, onDomestique, onFiles }) {
   const picker = useRef(null);
   return (
     <Sheet label="Filters" onClose={onClose} footer={<button onClick={onClose}>Show {counted(count)}</button>}>
@@ -111,9 +111,9 @@ function Filters({ f, count, onClose, importing, hasDomestique, onDomestique, on
       </div>
       <Group title="Add workouts">
         <Row
-          label={hasDomestique ? "Update Domestique" : "Import Domestique"}
-          note={importing ? "Loading…" : hasDomestique ? "" : "4,000 free workouts, 19 MB"}
-          disabled={importing}
+          label={hasDomestique ? "Update Domestique" : "Add Domestique"}
+          note={adding ? "Loading…" : hasDomestique ? "" : "4,000 free workouts"}
+          disabled={adding}
           onClick={() => {
             onDomestique();
             onClose();
@@ -159,6 +159,7 @@ export default function MobileLibrary({
   onAlternatives,
   onCloseAlternatives,
   importing,
+  adding,
   hasDomestique,
   onDomestique,
   onFiles,
@@ -227,6 +228,7 @@ export default function MobileLibrary({
           </div>
           <p className="menu-status" role="status">
             {importing ? "Loading workouts…" : counted(list.length)}
+            {adding && !hasDomestique && " • Adding 4,000 more…"}
             {summary && " • " + summary}
           </p>
           {message && (
@@ -239,11 +241,11 @@ export default function MobileLibrary({
               {problem}
             </p>
           )}
-          {!hasDomestique && !importing && !addTo && (
+          {problem && !hasDomestique && !addTo && (
             <div className="menu-rows">
-              <Row label="Get 4,000 more workouts" note="Free, from Domestique • 19 MB">
+              <Row label="4,000 workouts are missing">
                 <button type="button" className="menu-action" onClick={onDomestique}>
-                  Import
+                  Try again
                 </button>
               </Row>
             </div>
@@ -283,6 +285,7 @@ export default function MobileLibrary({
           count={list.length}
           onClose={() => setOpen(false)}
           importing={importing}
+          adding={adding}
           hasDomestique={hasDomestique}
           onDomestique={onDomestique}
           onFiles={onFiles}

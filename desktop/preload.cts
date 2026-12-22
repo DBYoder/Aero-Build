@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("aero", {
   downloadUpdate: (tag:string) => call("downloadUpdate", tag),
   installUpdate: (tag:string) => call("installUpdate", tag),
   openReleases: () => call("openReleases"),
+  openKeyPage: (name: string) => call("openKeyPage", name),
   secrets: () => call("secrets"),
   save: (data: unknown) => call("save", data),
   openRidesFolder: () => call("openRidesFolder"),

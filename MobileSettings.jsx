@@ -2,25 +2,18 @@
 import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { BackupSection } from "./Files.jsx";
-import { Choice, Group, Row, Switch, TextField } from "./Menu.jsx";
+import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
+import { Group, Row, Status, Switch } from "./Menu.jsx";
 import { ComputerSheet } from "./PhoneSync.jsx";
+import { coaches } from "./Providers";
 import { RideOptions } from "./RideOptions";
 
-const coaches = {
-  Local: "This phone",
-  Gemini: "Google Gemini",
-  OpenAI: "OpenAI",
-  Anthropic: "Anthropic",
-  Compatible: "Other server",
-  Ollama: "Ollama",
-};
-
-/** The key is kept as it is typed, and saved when the sheet closes. */
-export function IntervalsSheet({ p, sync, syncing, syncMessage, onClose }) {
+/** The switch comes first. Turned off, Aero neither uses nor shows the connection,
+ * and keeps the key. Keys are saved when the sheet closes. */
+export function IntervalsSheet({ p, on, onSwitch, sync, syncing, syncMessage, onClose }) {
   const { data } = p;
   const includeProfile = data.includeProfile !== false;
   const key = data.intervals?.trim();
-  const connected = key && p.saved;
   return (
     <Sheet
       label="Intervals.icu"
@@ -29,48 +22,42 @@ export function IntervalsSheet({ p, sync, syncing, syncMessage, onClose }) {
         onClose();
       }}
       footer={
-        <button
-          disabled={!key || syncing}
-          onClick={async () => {
-            await p.keep();
-            sync(includeProfile);
-          }}
-        >
-          {syncing ? "Importing…" : connected ? "Import now" : "Connect"}
-        </button>
+        on && (
+          <button
+            disabled={!key || syncing}
+            onClick={async () => {
+              await p.keep();
+              sync(includeProfile);
+            }}
+          >
+            {syncing ? "Importing…" : key && p.saved ? "Import now" : "Connect"}
+          </button>
+        )
       }
     >
       <div className="menu-rows">
-        <TextField
-          label="API key"
-          type="password"
-          note="From intervals.icu, under Settings"
-          value={data.intervals}
-          onChange={(intervals) => p.set({ ...data, intervals })}
-        />
-        <Switch
-          label="Update my profile"
-          note="Name, weight and heart rate"
-          checked={includeProfile}
-          disabled={syncing}
-          onChange={(on) => p.set({ ...data, includeProfile: on })}
-        />
-        {key && (
-          <Row label="Disconnect" tone="danger" onClick={() => p.keep({ ...data, intervals: "" })} />
+        <Switch label="Use Intervals.icu" checked={on} onChange={onSwitch} />
+        {on && (
+          <>
+            <IntervalsFields p={p} />
+            <Switch
+              label="Update my profile"
+              note="Name, weight and heart rate"
+              checked={includeProfile}
+              disabled={syncing}
+              onChange={(value) => p.set({ ...data, includeProfile: value })}
+            />
+            {key && <Row label="Disconnect" tone="danger" onClick={() => p.keep({ ...data, intervals: "" })} />}
+          </>
         )}
       </div>
-      {syncMessage && (
-        <p role="status" className="menu-status">
-          {syncMessage}
-        </p>
-      )}
+      {on && <Status text={syncMessage} />}
     </Sheet>
   );
 }
 
-export function CoachSheet({ p, onClose }) {
-  const { provider, data, patch, settings } = p;
-  const remote = provider !== "Local";
+export function CoachSheet({ p, on, onSwitch, onClose }) {
+  const { provider, data, settings } = p;
   return (
     <Sheet
       label="AI coach"
@@ -79,63 +66,38 @@ export function CoachSheet({ p, onClose }) {
         onClose();
       }}
       footer={
-        remote && (
+        on &&
+        provider !== "Local" && (
           <button disabled={p.testing} onClick={p.test}>
-            {p.testing ? "Testing…" : "Test"}
+            {p.testing ? "Connecting…" : p.ready ? "Test" : "Connect"}
           </button>
         )
       }
     >
       <div className="menu-rows">
-        <Choice
-          label="Coach"
-          value={provider}
-          options={Object.entries(coaches)}
-          onChange={(value) => {
-            p.set({ ...data, provider: value });
-            p.setResult("");
-          }}
-        />
-        {provider === "Compatible" && (
-          <TextField
-            label="Server"
-            type="url"
-            placeholder="https://your-server/v1"
-            value={settings.endpoint}
-            onChange={(endpoint) => patch({ endpoint, key: "" })}
-          />
-        )}
-        {remote && provider !== "Ollama" && (
-          <TextField label="API key" type="password" value={settings.key} onChange={(key) => patch({ key })} />
-        )}
-        {remote && (
-          <TextField
-            label="Model"
-            placeholder={provider === "Gemini" ? "Automatic" : "Model name"}
-            value={settings.model}
-            onChange={(model) => patch({ model })}
-          />
-        )}
-        {remote && settings.key && (
-          <Row
-            label="Remove key"
-            tone="danger"
-            onClick={() =>
-              p.keep({
-                ...data,
-                provider: "Local",
-                providers: { ...data.providers, [provider]: { ...settings, key: "" } },
-              })
-            }
-          />
+        <Switch label="Use an AI coach" checked={on} onChange={onSwitch} />
+        {on && (
+          <>
+            <CoachFields p={p} />
+            {settings.key && (
+              <Row
+                label="Remove key"
+                tone="danger"
+                onClick={() =>
+                  p.keep({
+                    ...data,
+                    provider: "Local",
+                    providers: { ...data.providers, [provider]: { ...settings, key: "" } },
+                  })
+                }
+              />
+            )}
+          </>
         )}
       </div>
-      <p role="status" className="menu-status">
-        {p.result ||
-          (!remote || provider === "Ollama"
-            ? "Your check-ins stay on this phone."
-            : `Sends your check-ins to ${provider === "Compatible" ? "your server" : coaches[provider]}.`)}
-      </p>
+      {on && (
+        <Status text={p.result || coachPrivacy(p) || "Tell it how you feel before a ride, in your own words."} />
+      )}
     </Sheet>
   );
 }
@@ -145,13 +107,15 @@ export default function MobileSettings({
   setProfile,
   route,
   provider,
+  intervalsOn,
+  aiOn,
   onAccount,
   version,
   onRestore,
   onSynced,
   notify,
 }) {
-  const connected = !!provider.data.intervals?.trim();
+  const connected = intervalsOn && !!provider.data.intervals?.trim();
   const [syncOpen, setSyncOpen] = useState(false);
   return (
     <div className="menus">
@@ -161,7 +125,7 @@ export default function MobileSettings({
       <Group title="Accounts">
         <Row
           label="Intervals.icu"
-          value={connected ? "Connected" : "Connect"}
+          value={!intervalsOn ? "Off" : connected ? "Connected" : "Connect"}
           onClick={() => onAccount("intervals")}
         />
         {connected && (
@@ -172,7 +136,11 @@ export default function MobileSettings({
             onChange={(on) => setProfile((prev) => ({ ...prev, autoUploadIntervals: on }))}
           />
         )}
-        <Row label="AI coach" value={coaches[provider.provider]} onClick={() => onAccount("coach")} />
+        <Row
+          label="AI coach"
+          value={!aiOn ? "Off" : provider.ready ? coaches[provider.provider] : "Set up"}
+          onClick={() => onAccount("coach")}
+        />
         <Row
           label="Computer"
           value={window.aero.sync.status()?.name || "Connect"}
