@@ -45,6 +45,9 @@ public class ScreensTest {
                     app.waitFor("Boolean(" + button + ")", "true");
                     app.run(button + ".click()");
                     app.waitFor(TITLE, '"' + tab + '"');
+                    // The Plan tab asks step by step first.
+                    app.run("document.querySelector('.welcome .icon-button')?.click()");
+                    app.waitFor("Boolean(document.querySelector('.welcome'))", "false");
                     String where = tab + (landscape ? " landscape" : " portrait");
                     app.picture(where);
                     assertEquals(where + " scrolls sideways", "0",

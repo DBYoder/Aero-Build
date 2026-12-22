@@ -139,6 +139,7 @@ const readers: Record<string, (value: any) => unknown> = {
       experience: text(40),
       motionSignal: text(40),
       progressionLevels: map(number(0, 20)),
+      levelsFtp: number(50, 600),
       saved: flag,
       imperial: flag,
       audioCues: flag,
@@ -162,10 +163,12 @@ const readers: Record<string, (value: any) => unknown> = {
       config: pick(config, {
         disciplineId: text(40),
         baseStyle: text(40),
+        dayMinutes: map(number(0, 600), /^[0-6]$/),
+        rideDays: days, // Instead of dayMinutes in a plan by weekly time
         weeklyHours: number(0, 40),
         totalWeeks: number28,
         eventDate: text(10),
-        firstWorkoutDay: number(0, 6),
+        firstWorkoutDay: number(0, 6), // This and restDays are from older plans.
         longRideDays: days,
         restDays: days,
       }),

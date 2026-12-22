@@ -15,7 +15,7 @@ function Tile({ label, value, unit, color, children, ...rest }) {
   return (
     <Tag className="ride-tile" {...rest}>
       <span className="ride-label">{label}</span>
-      <span className="ride-value">
+      <span className={"ride-value" + (String(value).length > 5 ? " ride-hours" : "")}>
         {value}
         {unit && (
           <small className="ride-unit" style={{ color }}>

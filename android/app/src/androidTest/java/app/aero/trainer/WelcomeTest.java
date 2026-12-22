@@ -66,6 +66,62 @@ public class WelcomeTest {
     }
 
     @Test
+    public void asksAboutTheRider() throws Exception {
+        String profile = "JSON.parse(localStorage.getItem('aero:profile'))";
+        String next = "document.querySelector('.welcome .big-button')";
+        String other = "document.querySelector('.welcome .quiet-button')";
+        try (AppScreen app = new AppScreen()) {
+            app.turn(false);
+            app.restart("localStorage.removeItem('aero:profile')");
+            app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
+            app.tap(other);
+            app.waitFor(TITLE, "\"About you\"");
+            app.picture("Setup rider");
+            assertEquals("\"true \"", app.run(next + ".disabled + ' ' + " + field("Weight") + ".value"));
+            app.run("[...document.querySelectorAll('.welcome .segments button')].find((b) => b.textContent === 'Metric').click()");
+            app.run(type("Weight", "70"));
+            app.waitFor(next + ".disabled", "false");
+            app.tap(next);
+            app.waitFor(TITLE, "\"Do you know your FTP?\"");
+            assertEquals("true", app.run(next + ".disabled"));
+            app.run(type("FTP", "240"));
+            app.waitFor(next + ".disabled", "false");
+            app.picture("Setup FTP");
+            // A rider who doesn't know it after all.
+            app.run(type("FTP", ""));
+            app.tap(other);
+            app.waitFor(TITLE, "\"Want an AI coach?\"");
+            app.tap(other);
+            app.waitFor(TITLE, "\"Find your FTP\"");
+            for (boolean landscape : new boolean[] { true, false }) {
+                app.turn(landscape);
+                app.picture("Setup ramp test" + (landscape ? " landscape" : " portrait"));
+                assertEquals("\"\"", app.run(CUT_OFF));
+            }
+            app.tap(next);
+            app.waitFor("document.querySelector('h1')?.textContent", "\"Devices\"");
+            assertEquals("\"70 175 false\"", app.run("(({ weightKg, ftp, saved }) => [weightKg, ftp, saved].join(' '))(" + profile + ")"));
+            // Today asks again until there is an FTP.
+            app.run("[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent.includes('Today')).click()");
+            app.waitFor("document.querySelector('main').textContent.includes('Aero uses 175 W for now')", "true");
+            app.picture("Find your FTP");
+            app.run("[...document.querySelectorAll('main .menu-action')].find((b) => b.textContent === 'Keep 175 W').click()");
+            app.waitFor(profile + ".saved", "true");
+        }
+    }
+
+    private static String field(String label) {
+        return "[...document.querySelectorAll('.welcome label')].find((l) => l.textContent.startsWith('" + label + "')).querySelector('input')";
+    }
+
+    /** Fills in a field the way that a keyboard does. */
+    private static String type(String label, String text) {
+        return "(() => { const input = " + field(label) + ";" +
+            " Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '" + text + "');" +
+            " input.dispatchEvent(new Event('input', { bubbles: true })); })()";
+    }
+
+    @Test
     public void asksBeforeARide() throws Exception {
         String sheet = "document.querySelector('.sheet')?.textContent";
         try (AppScreen app = new AppScreen()) {

@@ -10,10 +10,10 @@ export async function noDownloads(app) {
   return seen;
 }
 
-/** The setup covers the app. This rider uses neither Intervals.icu nor a coach. */
+/** The setup covers the app. This rider skips all of it. */
 export async function skipSetup(w) {
   const setup = w.getByRole("dialog", { name: "Set up Aero" });
-  for (const name of ["No thanks", "No thanks", "Let’s ride"])
+  for (const name of ["No thanks", "Later", "Take a ramp test", "No thanks", "Later"])
     await setup.getByRole("button", { name, exact: true }).click();
   await setup.waitFor({ state: "detached" });
 }

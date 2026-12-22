@@ -7,7 +7,7 @@ import { useBack } from "./back.mjs";
 import { Row } from "./Menu.jsx";
 import { haptic, android } from "./platform.mjs";
 import { coaches } from "./Providers";
-import { coachQuery, isTest } from "./search.mjs";
+import { coachQuery, isTest, libraryId } from "./search.mjs";
 
 const answers = [
   ["great", "Great", Smile],
@@ -73,7 +73,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
   const test = workout.isRampTest || isTest(workout);
   const easier = useMemo(() => {
     const found = feeling && suggest(coachQuery(`tired, up to ${workout.durationMin} min`));
-    return found && found.id !== workout.id && found.tss < workout.tss ? found : null;
+    return found && found.id !== libraryId(workout.id) && found.tss < workout.tss ? found : null;
   }, [feeling]);
 
   function choose(id) {
@@ -100,8 +100,8 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
     if (request.signal.aborted) return;
     question.current = null;
     const found = suggest(query);
-    setIdea(found && found.id !== workout.id ? { workout: found, tired: query.tired } : null);
-    setStatus(answer || (!found ? "No workout fits that." : found.id === workout.id ? "This workout fits." : ""));
+    setIdea(found && found.id !== libraryId(workout.id) ? { workout: found, tired: query.tired } : null);
+    setStatus(answer || (!found ? "No workout fits that." : found.id === libraryId(workout.id) ? "This workout fits." : ""));
   }
 
   const scaled = Math.round(((session.scale || 100) * (lighter[feeling] || 100)) / 100);

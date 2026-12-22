@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import {
   addDaysStr,
-  defaultProgressionLevels,
+  defaultDayMinutes,
   generateTrainingPlan,
+  mergeSchedule,
+  riderLevels,
 } from "./planner.mjs";
 import { dayKey } from "./training.mjs";
 
-/** What the rider chose on the Plan screen, and the plan it makes. */
+/** What the rider chose for a plan, and the plan it makes. */
 export function usePlan({
   profile,
   setProfile,
@@ -15,9 +17,12 @@ export function usePlan({
   onPullIntervals,
   onApplyPlan,
   activePlanMeta,
+  plans,
   showToast,
 }) {
-  const [powerSource, setPowerSource] = useState("manual");
+  // A rider without a plan starts with the setup.
+  const [guided, setGuided] = useState(!activePlanMeta);
+  const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
   const [lthr, setLthr] = useState(
@@ -34,9 +39,6 @@ export function usePlan({
   const [baseStyle, setBaseStyle] = useState(
     activePlanMeta?.config?.baseStyle || "general",
   );
-  const [weeklyHours, setWeeklyHours] = useState(
-    activePlanMeta?.config?.weeklyHours || 6,
-  );
   const [lengthMode, setLengthMode] = useState(
     activePlanMeta?.config?.eventDate ? "event" : "weeks",
   );
@@ -47,41 +49,40 @@ export function usePlan({
     activePlanMeta?.config?.eventDate || "",
   );
 
-  // Calendar placement controls (Start Date, First Workout of Week, Long Ride Days)
   const [startDate, setStartDate] = useState(dayKey());
-  const [firstWorkoutDay, setFirstWorkoutDay] = useState(
-    activePlanMeta?.config?.firstWorkoutDay ?? 2,
+  // A day that is off keeps its limit for when it is on again.
+  const [saved] = useState(activePlanMeta?.config);
+  const [first] = useState(() => saved?.dayMinutes || defaultDayMinutes(saved));
+  const [days, setDays] = useState(() => saved?.rideDays || Object.keys(first).map(Number));
+  const [limits, setLimits] = useState({ 0: 90, 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 90, ...first });
+  const dayMinutes = useMemo(
+    () => Object.fromEntries(days.map((day) => [day, limits[day]])),
+    [days, limits],
   );
-  const [longRideDays, setLongRideDays] = useState(
-    activePlanMeta?.config?.longRideDays || [6, 0],
-  );
-  const [restDays, setRestDays] = useState(
-    activePlanMeta?.config?.restDays || [1],
-  );
+  const toggleDay = (day) =>
+    setDays((old) => (old.includes(day) ? old.filter((d) => d !== day) : [...old, day]));
+  const setLimit = (day, minutes) => setLimits((old) => ({ ...old, [day]: minutes }));
+  // Or the time of a week, and the planner divides it. Plans from before had only that.
+  const [timeMode, setTimeMode] = useState(saved && !saved.dayMinutes ? "week" : "days");
+  const [hours, setWeeklyHours] = useState(saved?.weeklyHours);
+  const [longDays, setLongDays] = useState(saved?.longRideDays || [6, 0]);
+  const toggleLong = (day) =>
+    setLongDays((old) => (old.includes(day) ? old.filter((d) => d !== day) : [...old, day]));
+  const minHours = Math.max(1, days.length / 2);
+  const maxHours = Math.min(25, Math.max(1, days.length * 5));
+  // The time of the chosen days, until the rider sets another one.
+  const wanted = hours ?? Math.round(days.reduce((n, day) => n + limits[day], 0) / 30) / 2;
+  const weeklyHours = Math.max(minHours, Math.min(maxHours, wanted));
   const [replaceFuture, setReplaceFuture] = useState(false);
 
-  function toggleDay(list, setter, dayIdx, otherList, otherSetter) {
-    if (list.includes(dayIdx)) {
-      setter(list.filter((d) => d !== dayIdx));
-    } else {
-      setter([...list, dayIdx]);
-      if (otherList.includes(dayIdx)) {
-        otherSetter(otherList.filter((d) => d !== dayIdx));
-      }
-    }
-  }
-
   const preview = useMemo(() => {
-    const levels =
-      profile.progressionLevels ||
-      defaultProgressionLevels(ftp, weightKg, experience);
+    const levels = riderLevels(profile, { ftp, weightKg, experience });
     return generateTrainingPlan(
       {
         startDate: startDate || dayKey(),
-        firstWorkoutDay,
-        longRideDays,
-        restDays,
-        weeklyHours,
+        ...(timeMode === "week"
+          ? { rideDays: days, weeklyHours, longRideDays: longDays }
+          : { dayMinutes }),
         totalWeeks,
         eventDate: lengthMode === "event" ? eventDate : "",
         disciplineId,
@@ -97,10 +98,11 @@ export function usePlan({
     );
   }, [
     startDate,
-    firstWorkoutDay,
-    longRideDays,
-    restDays,
+    timeMode,
+    dayMinutes,
+    days,
     weeklyHours,
+    longDays,
     totalWeeks,
     lengthMode,
     eventDate,
@@ -112,7 +114,7 @@ export function usePlan({
     ftp,
     weightKg,
     library,
-    profile.progressionLevels,
+    profile,
   ]);
 
   async function handleIntervalsPull() {
@@ -131,14 +133,18 @@ export function usePlan({
   const validFtp = Number.isInteger(ftp) && ftp >= 50 && ftp <= 600;
   const minEvent = startDate && addDaysStr(startDate, 28);
   const maxEvent = startDate && addDaysStr(startDate, 196);
-  const error = !startDate
-    ? "Choose a starting date."
+  const dateError = !startDate
+    ? "Choose a start date."
     : lengthMode === "event" &&
         !(eventDate >= minEvent && eventDate <= maxEvent)
-      ? "Choose an event 4 to 28 weeks after the starting date."
-      : !Object.keys(preview.planMap).length
-        ? "Choose at least one available training day."
-        : "";
+      ? "Choose an event 4 to 28 weeks after the start."
+      : "";
+  const error = dateError || (days.length ? "" : "Choose at least one day.");
+  /** Days where the rider has planned something else. */
+  const conflicts = useMemo(
+    () => mergeSchedule(plans, preview, false, activePlanMeta).kept,
+    [plans, preview, activePlanMeta],
+  );
   function handleApply() {
     if (!validFtp || error || !onApplyPlan(preview, replaceFuture)) return;
     setProfile({
@@ -151,10 +157,10 @@ export function usePlan({
       lthr: Number(lthr) || profile.lthr,
       experience,
       mastersMode,
-      progressionLevels:
-        profile.progressionLevels ||
-        defaultProgressionLevels(ftp, weightKg, experience),
-      saved: true,
+      progressionLevels: riderLevels(profile, { ftp, weightKg, experience }),
+      levelsFtp: ftp,
+      // With a ramp test, an estimated FTP stays an estimate until then.
+      saved: profile.saved || powerSource !== "ramp" || ftp !== profile.ftp,
     });
   }
 
@@ -167,15 +173,19 @@ export function usePlan({
     mastersMode,
     disciplineId,
     baseStyle,
-    weeklyHours,
     lengthMode,
     totalWeeks,
     eventDate,
     startDate,
-    firstWorkoutDay,
-    longRideDays,
-    restDays,
+    days,
+    limits,
+    timeMode,
+    weeklyHours,
+    minHours,
+    maxHours,
+    longDays: longDays.filter((day) => days.includes(day)),
     replaceFuture,
+    guided,
     setPowerSource,
     setFtp,
     setWeightKg,
@@ -184,16 +194,21 @@ export function usePlan({
     setMastersMode,
     setDisciplineId,
     setBaseStyle,
-    setWeeklyHours,
     setLengthMode,
     setTotalWeeks,
     setEventDate,
     setStartDate,
-    setFirstWorkoutDay,
-    setLongRideDays,
-    setRestDays,
     setReplaceFuture,
+    setGuided,
     toggleDay,
+    setLimit,
+    setTimeMode,
+    setWeeklyHours,
+    toggleLong,
+    hasPlan: !!activePlanMeta,
+    rampFits: preview.shape.testFits,
+    conflicts,
+    dateError,
     preview,
     handleIntervalsPull,
     validFtp,

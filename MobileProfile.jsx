@@ -2,13 +2,12 @@
 import React, { useState } from "react";
 import { AlertCircle, Check, CloudUpload } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { Field, Group, Row, Segments } from "./Menu.jsx";
+import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
-import { dayKey } from "./training.mjs";
+import { dayKey, findWorkout } from "./training.mjs";
 
-const LB = 2.20462262185;
 const date = (key, options = { weekday: "short", month: "short", day: "numeric" }) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, options);
 const exports = [
@@ -85,12 +84,10 @@ export default function MobileProfile({
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
   const [openRide, setOpenRide] = useState("");
-  const change = (values) => setProfile((prev) => ({ ...prev, ...values, saved: true }));
-  const { imperial } = profile;
-  const weight = imperial ? LB : 1;
+  const change = (values) => setProfile((prev) => ({ ...prev, ...values }));
   const queued = logs.filter((l) => l.queued);
   const workoutOf = (log) =>
-    library.find((w) => w.id === log.workoutId) || { name: log.name, zone: 1, intervals: [] };
+    findWorkout(library, log.workoutId) || { name: log.name, zone: 1, intervals: [] };
   const ride = logs.find((l) => l.id === openRide);
   const days = Array.from({ length: 7 }, (_, i) => {
     const key = dayKey(i - 6);
@@ -112,7 +109,7 @@ export default function MobileProfile({
         </header>
         {!profile.saved && (
           <p className="menu-alert">
-            <AlertCircle size={20} /> Set your FTP and weight before you ride.
+            <AlertCircle size={20} /> {profile.ftp} W is an estimate. Set your FTP or do the ramp test.
           </p>
         )}
         <Group title="You">
@@ -124,17 +121,13 @@ export default function MobileProfile({
             max={600}
             value={profile.ftp}
             disabled={syncing}
-            onChange={(ftp) => change({ ftp })}
+            onChange={(ftp) => change({ ftp, saved: true })}
           />
-          <Field
-            label="Weight"
-            unit={imperial ? "lb" : "kg"}
-            min={Math.ceil(20 * weight)}
-            max={Math.floor(300 * weight)}
-            step={0.1}
-            value={+(profile.weightKg * weight).toFixed(1)}
+          <WeightField
+            imperial={profile.imperial}
+            value={profile.weightKg}
             disabled={syncing}
-            onChange={(value) => change({ weightKg: value / weight })}
+            onChange={(weightKg) => change({ weightKg })}
           />
           <Field
             label="Max heart rate"
@@ -154,15 +147,7 @@ export default function MobileProfile({
             disabled={syncing}
             onChange={(restingHr) => change({ restingHr })}
           />
-          <Segments
-            label="Units"
-            value={!!imperial}
-            options={[
-              [false, "Metric"],
-              [true, "Imperial"],
-            ]}
-            onChange={(value) => setProfile((prev) => ({ ...prev, imperial: value }))}
-          />
+          <UnitsField imperial={profile.imperial} onChange={(imperial) => change({ imperial })} />
         </Group>
         <Group>
           <Row label="Ramp test" note="Find your FTP" onClick={() => onRampTest(createRampTestWorkout(profile.ftp))} />

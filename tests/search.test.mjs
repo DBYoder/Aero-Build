@@ -100,14 +100,40 @@ test("The duration slider lists exact lengths first, then the 15-minute buffer",
   assert.deepEqual(end(15), ["15", "10", "5"]);
   assert.deepEqual(end(180), ["180", "200", "300"]);
 });
+test("The level slider lists the level first, then one up and down", () => {
+  const rides = [2.9, 3.9, 5, 4.5, 6, 4, 6.1, 3].map((level, i) => ({ ...sample("L" + level, i < 4 ? 60 : 50, 60), level }));
+  const at = (n, minutes) => {
+    const ranges = { level: atPosition("level", n), ...(minutes && { minutes: atPosition("minutes", minutes) }) };
+    return searchLibrary(rides, parseQuery(""), { duration: ranges.minutes, level: ranges.level.target })
+      .filter((w) => withinRanges(w, ranges))
+      .map((w) => w.level);
+  };
+  assert.deepEqual(at(5).slice(0, 2).sort(), [4.5, 5]);
+  assert.deepEqual(at(5).sort(), [4, 4.5, 5, 6]);
+  assert.deepEqual(at(1), []);
+  assert.deepEqual(at(10), []);
+  // The exact length still comes before the level.
+  assert.deepEqual(at(4, 60).slice(0, 2).sort(), [3.9, 4.5]);
+  assert.deepEqual(at(4, 60).slice(2), [5, 4, 3]);
+  assert.equal(rangeText("level", atPosition("level", 1)), "1 ± 1");
+  assert.equal(sliderPosition("level", atPosition("level", 7)), 7);
+  assert.equal(rangeText("level", {}), "Off");
+});
+test("Every position of the level slider changes the list", () => {
+  const library = Array.from({ length: 91 }, (_, i) => ({ ...sample("w" + i, 60, 60), level: (i + 10) / 10 }));
+  const lists = new Set();
+  for (let n = 0; n <= 10; n++)
+    lists.add(library.filter((w) => withinRanges(w, { level: atPosition("level", n) })).map((w) => w.id).join());
+  assert.equal(lists.size, 11);
+});
 test("Each slider clears its own manual bounds without touching the others", () => {
   const w = sample("Long workout", 210, 105);
   const ranges = {
     minutes: { max: 120 },
     tss: { max: 70 },
-    ifVal: { min: 1.1 },
+    level: { min: 10.1 },
   };
-  for (const id of ["minutes", "ifVal", "tss"]) {
+  for (const id of ["minutes", "level", "tss"]) {
     assert.equal(withinRanges(w, ranges), false);
     ranges[id] = atPosition(id, offPosition(id));
     assert.deepEqual(ranges[id], {});

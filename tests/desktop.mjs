@@ -116,6 +116,29 @@ try {
   assert.ok(await setup.getByRole("button", { name: "Connect", exact: true }).isDisabled());
   await next("Back");
   await next("No thanks");
+  // The rider profile. Nothing looks filled in before the rider did it.
+  const go = setup.getByRole("button", { name: "Continue", exact: true });
+  const weight = setup.getByLabel("Weight");
+  assert.equal(await weight.inputValue(), "");
+  assert.ok(await go.isDisabled());
+  await next("Metric");
+  await setup.getByLabel("Name").fill("Ada");
+  await weight.fill("68,5");
+  await shot("setup-rider");
+  await next("Continue");
+  assert.ok(await go.isDisabled());
+  await setup.getByLabel("FTP").fill("245");
+  await shot("setup-ftp");
+  await next("Continue");
+  const rider = await w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")));
+  assert.deepEqual(
+    [rider.name, rider.weightKg, rider.ftp, rider.saved, rider.imperial, rider.maxHr],
+    ["Ada", 68.5, 245, true, false, 184],
+  );
+  await next("Back");
+  assert.equal(await setup.getByLabel("FTP").inputValue(), "245");
+  await setup.getByLabel("FTP").fill("200");
+  await next("Continue");
   await next("Set it up");
   await setup.getByLabel("Service").selectOption("Anthropic");
   await setup.getByLabel("API key").fill("fixture-key");
@@ -200,7 +223,7 @@ try {
   const slider = (name) => w.getByRole("slider", { name, exact: true });
   const duration = slider("Duration"),
     stress = slider("Training stress"),
-    intensity = slider("Intensity factor");
+    level = slider("Level");
   const changeRange = async (el, n) =>
     el.evaluate((control, v) => {
       Object.getOwnPropertyDescriptor(
@@ -209,7 +232,7 @@ try {
       ).set.call(control, String(v));
       control.dispatchEvent(new Event("input", { bubbles: true }));
     }, n);
-  for (const el of [duration, stress, intensity])
+  for (const el of [duration, stress, level])
     assert.equal(await el.getAttribute("aria-valuetext"), "Off");
   await changeRange(duration, 15);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 15 min");
@@ -218,12 +241,12 @@ try {
   await changeRange(duration, 180);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await changeRange(stress, 60);
-  await changeRange(intensity, 0.85);
+  await changeRange(level, 4);
   await w.getByText("Minimums & exact ranges").click();
   await w.getByLabel("Minimum TSS").fill("41");
   await changeRange(stress, 15);
   assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
-  assert.equal(await intensity.getAttribute("aria-valuetext"), "≤ 0.85");
+  assert.equal(await level.getAttribute("aria-valuetext"), "4 ± 1");
   assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
   await w.getByText("Minimums & exact ranges").click();
   await click("Show all");
@@ -346,7 +369,7 @@ try {
   });
   await click("Athlete Profile");
   await click("Imperial");
-  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "166.4");
+  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "151");
   await w.locator('[name="weightKg"]').fill("175");
   await w.locator("form button").last().click();
   await click("Metric");
@@ -441,21 +464,44 @@ try {
   assert.equal(await field("name"), "Fixture Rider");
   assert.equal(await field("ftp"), "200");
   await click("Plan Builder");
-  const draft = w.getByLabel("FTP (W)", { exact: true });
+  // Without a plan, the Plan Builder asks step by step.
+  const planSetup = w.getByRole("dialog", { name: "Make a plan" });
+  const nextStep = () => planSetup.getByRole("button", { name: "Continue" }).click();
+  await planSetup.getByLabel("Start", { exact: true }).fill("");
+  assert.ok(await planSetup.getByRole("button", { name: "Continue" }).isDisabled());
+  await planSetup.getByLabel("Start", { exact: true }).fill("2027-01-04");
+  await shot("plan-goal");
+  await nextStep();
+  const planDay = (name) => planSetup.getByRole("button", { name, exact: true }).click();
+  await planDay("Sun");
+  await planSetup.getByRole("slider", { name: "Tue" }).fill("45");
+  await planSetup.getByText("3 h 15 a week • Long ride Sat • Harder rides Tue, Thu").waitFor();
+  await shot("plan-days");
+  await nextStep();
+  await planSetup.getByRole("button", { name: /Use 235 W/ }).click();
+  // The field shows the new value a frame later.
+  await w.waitForFunction(() =>
+    [...document.querySelectorAll('[role="dialog"] input, dialog input')].some((e) => e.value === "235"),
+  );
+  await nextStep();
+  await shot("plan-review");
+  await planSetup.getByRole("button", { name: "See every week" }).click();
+  // The same settings, and importing the profile doesn't change the FTP by itself.
+  const draft = w.locator(".menu-row", { hasText: "FTP" }).locator("input.menu-input").first();
   await draft.fill("215");
-  await b("Intervals.icu Pull").click();
-  await click("Pull FTP & HR from Intervals.icu");
-  await clickWait(w, "Pull FTP & HR from Intervals.icu");
+  await draft.blur();
+  await b(/^Import from Intervals\.icu/).click();
+  await w.getByRole("button", { name: /Use 235 W/ }).waitFor();
+  await w.waitForFunction(() => !document.body.innerText.includes("Importing…"));
   assert.equal(athleteCalls, 2);
   assert.equal(await draft.inputValue(), "215");
-  await click("Use 235 W for this plan");
-  assert.equal(await draft.inputValue(), "235");
-  await w.getByLabel("Plan starting date").fill("");
-  assert.ok(await b("Apply Plan to Calendar").isDisabled());
-  await w.getByLabel("Plan starting date").fill("2027-01-04");
   await draft.fill("200");
-  await click("Apply Plan to Calendar");
+  await draft.blur();
+  await shot("plan-builder");
+  await click("Add to calendar");
   await waitText("Edit Training Plan");
+  const planned = await w.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("aero:plans"))));
+  assert.deepEqual([...new Set(planned.map((d) => new Date(d + "T12:00").getDay()))].sort(), [2, 4, 6]);
   await click("Athlete Profile");
   assert.equal(await field("ftp"), "200");
   await click("Use Intervals.icu FTP (235 W)");

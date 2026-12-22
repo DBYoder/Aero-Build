@@ -110,17 +110,24 @@ export function Choice({ label, note, value, options, onChange, disabled }) {
   );
 }
 
-/** Saves when the rider leaves the field. A value out of range goes back. */
-export function Field({ label, note, value, unit, min, max, step = 1, type = "number", disabled, onChange }) {
+/** Saves when the rider leaves the field. A value out of range goes back. With
+ * `live` it saves every keystroke, and null for what isn't a value yet. */
+export function Field({ label, note, value, unit, min, max, step = 1, type = "number", disabled, live, onChange }) {
   const [text, setText] = useState(String(value ?? ""));
-  useEffect(() => setText(String(value ?? "")), [value]);
+  /** The value of a text, or null. Some keyboards only have a decimal comma. */
+  function read(entry) {
+    const trimmed = entry.trim();
+    if (!trimmed || type !== "number") return trimmed || null;
+    const next = Number(trimmed.replace(",", "."));
+    return next >= min && next <= max && (step !== 1 || Number.isInteger(next)) ? next : null;
+  }
+  useEffect(() => {
+    // Leaves alone what the rider is typing.
+    if (!live || read(text) !== (value ?? null)) setText(String(value ?? ""));
+  }, [value]);
   function save() {
-    const next = type === "number" ? Number(text) : text.trim();
-    const good =
-      type === "number"
-        ? text.trim() && next >= min && next <= max && (step !== 1 || Number.isInteger(next))
-        : next;
-    if (!good) setText(String(value ?? ""));
+    const next = read(text);
+    if (next == null) setText(String(value ?? ""));
     else if (next !== value) onChange(next);
   }
   return (
@@ -134,13 +141,64 @@ export function Field({ label, note, value, unit, min, max, step = 1, type = "nu
         maxLength={40}
         value={text}
         disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (live) onChange(read(e.target.value));
+        }}
         onFocus={(e) => e.target.select()}
         onBlur={save}
         onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
       />
       {unit && <span className="menu-unit">{unit}</span>}
     </label>
+  );
+}
+
+const LB = 2.20462262185;
+
+/** `value` is in kilograms, whatever the rider reads. */
+export function WeightField({ value, imperial, min = 20, max = 300, onChange, ...rest }) {
+  const unit = imperial ? LB : 1;
+  return (
+    <Field
+      label="Weight"
+      unit={imperial ? "lb" : "kg"}
+      min={Math.ceil(min * unit)}
+      max={Math.floor(max * unit)}
+      step={0.1}
+      value={value == null ? null : +(value * unit).toFixed(1)}
+      onChange={(next) => onChange(next == null ? null : next / unit)}
+      {...rest}
+    />
+  );
+}
+
+export function UnitsField({ imperial, onChange }) {
+  return (
+    <Segments
+      label="Units"
+      value={!!imperial}
+      options={[
+        [false, "Metric"],
+        [true, "Imperial"],
+      ]}
+      onChange={onChange}
+    />
+  );
+}
+
+export function ExperienceField({ value, onChange }) {
+  return (
+    <Choice
+      label="Experience"
+      value={value || "intermediate"}
+      options={[
+        ["beginner", "Beginner"],
+        ["intermediate", "Intermediate"],
+        ["experienced", "Experienced"],
+      ]}
+      onChange={onChange}
+    />
   );
 }
 
@@ -249,8 +307,8 @@ export function Segments({ label, value, options, onChange }) {
   );
 }
 
-/** One round button for each day, from Monday. */
-export function Days({ label, names, value, onToggle }) {
+/** One round button for each day, from Monday. `only` has the days to choose from. */
+export function Days({ label, names, value, only, onToggle }) {
   return (
     <div className="menu-row menu-tall">
       <Text label={label} />
@@ -261,6 +319,7 @@ export function Days({ label, names, value, onToggle }) {
             type="button"
             aria-label={names[day]}
             aria-pressed={value.includes(day)}
+            disabled={only && !only.includes(day)}
             onClick={() => {
               haptic();
               onToggle(day);

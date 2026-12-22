@@ -37,7 +37,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 ## Linux beta 0.4.4
 
 - **Target** ranks rides near your duration and rewards sustained time at the requested intensity. Try “an hour forty-five endurance” or “an hour thirty threshold”. Workouts may run longer than the target.
-- **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the IF and TSS limits still apply.
+- **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the level and TSS limits still apply.
 - **Time in zone** is separate from total duration. Try “two hours with 30 minutes at threshold”. Both are approximate targets. Workout cards show actual work time and difficulty. Threshold counts blocks above 94% through 105% FTP, separately from Sweet Spot.
 - **Alternatives** searches all sources for a similar training focus. Compare easier, harder, shorter or longer rides and return to your filters with **Back to results**.
 - **Smart Coach** considers progression and readiness. Select **Use my request** to override a recovery suggestion for this request. Library searches work independently unless you select **Coach matches**.
@@ -52,15 +52,15 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 ## Other features
 
-- **Plan Builder** previews 4–28 weeks across 15 disciplines. Choose your start, rest days, long rides and weekly time budget. Applying a plan preserves scheduled workouts unless you explicitly allow replacement on overlapping workout dates.
-- Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result. A draft ramp test uses your draft FTP for that ride only.
+- **Plan Builder** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride, and your fitness, then shows how the plan is built. Set a ride length for each day, and rides keep it for the whole plan. Or set your time per week and the days for long rides: every week has that time, long rides get the most of it, and hard rides get what their intervals need. Hard rides start at your level, then the intervals get longer, and after each easy week a little harder. Easy weeks and the taper have the same ride length at a lower intensity, and the taper starts 7 to 14 days before your event. No hard ride is more than riders of your experience usually do, and a new plan starts a little easier after your FTP has gone up. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them.
+- Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result.
 - **Settings** lets you turn off the second Plex screen and open the FIT folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
 - The Xbox left stick follows the D-pad. Scan Bluetooth and use auto-link for Zwift Ride or Play. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.
 
 - Aero looks for a missing sensor for up to 20 minutes. After that, scan again or select **Retry** to bring it back. Disconnect a sensor to forget it. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
 - An interrupted ride reopens paused at its recorded FTP. You can also save the recorded portion without reconnecting the trainer.
 - **Devices & Plex** can swap the workout and media displays. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
-- Duration, intensity factor (IF) and training stress score (TSS) filters start at **Off**. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
+- Duration, level and training stress score (TSS) filters start at **Off**. A level is how hard a workout is within its zone, from 1 to 10. The filter lists that level first, then one level up and down. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
 
 ## Install
 
@@ -122,7 +122,7 @@ With Aero in control, press **View** to open Settings before a workout. During a
 ## Library and providers
 
 - Aero downloads the free Domestique library, about 4,000 workouts, on its first start. **Refresh Domestique** updates it. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
-- The setup on first start asks whether you use Intervals.icu and an AI coach, and helps you connect them. What you turn off stays out of every screen. **Settings → AI & Intervals.icu** turns it on again, with the keys you had.
+- The setup on first start asks for your rider profile and your FTP. An estimate is fine. If you don't know it, Aero guesses low from your weight and experience, and reminds you on Today until you do the ramp test, which replaces the guess. The setup also asks whether you use Intervals.icu and an AI coach, and helps you connect them. Intervals.icu fills in your profile. What you turn off stays out of every screen. **Settings → AI & Intervals.icu** turns it on again, with the keys you had.
 - Before each ride Aero asks how you feel. If you're tired you can ride the same workout at 90 or 80 percent, take an easier one, or go on as planned. The answer is saved with the ride. Taking it easier on a tired day doesn't lower your levels.
 - The AI coach is optional and works with Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Tell it how you feel in your own words before a ride, and Aero suggests a workout. Without a model ID, Aero picks a small model from your account. **Test connection** shows the response time or a provider error. Remote providers receive what you write there. Local matching handles fallback and selects workouts.
 - Enter your personal Intervals.icu API key and select **Refresh Intervals.icu**. Leave **Update athlete profile and suggest FTP** checked to import your name, weight, max HR and resting HR along with wellness and recent activity summaries. You can also use **Import profile from Intervals.icu** on **Athlete Profile**. Aero checks VirtualRide before Ride and prefers indoor FTP within each sport. Missing or invalid values leave local settings intact. Today's wellness can fill missing weight and resting HR. Opening a workout cancels an unfinished refresh.

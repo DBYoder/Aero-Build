@@ -11,14 +11,15 @@ export const sliders = {
     precision: 1,
     color: "#34d399",
   },
-  ifVal: {
-    label: "Intensity factor",
-    unit: "IF",
-    first: 0.55,
-    last: 2,
-    step: 0.05,
-    limit: 4,
-    precision: 0.01,
+  // How hard a workout is within its zone, as every card shows it.
+  level: {
+    label: "Level",
+    unit: "Level",
+    first: 1,
+    last: 10,
+    step: 1,
+    limit: 10,
+    precision: 0.1,
     color: "#22d3ee",
   },
   tss: {
@@ -36,9 +37,11 @@ export const offPosition = (id) =>
   +(sliders[id].first - sliders[id].step).toFixed(2);
 // A duration also accepts rides up to one step shorter or longer. The search
 // lists the exact length first. The end positions are open: ≤ 15 min and ≥ 3 h.
+// A level works the same way, one level up and down.
 export function atPosition(id, value) {
   const { first, last, step } = sliders[id];
   if (value < first) return {};
+  if (id === "level") return { target: value, min: value - step, max: value + step };
   if (id !== "minutes") return { max: value };
   if (value <= first) return { target: value, max: value };
   if (value >= last) return { target: value, min: value };
@@ -67,10 +70,10 @@ export function withinRanges(w, ranges) {
 }
 export function rangeText(id, { min, max, target } = {}) {
   if (target != null && min != null && max != null)
-    return target + " ± " + sliders[id].step + " min";
+    return target + " ± " + sliders[id].step + (id === "minutes" ? " min" : "");
   if (min == null && max == null) return "Off";
   if (id === "minutes" && min === 180 && max == null) return "≥ 3 h";
-  const fmt = (v) => (id === "ifVal" ? Number(v).toFixed(2) : String(v));
+  const fmt = String;
   const suffix = id === "minutes" ? " min" : "";
   return (
     (min != null && max != null
