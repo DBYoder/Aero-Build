@@ -307,6 +307,7 @@ html[data-android] button:not(:disabled):active {
   color: #10151c;
   font-size: 14px;
   font-weight: 500;
+  pointer-events: none;
   animation: screen-in 160ms ease-out;
 }
 
