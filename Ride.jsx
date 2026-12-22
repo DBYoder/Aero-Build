@@ -3,6 +3,8 @@ import { RideOptions, enableAudio } from "./RideOptions";
 import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
+import { useBack } from "./back.mjs";
+import { android } from "./platform.mjs";
 import { usePadNavigation } from "./usePadNavigation";
 import { api, recordings } from "./services.mjs";
 import {
@@ -307,6 +309,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
     return () => el.close();
   }, []);
   usePadNavigation(true, { dialog, onBack: close });
+  useBack(true, close);
   return (
     <dialog
       ref={dialog}
@@ -335,7 +338,10 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
           </button>
         </div>
         <div className="flex gap-2 flex-wrap">
-          {["Sensors", "Workout", "Plex", "Controls", "Diagnostics"].map(
+          {(android
+            ? ["Sensors", "Workout"]
+            : ["Sensors", "Workout", "Plex", "Controls", "Diagnostics"]
+          ).map(
             (name) => (
               <button
                 key={name}
@@ -352,10 +358,12 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             ),
           )}
         </div>
-        <p className="text-xs text-slate-300">
-          LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes
-          and stays paused
-        </p>
+        {!android && (
+          <p className="text-xs text-slate-300">
+            LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes
+            and stays paused
+          </p>
+        )}
         {ride.fault && (
           <div role="status" className="text-amber-300 text-xs">
             {ride.fault.replace(" • Open Quick settings", "")}

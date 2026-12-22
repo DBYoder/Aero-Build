@@ -2,10 +2,18 @@ package app.aero.trainer;
 
 import static org.junit.Assert.assertEquals;
 
+import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -16,6 +24,8 @@ final class AppScreen implements AutoCloseable {
     private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
 
     AppScreen() throws Exception {
+        // Android's one-time "Viewing full screen" message would take the first Back.
+        shell("settings put secure immersive_mode_confirmations confirmed");
         waitFor("typeof window.__aeroService?.call", "\"function\"");
     }
 
@@ -36,6 +46,40 @@ final class AppScreen implements AutoCloseable {
         );
         done.await(10, TimeUnit.SECONDS);
         return value.get();
+    }
+
+    void with(ActivityScenario.ActivityAction<MainActivity> action) {
+        app.onActivity(action);
+    }
+
+    void turn(boolean landscape) throws Exception {
+        with((activity) -> activity.setRequestedOrientation(landscape
+            ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        waitFor("matchMedia('(orientation: landscape)').matches", String.valueOf(landscape));
+        SystemClock.sleep(700);
+    }
+
+    /** The phone's own Back, not a page event. */
+    void back() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    }
+
+    static void shell(String command) throws Exception {
+        try (InputStream out = new ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
+            while (out.read() >= 0);
+        }
+    }
+
+    /** Saved with the test results, so a person can check the real screen. */
+    void picture(String name) throws Exception {
+        String folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir");
+        if (folder == null) return;
+        Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        try (FileOutputStream file = new FileOutputStream(new File(folder, name + ".png"))) {
+            screen.compress(Bitmap.CompressFormat.PNG, 100, file);
+        }
     }
 
     void waitFor(String script, String expected) throws Exception {

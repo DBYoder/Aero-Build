@@ -12,9 +12,17 @@ export interface KeyVault {
   clear(): Promise<void>;
 }
 
+/** DevicePlugin.java. */
+export interface Device {
+  ready(): Promise<void>;
+  ride(options: { active: boolean }): Promise<void>;
+  haptic(options: { kind: "tap" | "confirm" }): Promise<void>;
+}
+
 export function installBridge(
   target: Record<string, unknown>,
   vault: KeyVault | null = null,
+  device: Device | null = null,
 ) {
   target.aero = {
     platform: "android",
@@ -40,7 +48,9 @@ export function installBridge(
       else await vault.set({ value: JSON.stringify(data) });
       return true;
     },
-    ride: done,
+    ride: (active: boolean) => device?.ride({ active }) ?? done(),
+    ready: () => device?.ready() ?? done(),
+    haptic: (kind: "tap" | "confirm") => device?.haptic({ kind }) ?? done(),
     uiError: done,
     recordShortcut: done,
     media: done,

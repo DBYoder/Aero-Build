@@ -76,6 +76,8 @@ public class LibraryTest {
             String button = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '%s')";
             app.waitFor("Boolean(" + String.format(button, "Library") + ")", "true");
             app.run(String.format(button, "Library") + ".click()");
+            app.waitFor("Boolean(" + String.format(button, "Filters") + ")", "true");
+            app.run(String.format(button, "Filters") + ".click()");
             String open = String.format(button, "Import ZWO / ERG / MRC");
             app.waitFor("Boolean(" + open + ") && !" + open + ".disabled", "true");
             app.tap(open);

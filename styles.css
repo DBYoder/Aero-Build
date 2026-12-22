@@ -88,3 +88,738 @@ body[data-pad] :focus {
 body[data-pad] main [data-pad-content] :focus {
   scroll-margin-top: 100px;
 }
+
+/* ---------------------------------------------------------------- Android --
+   mobile/install.ts sets data-android. Portrait is one column with a bottom
+   bar. Landscape has a side rail, on phones and tablets. */
+html[data-android] {
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  --bar: 72px;
+  --rail: 84px;
+  --head: 60px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+html[data-android] body {
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+html[data-android] :is(input, textarea, .selectable) {
+  user-select: text;
+}
+/* Solid surfaces. Blurred glass drops frames while scrolling on phones. */
+html[data-android] main {
+  background: none;
+}
+html[data-android] :is(.glass-1, .glass-2) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-android] .glass-1 {
+  background: #12171f;
+  border-color: #ffffff0f;
+}
+html[data-android] .glass-2 {
+  background: #1b222d;
+}
+html[data-android] .text-\[10px\] {
+  font-size: 11px;
+}
+html[data-android] :is(.text-\[11px\], .text-xs) {
+  font-size: 12.5px;
+}
+html[data-android] :is(main, .sheet, .aero-quick) :is(button, select, summary),
+html[data-android] .field {
+  min-height: 44px;
+}
+/* The page behind a dialog or a sheet stays where it is. */
+html[data-android]:has(.modal, .sheet, dialog[open]) {
+  overflow: hidden;
+}
+html[data-android] [hidden] {
+  display: none !important;
+}
+html[data-android] summary {
+  display: flex;
+  align-items: center;
+}
+html[data-android] label:has(input[type="checkbox"]) {
+  min-height: 44px;
+}
+html[data-android] input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+html[data-android] input[type="range"] {
+  height: 40px;
+}
+html[data-android] button:not(:disabled) {
+  transition:
+    transform 90ms ease-out,
+    background-color 120ms,
+    opacity 120ms;
+}
+html[data-android] button:not(:disabled):active {
+  transform: scale(0.97);
+  opacity: 0.75;
+}
+
+.app-main {
+  min-width: 0;
+  flex: 1;
+  padding: 0 var(--right) calc(var(--bar) + var(--bottom) + 12px) var(--left);
+}
+.app-main > [data-pad-content] {
+  padding-top: 8px;
+  animation: screen-in 180ms ease-out;
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: calc(var(--head) + var(--top));
+  padding: var(--top) 16px 0;
+  background: #090b10;
+}
+@media (min-width: 640px) {
+  .app-bar {
+    padding-inline: 24px;
+  }
+}
+.app-bar h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 24px;
+}
+.icon-button:active {
+  background: #ffffff1a;
+}
+.avatar {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 5px solid #090b10;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #fb923c, #f43f5e);
+  color: #090b10;
+  font-size: 12px;
+  font-weight: 800;
+}
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: #171d27;
+  color: #a7f3d0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  display: flex;
+  padding: 0 var(--right) var(--bottom) var(--left);
+  background: #10151c;
+  border-top: 1px solid #ffffff0d;
+}
+.nav-bar > button {
+  flex: 1;
+  height: var(--bar);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #a1a7b8;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nav-bar > button[aria-current] {
+  color: #fff;
+}
+.nav-pill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 32px;
+  border-radius: 16px;
+  transition: background-color 160ms;
+}
+[aria-current] > .nav-pill {
+  background: #34d39933;
+  color: #6ee7b7;
+}
+.nav-badge {
+  position: absolute;
+  top: -2px;
+  right: 10px;
+  min-width: 16px;
+  border-radius: 8px;
+  background: #34d399;
+  color: #090b10;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.app-toast {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(var(--bar) + var(--bottom) + 12px);
+  left: calc(var(--left) + 16px);
+  right: calc(var(--right) + 16px);
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #e2e8f0;
+  color: #10151c;
+  font-size: 14px;
+  font-weight: 500;
+  animation: screen-in 160ms ease-out;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000000a6;
+  animation: fade-in 160ms;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.sheet {
+  position: absolute;
+  inset: auto 0 0;
+  max-height: calc(100dvh - var(--top) - 40px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #0d1117;
+  outline: none;
+  animation: sheet-up 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-side {
+  from {
+    transform: translateX(100%);
+  }
+}
+.sheet-head {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 6px;
+  touch-action: none;
+}
+.sheet-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.sheet-handle {
+  position: absolute;
+  top: 10px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: #ffffff59;
+}
+.sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px calc(var(--bottom) + 16px);
+}
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sheet-body > .android-last {
+  order: 1;
+}
+.sheet-foot {
+  flex-shrink: 0;
+  padding: 10px 16px calc(var(--bottom) + 10px);
+  border-top: 1px solid #ffffff14;
+}
+.sheet-foot > button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 24px;
+  background: #34d399;
+  color: #090b10;
+  font-weight: 700;
+}
+html[data-android] .aero-quick {
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - var(--top) - 24px);
+  margin: auto 0 0;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+}
+html[data-android] .aero-quick[open] {
+  animation: sheet-up 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+html[data-android] .aero-quick::backdrop {
+  background: #000000a6;
+  backdrop-filter: none;
+}
+/* The dialogs in App.jsx become sheets too. */
+html[data-android] .modal {
+  padding: 0;
+  align-items: flex-end;
+  background: #000000a6;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: fade-in 160ms;
+}
+html[data-android] .modal > div {
+  max-width: none;
+  max-height: calc(100dvh - var(--top) - 24px);
+  overflow-y: auto;
+  padding-bottom: calc(var(--bottom) + 20px);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: #0d1117;
+  animation: sheet-up 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+html[data-android] .aero-quick > :last-child {
+  padding-bottom: calc(var(--bottom) + 14px);
+}
+
+@media (orientation: landscape) {
+  html[data-android] {
+    --bar: 0px;
+    --head: 52px;
+  }
+  .app-main {
+    padding-left: calc(var(--rail) + var(--left));
+  }
+  .nav-bar {
+    inset: 0 auto 0 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: var(--top) 0 var(--bottom) var(--left);
+    border-top: 0;
+  }
+  .nav-bar > button {
+    width: var(--rail);
+    max-height: 72px;
+    height: auto;
+  }
+  .app-toast {
+    left: calc(var(--rail) + var(--left) + 16px);
+  }
+  .sheet,
+  html[data-android] .aero-quick {
+    inset: 0 0 0 auto;
+    width: min(560px, 72vw);
+    height: 100dvh;
+    max-height: none;
+    margin: 0 0 0 auto;
+    padding-right: var(--right);
+    border-radius: 28px 0 0 28px;
+    animation-name: sheet-side;
+  }
+  html[data-android] .aero-quick[open] {
+    animation-name: sheet-side;
+  }
+  html[data-android] .modal {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+  html[data-android] .modal > div {
+    width: min(480px, 60vw);
+    max-height: none;
+    padding-top: calc(var(--top) + 20px);
+    padding-right: calc(var(--right) + 24px);
+    border-radius: 28px 0 0 28px;
+    animation-name: sheet-side;
+  }
+  .sheet-head {
+    padding-top: calc(var(--top) + 8px);
+  }
+  .sheet-handle {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  .nav-bar-covered {
+    display: none;
+  }
+}
+
+/* Ride screen */
+.ride {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  gap: clamp(6px, 1.2vh, 14px);
+  padding: calc(var(--top) + 8px) calc(var(--right) + 12px)
+    calc(var(--bottom) + 12px) calc(var(--left) + 12px);
+  background: #090b10;
+  color: #fff;
+  overflow: hidden;
+  grid-template:
+    "head" auto
+    "status" auto
+    "power" auto
+    "time" auto
+    "body" auto
+    "chart" minmax(72px, 1fr)
+    "controls" auto / minmax(0, 1fr);
+}
+.ride-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.ride-head :is(h1, p) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ride-head h1 {
+  font-size: clamp(17px, 2.6vmin, 24px);
+  font-weight: 700;
+}
+.ride-head p {
+  font-size: clamp(13px, 1.9vmin, 17px);
+  color: #a1a7b8;
+}
+.ride-status {
+  grid-area: status;
+  min-height: 20px;
+  color: #fcd34d;
+  font-size: clamp(13px, 1.9vmin, 17px);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+}
+.ride-status > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ride-status-live {
+  color: #6ee7b7;
+}
+.ride-power {
+  grid-area: power;
+}
+.ride-time {
+  grid-area: time;
+}
+.ride-body {
+  grid-area: body;
+}
+.ride-chart {
+  grid-area: chart;
+}
+.ride-controls {
+  grid-area: controls;
+}
+.ride-power,
+.ride-tile,
+.ride-chart {
+  min-width: 0;
+  border-radius: 20px;
+  background: #12171f;
+}
+.ride-power {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px 12px;
+}
+.ride-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a1a7b8;
+  font-size: clamp(12px, 1.8vmin, 17px);
+  font-weight: 600;
+}
+.ride-watts {
+  font-size: min(30vw, 15vh);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.ride-unit {
+  margin-left: 4px;
+  font-size: clamp(13px, 1.9vmin, 18px);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #a1a7b8;
+}
+.ride-watts .ride-unit {
+  font-size: 22px;
+}
+.ride-lock {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  margin: 8px 0;
+  border-radius: 5px;
+  background: #ffffff1a;
+}
+.ride-lock-zone {
+  position: absolute;
+  inset: 0 42%;
+  background: #34d39959;
+}
+.ride-lock-dot {
+  position: absolute;
+  top: -3px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 8px;
+  transition: left 200ms;
+}
+.ride-target {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(5px, 1.2vw, 12px);
+  font-size: clamp(13px, 2.4vmin, 22px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ride-target b {
+  font-size: 1.6em;
+}
+.ride-time,
+.ride-body {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+.ride-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8px 14px;
+  text-align: left;
+  /* cqi is a share of the tile's width, so 1:00:00 always fits. */
+  container-type: inline-size;
+}
+.ride-body .ride-tile {
+  padding-inline: 11px;
+}
+.ride-body .ride-label {
+  font-size: clamp(10.5px, 12cqi, 17px);
+}
+.ride-value {
+  font-size: clamp(20px, min(28cqi, 4.2vh), 48px);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ride-time .ride-value {
+  font-size: clamp(24px, min(25cqi, 5.8vh), 76px);
+}
+.ride-heart {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  color: #fb7185;
+  fill: currentColor;
+}
+.ride-chart {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 12px 10px;
+}
+.ride-next {
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cbd5e1;
+  font-size: clamp(13px, 1.9vmin, 17px);
+  font-weight: 600;
+}
+.ride-next-soon {
+  color: #fdba74;
+}
+.ride-controls {
+  display: grid;
+  gap: 8px;
+  grid-template:
+    "intensity steps" 52px
+    "end play" 64px / 1fr 1fr;
+}
+.ride-controls button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 18px;
+  background: #1b222d;
+  font-size: 15px;
+  font-weight: 700;
+}
+.ride-intensity {
+  grid-area: intensity;
+}
+.ride-steps {
+  grid-area: steps;
+}
+.ride-intensity,
+.ride-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.ride-controls .ride-play {
+  grid-area: play;
+  border-radius: 32px;
+  background: #34d399;
+  color: #090b10;
+  font-size: 19px;
+}
+.ride-controls .ride-pause {
+  background: #e2e8f0;
+}
+.ride-controls .ride-end {
+  grid-area: end;
+  position: relative;
+  overflow: hidden;
+  border-radius: 32px;
+  background: #3f1420;
+  color: #fecdd3;
+  touch-action: none;
+}
+.ride-end-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #e11d48;
+}
+
+/* Short phones: the power number gives way so the workout chart stays useful. */
+@media (orientation: portrait) and (max-height: 720px) {
+  .ride-watts {
+    font-size: min(24vw, 11vh);
+  }
+  .ride-power {
+    padding-block: 6px 8px;
+  }
+  .ride-tile {
+    padding-block: 5px;
+  }
+  .ride-controls {
+    grid-template-rows: 48px 54px;
+  }
+}
+
+@media (orientation: landscape) {
+  .ride {
+    column-gap: 10px;
+    grid-template:
+      "head head status controls" auto
+      "time power body controls" auto
+      "chart chart chart controls" minmax(72px, 1fr)
+      / minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) clamp(150px, 21vw, 280px);
+  }
+  /* These two share the row, so a long message gets half of it. */
+  .ride-head,
+  .ride-status {
+    grid-area: 1 / 1 / 2 / 4;
+    width: calc(50% - 5px);
+  }
+  .ride-head .icon-button {
+    height: 40px;
+  }
+  .ride-status {
+    place-self: center end;
+    text-align: left;
+  }
+  .ride-watts {
+    font-size: min(13vw, 20vh);
+  }
+  .ride-time,
+  .ride-body {
+    grid-auto-flow: row;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .ride-time .ride-value {
+    font-size: clamp(24px, min(24.5cqi, 9.5vh), 80px);
+  }
+  .ride-body .ride-tile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 4px;
+  }
+  .ride-body .ride-value {
+    font-size: clamp(20px, 6.2vh, 48px);
+  }
+  .ride-body .ride-label {
+    font-size: clamp(12px, 1.8vmin, 17px);
+    white-space: normal;
+  }
+  .ride-heart {
+    display: none;
+  }
+  .ride-controls {
+    grid-template: "end" 44px "play" minmax(64px, 1fr) "intensity" 52px "steps" 52px / minmax(0, 1fr);
+  }
+  .ride-controls .ride-play {
+    flex-direction: column;
+    align-self: end;
+    height: 100%;
+    max-height: 220px;
+    border-radius: 24px;
+  }
+}
