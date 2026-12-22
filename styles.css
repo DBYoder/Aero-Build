@@ -978,6 +978,13 @@ html[data-android] button.menu-row:not(:disabled):active {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
+/* A long name, such as a computer's, leaves room for the label. */
+.menu-value {
+  overflow: hidden;
+  max-width: 50%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .menu-note.menu-warn {
   color: #fcd34d;
 }
