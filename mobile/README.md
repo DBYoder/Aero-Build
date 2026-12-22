@@ -13,7 +13,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **Per-metric source routing**, exactly as on the desktop.
 - **Trainer modes:** ERG, PowerMatch, grade, resistance and Free ride.
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
-- **PowerMatch,** as in desktop 0.4.10: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter.
+- **PowerMatch,** as on the desktop: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter. After steady efforts at two targets it also tells a fixed watt difference from a percentage.
 - **Ride recordings,** stored in the app's database. The first builds kept them in `localStorage`, which filled up during the second hour-long ride. Those rides move over at the first start.
 - **Workout library:** **Import Domestique**, under **Filters**, downloads about 19 MB, once, and keeps about 4,000 workouts on the phone for offline use. **Import your files** opens the Android file picker. Both read files exactly as the desktop does. Importing Domestique waits until you pause the ride.
 - **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn off **Upload rides** in Settings.

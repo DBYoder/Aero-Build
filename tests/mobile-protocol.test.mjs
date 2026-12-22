@@ -43,7 +43,12 @@ test("PowerMatch replays the Python class", () => {
       const got = match.correct(target, trainer, meter, now, { stamps, cadence, aligned });
       assert.deepEqual([got, match.phase], [out, phase], `ride ${r} step ${i}`);
     }
-    assert.deepEqual([match.ratio, match.learned], [ride.ratio, ride.learned]);
+    assert.deepEqual(
+      [match.ratio, match.learned, match.holds],
+      [ride.ratio, ride.learned, ride.holds],
+    );
+    for (const [target, now, watts] of ride.fit)
+      assert.equal(match.fit(target, now), watts);
   }
 });
 

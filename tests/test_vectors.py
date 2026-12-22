@@ -111,6 +111,8 @@ def powermatch_vectors():
                 "steps": steps,
                 "ratio": match.ratio,
                 "learned": match.learned,
+                "holds": match.holds,
+                "fit": [[w, now, match.fit(w, now)] for w in (90, 205, 330)],
             }
         )
     return rides
@@ -872,6 +874,7 @@ class Vectors(unittest.TestCase):
         self.assertEqual(
             phases, {"settling", "holding", "sampling", "steady", "adjusting"}
         )
+        self.assertGreater(sum(r["fit"][0][2] is not None for r in rides), 3)
 
 
 if __name__ == "__main__":
