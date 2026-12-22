@@ -91,6 +91,9 @@ export default function MobileToday({
   onPlan,
   offerIntervals,
   onConnect,
+  findFtp,
+  onRampTest,
+  onKeepFtp,
   rescue,
   onRescue,
   onDismissRescue,
@@ -117,6 +120,19 @@ export default function MobileToday({
               </button>
             </Row>
             {tired && <Row label="Swap for an easy ride" note={ready} onClick={onEasier} />}
+          </div>
+        )}
+        {findFtp && (
+          <div className="menu-rows">
+            <Row label="Find your FTP" note={`Aero uses ${profile.ftp} W for now`} />
+            <div className="menu-row">
+              <button type="button" className="menu-action" onClick={onRampTest}>
+                Ramp test
+              </button>
+              <button type="button" className="menu-action" onClick={onKeepFtp}>
+                Keep {profile.ftp} W
+              </button>
+            </div>
           </div>
         )}
         {rescue && (

@@ -6,6 +6,7 @@ import {
   DISCIPLINES,
   addDaysStr,
   createRampTestWorkout,
+  guessFtp,
   calculateRampTestResult,
   computeLocalLoadState,
   evaluateReadiness,
@@ -606,6 +607,32 @@ test("Event day and unrelated calendar entries stay untouched when applying a pl
     assert.equal(next[eventDate], "event");
     assert.equal(next["2028-01-01"], "future");
   }
+});
+
+test("The ramp test works from a guessed FTP", () => {
+  // What riders of each level can really do, in W/kg. The guess can be far off.
+  const real = { beginner: [1, 2.8], intermediate: [1.5, 3.9], experienced: [2, 5] };
+  for (const [experience, [low, high]] of Object.entries(real))
+    for (const weightKg of [52, 62, 75, 98])
+      for (let perKg = low; perKg <= high + 0.001; perKg += 0.1) {
+        const ftp = perKg * weightKg;
+        const guess = guessFtp(weightKg, experience);
+        const samples = [];
+        // The rider stops a few seconds into the first step that is too hard.
+        for (const step of createRampTestWorkout(guess).intervals) {
+          const watts = (guess * step.pctFtp) / 100;
+          const seconds = watts > ftp / 0.75 ? 5 : step.durationSec;
+          for (let i = 0; i < seconds; i++) samples.push([samples.length * 1000, watts, 150, 90]);
+          if (seconds === 5) break;
+        }
+        const result = calculateRampTestResult(samples);
+        const about = `${experience}, ${weightKg} kg, FTP ${Math.round(ftp)}, guess ${guess}`;
+        assert.ok(result?.sufficientData, about);
+        // A step is 6% of the guess, and the FTP is 75% of the best minute.
+        assert.ok(result.calculatedFtp <= ftp + guess * 0.005 + 1 && result.calculatedFtp >= ftp - guess * 0.046 - 1, about + ", found " + result.calculatedFtp);
+      }
+  assert.equal(guessFtp(undefined, undefined), 190);
+  assert.ok(guessFtp(20, "beginner") >= 50 && guessFtp(300, "experienced") <= 600);
 });
 
 test("Missing power and warmup spikes cannot supply a ramp FTP", () => {

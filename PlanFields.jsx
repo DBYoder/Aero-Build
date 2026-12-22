@@ -2,10 +2,21 @@
 // the Plan screens of both builds. Keep the wording short.
 import React from "react";
 import { ZONES } from "./IntervalProfileChart";
-import { Choice, DateRow, Days, Field, Group, Row, Segments, Slide, Switch } from "./Menu.jsx";
+import {
+  Choice,
+  DateRow,
+  Days,
+  ExperienceField,
+  Field,
+  Group,
+  Row,
+  Segments,
+  Slide,
+  Switch,
+  WeightField,
+} from "./Menu.jsx";
 import { DAY_NAMES, DISCIPLINES } from "./planner.mjs";
 
-const LB = 2.20462262185;
 export const PHASES = [
   ["Base", "base", "#3B82F6", "Endurance"],
   ["Build", "build", "#F59E0B", "Harder intervals"],
@@ -140,16 +151,7 @@ export function FitnessFields({ plan, profile, importedFtp }) {
         disabled={!plan.rampFits}
         onChange={(on) => plan.setPowerSource(on ? "ramp" : "manual")}
       />
-      <Choice
-        label="Experience"
-        value={plan.experience}
-        options={[
-          ["beginner", "Beginner"],
-          ["intermediate", "Intermediate"],
-          ["experienced", "Experienced"],
-        ]}
-        onChange={plan.setExperience}
-      />
+      <ExperienceField value={plan.experience} onChange={plan.setExperience} />
       {plan.experience !== "beginner" && (
         <Switch
           label="Extra recovery"
@@ -239,7 +241,6 @@ export function ReplaceField({ plan }) {
 
 /** Every setting, for the Plan screens. */
 export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pullingIcu, syncMessage }) {
-  const weight = profile.imperial ? LB : 1;
   return (
     <div className="menus">
       <Group>
@@ -260,15 +261,7 @@ export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pulli
       </Group>
       <Group title="Fitness">
         <FitnessFields plan={plan} profile={profile} importedFtp={importedFtp} />
-        <Field
-          label="Weight"
-          unit={profile.imperial ? "lb" : "kg"}
-          min={Math.ceil(35 * weight)}
-          max={Math.floor(200 * weight)}
-          step={0.1}
-          value={+(plan.weightKg * weight).toFixed(1)}
-          onChange={(value) => plan.setWeightKg(value / weight)}
-        />
+        <WeightField imperial={profile.imperial} min={35} max={200} value={plan.weightKg} onChange={plan.setWeightKg} />
         <Field
           label="Threshold heart rate"
           unit="bpm"

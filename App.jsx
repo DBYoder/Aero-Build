@@ -162,6 +162,17 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 // Application shell
 // ============================================================================
+/** The profile that nobody has filled in yet. */
+const newRider = {
+  name: "Rider",
+  riderType: "Indoor cycling",
+  ftp: 200,
+  weightKg: 75.5,
+  maxHr: 184,
+  restingHr: 47,
+  audioCues: true,
+};
+
 function AeroTrainerApp({ notice, onRestore }) {
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'library' | 'calendar' | 'devices' | 'profile'
   // On Android each tab keeps its scroll position, and tapping the open tab
@@ -217,22 +228,13 @@ function AeroTrainerApp({ notice, onRestore }) {
   }
 
   // Athlete Profile & Preferences
-  const [profile, setProfile] = useSaved("profile", {
-    name: "Rider",
-    riderType: "Indoor cycling",
-    ftp: 200,
-    weightKg: 75.5,
-    maxHr: 184,
-    restingHr: 47,
-
-    audioCues: true,
-  });
+  const [profile, setProfile] = useSaved("profile", newRider);
 
   const ftpInput = useRef(null);
   function stepFtp(change) {
     const ftp = Math.min(600, Math.max(50, profile.ftp + change));
     if (ftpInput.current) ftpInput.current.value = ftp;
-    setProfile({ ...profile, ftp });
+    setProfile({ ...profile, ftp, saved: true });
   }
   const [syncMessage, setSyncMessage] = useState("");
   const [activities, setActivities] = useState([]);
@@ -494,6 +496,13 @@ function AeroTrainerApp({ notice, onRestore }) {
     setActiveWorkoutSession(session);
   }
   const connectedSensorCount = Object.keys(hardware.devices).length;
+  const rampReady = !!hardware.devices.trainer || hardware.route.mode === "free";
+  function startRampTest() {
+    if (rampReady)
+      return launch({ workout: createRampTestWorkout(profile.ftp), scale: 100, layout: "single" });
+    setActiveTab("devices");
+    showToast("Connect your trainer, then start the test on Today");
+  }
   const [wellness, setWellness] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [pref, setPref] = useState(() => coachQuery(""));
@@ -748,8 +757,14 @@ function AeroTrainerApp({ notice, onRestore }) {
     (pending?.intervals ?? pending?.workout.intervals)?.reduce((n, b) => n + b.durationSec, 0);
   const resumePending = () =>
     launch({ workout: pending.workout, scale: pending.intensityPct, resume: pending });
+  /** Without a summary, the rider left before the start. */
+  function finishRide(summary) {
+    // A rider whose FTP is an estimate did the test to replace it.
+    setApplyRampFtp(!!summary?.workout.isRampTest && !profile.saved);
+    setRpeSummary(summary);
+  }
   const savePending = () =>
-    setRpeSummary(rideSummary({ ...pending, ftp: pending.ftp ?? profile.ftp }));
+    finishRide(rideSummary({ ...pending, ftp: pending.ftp ?? profile.ftp }));
   async function discardPending() {
     if (!confirm(android ? "Discard this ride?" : "Discard this interrupted ride?")) return;
     await recordings("delete", "pending");
@@ -985,7 +1000,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           onFinish={(summary) => {
             setActiveWorkoutSession(null);
             setPending(null);
-            setRpeSummary(summary);
+            finishRide(summary);
           }}
           showToast={showToast}
         />
@@ -1256,6 +1271,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               onPlan={() => setActiveTab("planner")}
               offerIntervals={intervalsOn && !intervalsApiKey}
               onConnect={openAccount}
+              findFtp={!profile.saved && !todayPlannedWorkout?.isRampTest}
+              onRampTest={startRampTest}
+              onKeepFtp={() => setProfile((prev) => ({ ...prev, saved: true }))}
               rescue={ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null}
               onRescue={applyRescue}
               onDismissRescue={() => setFtpRescueBanner(null)}
@@ -1400,6 +1418,20 @@ function AeroTrainerApp({ notice, onRestore }) {
                     </button>
                   </div>
                 </div>
+
+                {!profile.saved && !todayPlannedWorkout?.isRampTest && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 text-xs text-amber-100">
+                    <span>Find your FTP • Aero uses {profile.ftp} W for now</span>
+                    <div className="flex gap-2">
+                      <button className="action !bg-amber-400 !text-[#090B10]" onClick={startRampTest}>
+                        Ramp test
+                      </button>
+                      <button className="action" onClick={() => setProfile((prev) => ({ ...prev, saved: true }))}>
+                        Keep {profile.ftp} W
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {ftpRescueBanner?.originalFtp === profile.ftp && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 text-xs text-amber-100">
@@ -3359,20 +3391,23 @@ function AeroTrainerApp({ notice, onRestore }) {
         <Welcome
           p={provider}
           profile={profile}
+          newRider={newRider}
           setProfile={setProfile}
           syncing={syncing}
+          trainer={rampReady}
           connect={async () => ((await sync(true)) ? "" : refused.current || "Could not connect. Try again.")}
           importedFtp={importedFtp}
           workouts={WORKOUT_LIBRARY.length}
           adding={adding}
-          onDone={() =>
+          onDone={(test) => {
             setProfile((prev) => ({
               ...prev,
               useIntervals: prev.useIntervals !== false,
               useAi: prev.useAi !== false,
               welcomed: true,
-            }))
-          }
+            }));
+            if (test) startRampTest();
+          }}
         />
       )}
 

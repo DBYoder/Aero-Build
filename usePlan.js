@@ -22,7 +22,7 @@ export function usePlan({
 }) {
   // A rider without a plan starts with the setup.
   const [guided, setGuided] = useState(!activePlanMeta);
-  const [powerSource, setPowerSource] = useState("manual");
+  const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
   const [lthr, setLthr] = useState(
@@ -159,7 +159,8 @@ export function usePlan({
       mastersMode,
       progressionLevels: riderLevels(profile, { ftp, weightKg, experience }),
       levelsFtp: ftp,
-      saved: true,
+      // With a ramp test, an estimated FTP stays an estimate until then.
+      saved: profile.saved || powerSource !== "ramp" || ftp !== profile.ftp,
     });
   }
 

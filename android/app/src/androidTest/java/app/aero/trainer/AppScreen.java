@@ -56,11 +56,11 @@ final class AppScreen implements AutoCloseable {
         finishSetup();
     }
 
-    /** The first start asks which connections to use. This rider uses none. */
+    /** The first start asks about the rider and their connections. This one skips it all. */
     void finishSetup() throws Exception {
         String open = "Boolean(document.querySelector('.welcome'))";
         waitFor(open + " || JSON.parse(localStorage.getItem('aero:profile') || '{}').welcomed === true", "true");
-        for (int i = 0; i < 3 && "true".equals(run(open)); i++) {
+        for (int i = 0; i < 5 && "true".equals(run(open)); i++) {
             run("[...document.querySelectorAll('.welcome-foot button')].at(-1).click()");
             SystemClock.sleep(300);
         }

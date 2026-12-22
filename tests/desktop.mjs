@@ -116,6 +116,29 @@ try {
   assert.ok(await setup.getByRole("button", { name: "Connect", exact: true }).isDisabled());
   await next("Back");
   await next("No thanks");
+  // The rider profile. Nothing looks filled in before the rider did it.
+  const go = setup.getByRole("button", { name: "Continue", exact: true });
+  const weight = setup.getByLabel("Weight");
+  assert.equal(await weight.inputValue(), "");
+  assert.ok(await go.isDisabled());
+  await next("Metric");
+  await setup.getByLabel("Name").fill("Ada");
+  await weight.fill("68,5");
+  await shot("setup-rider");
+  await next("Continue");
+  assert.ok(await go.isDisabled());
+  await setup.getByLabel("FTP").fill("245");
+  await shot("setup-ftp");
+  await next("Continue");
+  const rider = await w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")));
+  assert.deepEqual(
+    [rider.name, rider.weightKg, rider.ftp, rider.saved, rider.imperial, rider.maxHr],
+    ["Ada", 68.5, 245, true, false, 184],
+  );
+  await next("Back");
+  assert.equal(await setup.getByLabel("FTP").inputValue(), "245");
+  await setup.getByLabel("FTP").fill("200");
+  await next("Continue");
   await next("Set it up");
   await setup.getByLabel("Service").selectOption("Anthropic");
   await setup.getByLabel("API key").fill("fixture-key");
@@ -346,7 +369,7 @@ try {
   });
   await click("Athlete Profile");
   await click("Imperial");
-  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "166.4");
+  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "151");
   await w.locator('[name="weightKg"]').fill("175");
   await w.locator("form button").last().click();
   await click("Metric");

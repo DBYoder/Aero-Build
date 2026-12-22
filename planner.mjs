@@ -212,6 +212,14 @@ export function createRampTestWorkout(estimatedFtp = 200) {
   };
 }
 
+/** Where the ramp test starts for riders who don't know their FTP, and what
+ * their rides use until then. It is on the low side: from a start that is too
+ * high the test ends before it has measured enough. */
+export function guessFtp(weightKg = 75, experience = "intermediate") {
+  const perKg = { beginner: 1.8, experienced: 3.2 }[experience] ?? 2.5;
+  return Math.max(60, Math.round((Math.min(weightKg, 100) * perKg) / 5) * 5);
+}
+
 export function calculateRampTestResult(samples, ftpToMapRatio = 0.75) {
   if (!samples || samples.length < 60) return null;
   const startIdx = samples.length >= 360 ? 300 : 0;
