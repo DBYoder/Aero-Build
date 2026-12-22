@@ -25,6 +25,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **Behind other apps** a ride goes on, with a notification. If the ride screen freezes, a native guard releases the trainer after 8 seconds of silence.
 - **Export and share:** FIT, TCX and CSV files, through the share sheet or to a folder you choose.
 - **Backup and restore** in Settings: one compressed file, without API keys. A restore adds only the rides and workouts this phone doesn't have. Google cloud backup is off. Phone-to-phone transfer is on.
+- **Aero account:** optional. Your rides, plan, profile and imported workouts on every phone and computer that is signed in. See [Account sync](../docs/account-sync.md).
 - **Sync with your computer:** rides and imported workouts, both ways, over your home network. In Aero on the computer, turn on **Phone sync** in Settings and choose **Pair a phone**. On the phone, open **Computer** in Settings. After that, **Sync now** copies what the other side misses.
 - **Coach providers:** Gemini, OpenAI, Anthropic, Ollama and OpenAI-compatible servers, with the same requests and checks as the desktop. A server needs https with a publicly trusted certificate. Plain http works only for a server on the phone itself. Android 17 asks for Nearby devices before the app can reach a server on your home network.
 - **Saved API keys,** encrypted with a key in the Android Keystore and left out of backups.
@@ -72,6 +73,8 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `files.ts`, `FilesPlugin.java`, `../Files.jsx` | Sharing files and saving them to a folder. |
 | `backup.ts` | Backup and restore. |
 | `sync.ts`, `LanPlugin.java`, `../PhoneSync.jsx`, `../sync.py` | Sync: the phone's side, its requests to the one paired computer, the screens of both, and the computer's side. |
+| `account.ts`, `../account.mjs`, `../Account.jsx` | The Aero account: its requests and key, when it syncs, and its screens. |
+| `gzip.ts`, `../shared/checks.ts` | Compressed recordings, and what a backup, a computer or an account may bring in. |
 | `async.ts`, `errors.ts`, `pymath.ts` | Shared helpers. |
 
 The desktop build doesn't include any of this. `main.tsx` loads `install.ts` only in mobile mode, and Vite drops the Android branches of shared screens. Both orientations use one set of elements, placed by the media queries in the Android section of `styles.css`.
@@ -83,6 +86,7 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 - `npm run check:mobile` type-checks this folder. `tests/names.test.mjs` finds undefined names in the screens.
 - `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage, ride storage, the library download, the file picker, sharing, backup and restore, a coach server on the phone, plugging in an ANT+ stick, both orientations and the Back button on a connected phone or emulator. It needs internet access, and it deletes any keys saved in the app. CI runs it on an emulator and attaches screenshots to the run.
 - `tests/virtual_trainer.py` is a Bluetooth trainer and heart rate strap for the emulator. With it, CI also rides a workout, freezes the app to see the trainer released, and checks that sensors return after a restart without a tap.
+- `tests/account-server.mjs` is an account server. With it, CI creates an account in the app, copies a ride both ways and deletes the account.
 - `tests/sync_server.py` is a computer to sync with. With it, CI pairs, syncs both ways, and checks that the app refuses a computer with another certificate.
 
 `CapacitorHttp` is enabled in `capacitor.config.json`, so `fetch` streams through Android's own HTTP client. GitHub's archive server doesn't allow requests from a web page.

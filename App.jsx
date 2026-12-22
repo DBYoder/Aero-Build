@@ -64,6 +64,9 @@ import { AppBar, NavBar } from "./AndroidShell";
 import { FileSheet } from "./Files.jsx";
 import { PhonePanel } from "./PhoneSync.jsx";
 import { pressBack, useBack } from "./back.mjs";
+import { account } from "./account.mjs";
+import { AccountPanel, AccountSheet } from "./Account.jsx";
+import { newRider, noteWorkouts, reload, useSaved } from "./saved.mjs";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
 import { withinRanges } from "./filters.mjs";
@@ -94,29 +97,6 @@ import {
   workout as buildWorkout,
   findWorkout,
 } from "./training.mjs";
-function useSaved(key, initial) {
-  const [value, set] = useState(() => {
-    try {
-      return (
-        JSON.parse(localStorage.getItem("aero:" + key) ?? "null") ?? initial
-      );
-    } catch {
-      return initial;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("aero:" + key, JSON.stringify(value));
-      window.aero?.savePreference(key,value).catch(()=>window.alert("Could not save the rider file. Check available disk space."));
-    } catch {
-      window.alert(
-        "Local storage is unavailable. Export any new recordings before closing Aero.",
-      );
-    }
-  }, [key, value]);
-  return [value, set];
-}
-
 // ============================================================================
 // 1. ERROR BOUNDARY
 // ============================================================================
@@ -162,17 +142,6 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 // Application shell
 // ============================================================================
-/** The profile that nobody has filled in yet. */
-const newRider = {
-  name: "Rider",
-  riderType: "Indoor cycling",
-  ftp: 200,
-  weightKg: 75.5,
-  maxHr: 184,
-  restingHr: 47,
-  audioCues: true,
-};
-
 function AeroTrainerApp({ notice, onRestore }) {
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'library' | 'calendar' | 'devices' | 'profile'
   // On Android each tab keeps its scroll position, and tapping the open tab
@@ -228,7 +197,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   }
 
   // Athlete Profile & Preferences
-  const [profile, setProfile] = useSaved("profile", newRider);
+  const [profile, setProfile] = useSaved("profile");
 
   const ftpInput = useRef(null);
   function stepFtp(change) {
@@ -243,9 +212,9 @@ function AeroTrainerApp({ notice, onRestore }) {
   const displayWeight = +(profile.weightKg * (imperial ? lbs : 1)).toFixed(1);
 
   const [showApiPanel, setShowApiPanel] = useState(false);
-  const [account, setAccount] = useState(""); // Android: "intervals" or "coach"
+  const [sheet, setSheet] = useState(""); // Android: "account", "intervals" or "coach"
   function openAccount() {
-    if (android) return setAccount("intervals");
+    if (android) return setSheet("intervals");
     setActiveTab("today");
     setShowApiPanel(true);
   }
@@ -253,7 +222,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [libSearch, setLibSearch] = useState("");
   const [libZones, setLibZones] = useState([]);
   const [libFavOnly, setLibFavOnly] = useState(false);
-  const [favorites, setFavorites] = useSaved("favorites", []);
+  const [favorites, setFavorites] = useSaved("favorites");
   const [ranges, setRanges] = useState({});
   const [alternativeView, setAlternativeView] = useState(null);
   function findAlternatives(anchor, kind = "Similar") {
@@ -305,6 +274,13 @@ function AeroTrainerApp({ notice, onRestore }) {
   const retries = useRef(0);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [custom, setCustom] = useState([]);
+  const imported = useRef(null); // Until they are loaded, nothing is known to have changed.
+  /** `changed` is for what the rider did, here or on a computer in the home network. */
+  function showImported(rows, changed) {
+    if (changed && imported.current) noteWorkouts(imported.current, rows);
+    imported.current = rows;
+    setCustom(rows);
+  }
   const [customMessage, setCustomMessage] = useState("");
 
   const [scheduleDate, setScheduleDate] = useState(dayKey());
@@ -333,7 +309,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         remove,
         ftp: profile.ftp,
       });
-      setCustom(data.rows);
+      showImported(data.rows, true);
       if (selected.length) {
         clearFilters();
         setSource("Local");
@@ -387,7 +363,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       })
       .catch((e) => setCatalogError(e.message));
     api("import-files")
-      .then((result) => setCustom(result.rows))
+      .then((result) => showImported(result.rows))
       .catch((e) => setCustomMessage(e.message));
   }, []);
   const libraryMissing =
@@ -406,9 +382,9 @@ function AeroTrainerApp({ notice, onRestore }) {
       window.removeEventListener("online", again);
     };
   }, [libraryMissing]);
-  const [plans, setPlans] = useSaved("plans", {});
-  const [planMeta, setPlanMeta] = useSaved("planMeta", null);
-  const [ftpRescueBanner, setFtpRescueBanner] = useSaved("ftpRescueBanner", null);
+  const [plans, setPlans] = useSaved("plans");
+  const [planMeta, setPlanMeta] = useSaved("planMeta");
+  const [ftpRescueBanner, setFtpRescueBanner] = useSaved("ftpRescueBanner");
   const [logs, setLogs] = useState([]);
   const [pending, setPending] = useState(null);
   const [archiveReady, setArchiveReady] = useState(false);
@@ -423,8 +399,8 @@ function AeroTrainerApp({ notice, onRestore }) {
         showToast("Could not open local recordings • " + e.message),
       );
   }, [showToast]);
-  // A sync with the phone or the computer adds rides and workouts.
-  const loadSynced = useCallback(() => {
+  /** After a sync with the account, or `nearby` with the phone or the computer. */
+  const loadSynced = useCallback((nearby) => {
     recordings("logs")
       .then((list) =>
         // A ride that ended meanwhile may not be in the list yet.
@@ -432,8 +408,20 @@ function AeroTrainerApp({ notice, onRestore }) {
       )
       .catch(() => {});
     api("import-files")
-      .then((result) => setCustom(result.rows))
+      .then((result) => showImported(result.rows, nearby))
       .catch(() => {});
+  }, []);
+  useEffect(() => {
+    const stop = account.onData(() => loadSynced(false));
+    void account.start();
+    return stop;
+  }, []);
+  useEffect(() => {
+    let { again } = account.info();
+    return account.watch(() => {
+      if (account.info().again && !again) showToast("Signed out of your account. Sign in again in Settings.");
+      ({ again } = account.info());
+    });
   }, []);
   const [today, setToday] = useState(dayKey());
   useEffect(() => {
@@ -465,8 +453,10 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   const hardware = hw.state;
   useEffect(() => {
-    if (hardware.synced) loadSynced();
+    if (hardware.synced) loadSynced(true);
   }, [hardware.synced, loadSynced]);
+  // Nothing changes during a ride, and until it is saved.
+  useEffect(() => account.pause(!!activeWorkoutSession || !!rpeSummary), [activeWorkoutSession, rpeSummary]);
   const [asking, setAsking] = useState(null); // The session that waits for the rider's answer.
   function launch(session) {
     if (!archiveReady) {
@@ -2408,10 +2398,10 @@ function AeroTrainerApp({ notice, onRestore }) {
               provider={provider}
               intervalsOn={intervalsOn}
               aiOn={aiOn}
-              onAccount={setAccount}
+              onAccount={setSheet}
               version={version}
               onRestore={onRestore}
-              onSynced={loadSynced}
+              onSynced={() => loadSynced(true)}
               notify={showToast}
             />
           )}
@@ -2512,6 +2502,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   syncMessage={syncMessage}
                 />}
               </div>
+              <AccountPanel />
               <PhonePanel />
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
                 <h2 className="font-bold">Aero {version} • Linux beta</h2>
@@ -3357,7 +3348,8 @@ function AeroTrainerApp({ notice, onRestore }) {
         </div>
       )}
 
-      {android && account === "intervals" && (
+      {android && sheet === "account" && <AccountSheet onClose={() => setSheet("")} />}
+      {android && sheet === "intervals" && (
         <IntervalsSheet
           p={provider}
           on={intervalsOn}
@@ -3365,11 +3357,11 @@ function AeroTrainerApp({ notice, onRestore }) {
           sync={sync}
           syncing={syncing}
           syncMessage={syncMessage}
-          onClose={() => setAccount("")}
+          onClose={() => setSheet("")}
         />
       )}
-      {android && account === "coach" && (
-        <CoachSheet p={provider} on={aiOn} onSwitch={switchConnection("useAi")} onClose={() => setAccount("")} />
+      {android && sheet === "coach" && (
+        <CoachSheet p={provider} on={aiOn} onSwitch={switchConnection("useAi")} onClose={() => setSheet("")} />
       )}
       {android && <FileSheet notify={showToast} />}
       {asking && (
@@ -3431,7 +3423,10 @@ export default function App() {
       <AeroTrainerApp
         key={start.id}
         notice={start.notice}
-        onRestore={(notice) => setStart((s) => ({ id: s.id + 1, notice }))}
+        onRestore={(notice) => {
+          reload();
+          setStart((s) => ({ id: s.id + 1, notice }));
+        }}
       />
     </ErrorBoundary>
   );

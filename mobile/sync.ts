@@ -1,10 +1,11 @@
 // Copies rides and imported workouts to and from the rider's computer (sync.py).
 // The computer listens on the home network once the rider turns that on there.
 // This phone starts every sync, and talks only to the certificate it paired with.
-import { readRide, readWorkout } from "./backup.ts";
+import { readRide, readWorkout } from "../shared/checks.ts";
 import type { Row } from "./catalog.ts";
 import type { LocalNetwork } from "./coach.ts";
 import { Refusal } from "./errors.ts";
+import { pack, unpack } from "./gzip.ts";
 import type { Store } from "./store.ts";
 
 export const PORT = 18733;
@@ -51,24 +52,6 @@ export type Options = { signal?: AbortSignal; onProgress?: (done: number, total:
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer | Uint8Array) =>
   Array.from(new Uint8Array(bytes as ArrayBuffer), (b) => b.toString(16).padStart(2, "0")).join("");
-
-async function through(data: BufferSource, change: CompressionStream | DecompressionStream) {
-  const stream = new Blob([data]).stream().pipeThrough(change as unknown as TransformStream);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-async function pack(value: unknown) {
-  const bytes = await through(encoder.encode(JSON.stringify(value)), new CompressionStream("gzip"));
-  let text = "";
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(text);
-}
-async function unpack(body: string) {
-  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-  return JSON.parse(
-    new TextDecoder().decode(await through(bytes, new DecompressionStream("gzip"))),
-  );
-}
 
 /** Shows that this side knows the code, for this one certificate. As in sync.py. */
 export async function proof(code: string, side: string, fingerprint: string, nonce: string) {

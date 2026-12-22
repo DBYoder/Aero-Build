@@ -2,6 +2,7 @@
 // HTTP service with the in-app service before the UI starts.
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { createAccountService, phoneName } from "./account.ts";
 import { UsbAntRadio } from "./ant.ts";
 import { usbPort, type AntUsb } from "./ant-usb.ts";
 import { BleClient, BluetoothLe } from "@capacitor-community/bluetooth-le";
@@ -67,11 +68,18 @@ const network = registerPlugin<LocalNetwork>("LocalNetwork", {
 await settleRestore(store, localStorage).catch((e) =>
   console.error("Could not finish a restore", e),
 );
+const vault = registerPlugin<Vault>("KeyVault");
 const service = createService(trainer, {
   record: createRecords(store),
   intervals: createIntervals((request) => CapacitorHttp.request(request)),
   catalog: createCatalog(store, { riding: () => trainer.owner !== null }),
   coach: createCoach((request) => CapacitorHttp.request(request), network),
+  account: createAccountService({
+    http: (request) => CapacitorHttp.request(request),
+    vault,
+    store,
+    name: phoneName(navigator.userAgent),
+  }),
   pairing,
   finder,
 });
@@ -105,7 +113,7 @@ Object.assign(
     sync: createSync({
       lan: registerPlugin<Lan>("Lan"),
       network,
-      vault: registerPlugin<Vault>("KeyVault"),
+      vault,
       store,
       storage: localStorage,
       riding: () => trainer.owner !== null,

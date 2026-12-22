@@ -1,5 +1,6 @@
 // The Settings screen of the Android app, and the sheets for its accounts.
 import React, { useState } from "react";
+import { useAccount } from "./account.mjs";
 import { Sheet } from "./AndroidShell";
 import { BackupSection } from "./Files.jsx";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
@@ -117,12 +118,19 @@ export default function MobileSettings({
 }) {
   const connected = intervalsOn && !!provider.data.intervals?.trim();
   const [syncOpen, setSyncOpen] = useState(false);
+  const own = useAccount();
   return (
     <div className="menus">
       <Group title="Riding">
         <RideOptions profile={profile} setProfile={setProfile} route={route} />
       </Group>
       <Group title="Accounts">
+        <Row
+          label="Aero account"
+          note={own.again && "Signed out"}
+          value={!own.on ? "Sign in" : own.busy ? "Syncing…" : own.problem ? "Not synced" : "On"}
+          onClick={() => onAccount("account")}
+        />
         <Row
           label="Intervals.icu"
           value={!intervalsOn ? "Off" : connected ? "Connected" : "Connect"}
@@ -147,7 +155,7 @@ export default function MobileSettings({
           onClick={() => setSyncOpen(true)}
         />
       </Group>
-      <BackupSection notify={notify} onRestore={onRestore} />
+      <BackupSection notify={notify} onRestore={onRestore} elsewhere={own.on && !!own.last} />
       <Group title="About">
         <Row label="Version" value={version} />
       </Group>

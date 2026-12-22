@@ -17,7 +17,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * API keys and the sync key, each in its own file, encrypted with a key that never leaves the Android Keystore.
+ * API keys, the sync key and the account's key, each in its own file, encrypted with a key that never leaves the Android Keystore.
  * The file is kept out of cloud backups and device transfers, where the
  * Keystore key would be missing.
  */
