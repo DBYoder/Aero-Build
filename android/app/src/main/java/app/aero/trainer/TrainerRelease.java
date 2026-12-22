@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * and still holds its own.
  */
 @SuppressLint("MissingPermission")
-final class TrainerRelease extends BluetoothGattCallback {
+final class TrainerRelease extends BluetoothGattCallback implements RideGuard.Release {
 
     private static final UUID SERVICE = UUID.fromString("00001826-0000-1000-8000-00805f9b34fb");
     private static final UUID CONTROL = UUID.fromString("00002ad9-0000-1000-8000-00805f9b34fb");
@@ -50,7 +50,8 @@ final class TrainerRelease extends BluetoothGattCallback {
         if (gatt == null) main.post(() -> finish(false));
     }
 
-    void cancel() {
+    @Override
+    public void cancel() {
         main.post(() -> {
             finished = true;
             close();

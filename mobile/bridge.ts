@@ -18,7 +18,8 @@ export interface Device {
   ride(options: { active: boolean }): Promise<void>;
   haptic(options: { kind: "tap" | "confirm" }): Promise<void>;
   status(options: RideStatus): Promise<void>;
-  hold(options: { address: string }): Promise<void>;
+  /** An ANT+ trainer comes with the message that releases it, in Base64. */
+  hold(options: { address: string; message?: string }): Promise<void>;
   letGo(): Promise<void>;
 }
 

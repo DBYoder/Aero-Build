@@ -13,6 +13,11 @@ import java.util.function.Consumer;
  */
 final class RideGuard {
 
+    /** One attempt to release the trainer. */
+    interface Release {
+        void cancel();
+    }
+
     /** Leaves the web app time for its own 4-second watchdog and a 3-second command. */
     static final long SILENCE_MS = 8000;
     private static final int ATTEMPTS = 3;
@@ -21,7 +26,8 @@ final class RideGuard {
     private final Consumer<Boolean> result;
     private final Handler main = new Handler(Looper.getMainLooper());
     private String trainer;
-    private TrainerRelease release;
+    private byte[] message;
+    private Release release;
 
     /** The result says whether the trainer confirmed the release. */
     RideGuard(Context context, Consumer<Boolean> result) {
@@ -29,10 +35,14 @@ final class RideGuard {
         this.result = result;
     }
 
-    /** The web app is alive and controls this trainer. Call at every heartbeat. */
-    void hold(String address) {
+    /**
+     * The web app is alive and controls this trainer. Call at every heartbeat.
+     * An ANT+ trainer comes with the message that releases it.
+     */
+    void hold(String address, byte[] message) {
         letGo();
         trainer = address;
+        this.message = message;
         main.postDelayed(this::releaseNow, SILENCE_MS);
     }
 
@@ -54,10 +64,11 @@ final class RideGuard {
     }
 
     private void attempt(String address, int left) {
-        release = new TrainerRelease(context, address, (released) -> {
+        Consumer<Boolean> done = (released) -> {
             release = null;
             if (released || left == 1) result.accept(released);
             else main.postDelayed(() -> attempt(address, left - 1), 1000);
-        });
+        };
+        release = message == null ? new TrainerRelease(context, address, done) : new AntRelease(message, done);
     }
 }
