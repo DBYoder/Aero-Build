@@ -41,6 +41,11 @@ public class WelcomeTest {
         try (AppScreen app = new AppScreen()) {
             app.restart("const p = JSON.parse(localStorage.getItem('aero:profile')); delete p.welcomed;" +
                 " localStorage.setItem('aero:profile', JSON.stringify(p))");
+            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            app.tap("document.querySelector('.welcome .big-button')");
+            app.waitFor(TITLE, "\"Your Aero account\"");
+            app.picture("Setup account");
+            app.tap("document.querySelector('.welcome .quiet-button')");
             app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
             for (boolean landscape : new boolean[] { true, false }) {
                 app.turn(landscape);
@@ -73,6 +78,8 @@ public class WelcomeTest {
         try (AppScreen app = new AppScreen()) {
             app.turn(false);
             app.restart("localStorage.removeItem('aero:profile')");
+            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            app.tap(other);
             app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
             app.tap(other);
             app.waitFor(TITLE, "\"About you\"");

@@ -1,0 +1,126 @@
+# Account sync
+
+One account for a rider, with the same profile, plan, workouts and rides on every
+phone and computer.
+
+- `server/`: the service and its PostgreSQL database
+- `shared/account.ts`: what syncs, and the sync itself, for both apps
+- `shared/checks.ts`: what the apps accept from an account or a backup
+
+The account is optional. Riders sign in at the first start or in **Settings → Aero
+account**.
+
+## In the apps
+
+| File | |
+| --- | --- |
+| `Account.jsx` | The screens |
+| `account.mjs` | Who is signed in, and when it syncs |
+| `saved.mjs` | Saves the settings, and notes what the rider changed for the next sync |
+| `mobile/account.ts` | Android: the requests, the rides, and the key in the Keystore |
+| `account.py` | Desktop: the same, with the key in `account.json`, which only its user can read |
+
+Aero syncs when it starts, five seconds after a change, when it comes to the front, when
+the connection is back, and every five minutes on screen. It never syncs during a ride,
+only after the ride is saved. When a sync fails, the next one goes on where it stopped.
+
+The key never reaches the screens. Signing out leaves the rides on the device. Before
+another rider's account takes them over, Aero asks.
+
+## What syncs
+
+| Item | One for each | Value |
+| --- | --- | --- |
+| `profile` | group of fields | Name, FTP, weight, heart rates, experience, levels, units |
+| `favorite` | workout | `true` |
+| `plan` | rider (`current`) | The plan's settings and phases |
+| `day` | date | The workout, and its place in the plan |
+| `workout` | imported workout | The whole workout |
+| `ride` | finished ride | The summary. Its recording is a separate file |
+
+These stay on the device: API keys, paired sensors and trainer, sound and pedal
+settings, which services are on, the unfinished ride, and the downloaded library.
+
+## Tables
+
+- `accounts`: email, password hash and the newest version number
+- `devices`: every phone or computer that is signed in, each with a key of its own
+- `items`: everything in the table above, with a version and the time of the change
+- `recordings`: the seconds of each ride, compressed
+
+A new kind of item needs no change to the database or the server. An older app keeps
+what it doesn't know, and doesn't show it.
+
+## Rules
+
+1. **Everything new has a higher version.** A device remembers the version it has, and
+   asks for what is above it.
+2. **Different changes are both kept.** A new weight on the phone and a new FTP on the
+   computer don't affect each other.
+3. **For the same item, the later change stays**, whichever device syncs first. A device
+   sends how long ago the change was, so a wrong clock does no harm.
+4. **A change to what the device had just loaded always counts.**
+5. **The first device sets the profile and the plan.** A second one takes them over, and
+   adds its rides, workouts and favorites.
+6. **Only the rider deletes.** Something that is missing on a device without being removed
+   there comes back.
+7. **A new plan replaces the old one as a whole.** Past days and workouts that the rider
+   chose stay.
+8. **A ride shows up only together with its recording.**
+
+## API
+
+All but the first four need `Authorization: Bearer <key>`. Errors are `{"error": "…"}` with
+a text for the rider.
+
+| Request | |
+| --- | --- |
+| `POST /v1/codes` | Email a code: `email`, and `for` an `account` or a `password` |
+| `POST /v1/accounts` | Create an account: `email`, `password`, `code`, `device` → `key`, `account` |
+| `POST /v1/password` | Replace a forgotten password: the same → `key`, `account`. Signs out all devices |
+| `POST /v1/devices` | Sign in: `email`, `password`, `device` → `key`, `account` |
+| `GET /v1/account` | Email, devices and space used |
+| `DELETE /v1/devices/{id}` | Sign out a device; `this` for the one that asks |
+| `PUT /v1/account/password` | Change the password: `current`, `password`. Signs out the other devices |
+| `POST /v1/account/delete` | Delete the account and all its data: `password` |
+| `POST /v1/sync` | Send changes and get what is new |
+| `PUT`, `GET /v1/recordings/{ride}` | A ride's recording |
+
+Passwords are stored as scrypt hashes and keys as SHA-256 hashes. After too many tries,
+sign-in stops for 15 minutes. Web pages can't use the API.
+
+A code has 8 digits, works once and for 15 minutes, and stops after five wrong tries. The
+app never says whether an address has an account. The email does.
+
+## Running it
+
+The apps use the address in `account.mjs`. For a server of your own, build them with
+`VITE_ACCOUNT_SERVER=https://…`.
+
+| Variable | |
+| --- | --- |
+| `DATABASE_URL` | The PostgreSQL database. Its tables are created on start |
+| `RESEND_API_KEY` | For the emails, from [Resend](https://resend.com). Without it, nobody can create an account |
+| `MAIL_FROM` | The sender, such as `Aero <aero@example.com>`. Its domain has to be verified at Resend |
+| `QUOTA_MB` | Space for each account. 100 if not set, which is thousands of hours of rides |
+
+```sh
+cd server
+npm install
+DATABASE_URL=postgres://… RESEND_API_KEY=… MAIL_FROM=… npm start
+TEST_DATABASE_URL=postgres://… npm test   # Creates databases of its own, and removes them
+```
+
+`npm test` also runs both apps' own code against the server, and needs Python with the
+packages in `requirements.txt` for it (`PYTHON=…` picks one). `tests/account-server.mjs` is a
+server for the Android emulator.
+
+The database has no backups by itself. Every device keeps a full copy of the rider's data,
+and fills an empty account again.
+
+## Not in yet
+
+- **Another email address** for an account that exists.
+- **More than one server.** The limit on sign-in tries is in the memory of one.
+- **Encryption that hides the data from the owner of the server.** Whoever runs it can
+  read the database. Anyone can create an account, so it needs a privacy policy.

@@ -10,7 +10,10 @@ export interface HttpRequest {
   method: string;
   headers: Record<string, string>;
   data?: unknown;
-  dataType?: "formData";
+  /** With "file", `data` is Base64. */
+  dataType?: "formData" | "file";
+  /** Base64 instead of text, unless it is JSON. */
+  responseType?: "arraybuffer";
   disableRedirects: boolean;
   connectTimeout: number;
   readTimeout: number;

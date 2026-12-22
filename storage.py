@@ -49,12 +49,61 @@ def save_fit_file(samples, date_label, workout_name, directory=None):
     return {"path": str(dest), "dir": str(target_dir), "filename": dest.name}
 
 
-def record(body):
+def connect():
     DB.parent.mkdir(exist_ok=True)
-    with closing(sqlite3.connect(DB)) as conn, conn:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS records (rider TEXT, id TEXT, updated INTEGER, data TEXT, PRIMARY KEY(rider,id))"
-        )
+    conn = sqlite3.connect(DB)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS records (rider TEXT, id TEXT, updated INTEGER, data TEXT, PRIMARY KEY(rider,id))"
+    )
+    # What this computer knows of the rider's account (account.py).
+    conn.execute("CREATE TABLE IF NOT EXISTS account (state TEXT)")
+    return conn
+
+
+def account_data():
+    """What syncs with the account, but for the settings, which the screens have."""
+    with closing(connect()) as conn:
+        rides = conn.execute(
+            "SELECT id, json_extract(data,'$.log') FROM records WHERE rider='local' AND id NOT IN ('pending','custom')"
+        ).fetchall()
+        custom = conn.execute(
+            "SELECT data FROM records WHERE rider='local' AND id='custom'"
+        ).fetchone()
+        state = conn.execute("SELECT state FROM account").fetchone()
+        return {
+            "rides": {ride_id: json.loads(log) for ride_id, log in rides if log},
+            "workouts": json.loads(custom[0]) if custom else {},
+            "state": json.loads(state[0]) if state else None,
+        }
+
+
+def change_account_data(workouts, rides, state, forget=False):
+    """Only what changed, all at once. None removes a workout."""
+    with closing(connect()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if workouts:
+            custom = conn.execute(
+                "SELECT data FROM records WHERE rider='local' AND id='custom'"
+            ).fetchone()
+            rows = {**(json.loads(custom[0]) if custom else {}), **workouts}
+            rows = {k: v for k, v in rows.items() if v is not None}
+            conn.execute(
+                "INSERT OR REPLACE INTO records VALUES ('local','custom',?,?)",
+                (time.time_ns(), json.dumps(rows)),
+            )
+        for ride_id, log in rides.items():
+            conn.execute(
+                "UPDATE records SET data=json_set(data,'$.log',json(?)) WHERE rider='local' AND id=?",
+                (json.dumps(log), ride_id),
+            )
+        if state or forget:
+            conn.execute("DELETE FROM account")
+        if state:
+            conn.execute("INSERT INTO account VALUES (?)", (json.dumps(state),))
+
+
+def record(body):
+    with closing(connect()) as conn, conn:
         args = ("local", body.get("id", ""))
         action = body["action"]
         if action in ("put", "finish"):

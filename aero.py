@@ -14,6 +14,7 @@ from pathlib import Path
 
 from aiohttp import ClientSession, ClientTimeout, FormData, encode_basic_auth, web
 
+from account import Account
 from ant import TransferError
 from catalog import SOURCES, local_files, read_archive
 from coaching import coach
@@ -31,6 +32,7 @@ URL = "http://" + HOST
 ICU = "https://intervals.icu/api/v1/athlete/0"
 trainer = Trainer()
 phones = PhoneSync(riding=lambda: trainer.owner is not None)
+account = Account()
 
 
 def state():
@@ -163,6 +165,7 @@ async def api(req):
         "import",
         "import-files",
         "sync",
+        "account",
     }:
         raise web.HTTPNotFound()
     try:
@@ -178,6 +181,8 @@ async def api(req):
             return web.json_response({"rows": []})
         if op == "sync":
             return web.json_response(await phones.command(body))
+        if op == "account":
+            return web.json_response(await account.command(body))
         if op == "import-files":
             return web.json_response(await asyncio.to_thread(local_files, body))
         if op == "record":
@@ -369,6 +374,7 @@ async def lifecycle(app):
     await phones.resume()
     yield
     await phones.stop()
+    await account.stop()
     await trainer.listen(False)
     for task in tasks:
         task.cancel()
@@ -382,7 +388,7 @@ async def lifecycle(app):
 
 
 def application():
-    app = web.Application(middlewares=[local_only], client_max_size=32_000_000)
+    app = web.Application(middlewares=[local_only], client_max_size=100_000_000)
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/", index)
     app.router.add_post("/api/{op}", api)

@@ -21,6 +21,8 @@ const allowed = new Set([
   "ftpRescueBanner",
   "route",
   "last",
+  // Which account, and what it doesn't have yet. Its key is in account.py's own file.
+  "account",
 ]);
 export function riderStore(directory: string) {
   const file = path.join(directory, "rider-v1.json");

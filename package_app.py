@@ -14,6 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 PACKAGE = json.loads(Path("package.json").read_text())
 RELEASE = Path("release") / ("v" + PACKAGE["version"])
 MODULES = [
+    "account",
     "aero",
     "ant",
     "catalog",

@@ -13,15 +13,18 @@ public class KeyVaultPlugin extends Plugin {
 
     private KeyVault keys;
     private KeyVault sync;
+    private KeyVault account;
 
     @Override
     public void load() {
         keys = new KeyVault(getContext());
         sync = new KeyVault(getContext(), "sync");
+        account = new KeyVault(getContext(), "account");
     }
 
     private KeyVault vault(PluginCall call) {
-        return "sync".equals(call.getString("name")) ? sync : keys;
+        String name = call.getString("name", "");
+        return "sync".equals(name) ? sync : "account".equals(name) ? account : keys;
     }
 
     @PluginMethod

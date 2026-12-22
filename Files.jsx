@@ -65,8 +65,9 @@ function Progress({ label, done, total, onCancel }) {
   );
 }
 
-/** onRestore loads every screen again, because a restore changes what they show. */
-export function BackupSection({ notify, onRestore }) {
+/** onRestore loads every screen again, because a restore changes what they show.
+ * `elsewhere`: the account has the rides too. */
+export function BackupSection({ notify, onRestore, elsewhere }) {
   const [task, setTask] = useState(null);
   const [settings, setSettings] = useState(true);
   const picker = useRef(null);
@@ -130,7 +131,7 @@ export function BackupSection({ notify, onRestore }) {
       <Group title="Backup">
         <Row
           label="Back up"
-          note={!window.aero.sync.status()?.last && "Your rides are only on this phone"}
+          note={!elsewhere && !window.aero.sync.status()?.last && "Your rides are only on this phone"}
           disabled={!!task}
           onClick={backUp}
         />
