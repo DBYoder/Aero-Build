@@ -64,8 +64,8 @@ public class ScreensTest {
             app.simulateTrainer();
             assertEquals("false false", rideWindow(app));
             app.run(String.format(BUTTON, "Library") + ".click()");
-            app.waitFor("Boolean(" + String.format(BUTTON, "Ride Now") + ")", "true");
-            app.run(String.format(BUTTON, "Ride Now") + ".click()");
+            app.waitFor("Boolean(" + String.format(BUTTON, "Ride now") + ")", "true");
+            app.run(String.format(BUTTON, "Ride now") + ".click()");
             app.waitFor(PLAY, "\"Start\"");
             waitForRideWindow(app, "true true");
             assertEquals("\"\"", app.run(CUT_OFF));

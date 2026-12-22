@@ -1,0 +1,282 @@
+// Settings lists for the Android app: a short label, the control on the right,
+// and at most a few words below. The desktop build drops this file.
+import React, { useEffect, useRef, useState } from "react";
+import { ChevronRight, Minus, Plus } from "lucide-react";
+import { haptic } from "./platform.mjs";
+
+export function Group({ title, action, children }) {
+  return (
+    <section className="menu">
+      {title && (
+        <div className="menu-title">
+          <h2>{title}</h2>
+          {action}
+        </div>
+      )}
+      <div className="menu-rows">{children}</div>
+    </section>
+  );
+}
+
+function Text({ label, note }) {
+  return (
+    <span className="menu-text">
+      <span className="menu-label">{label}</span>
+      {note && <span className="menu-note">{note}</span>}
+    </span>
+  );
+}
+
+/** With onClick the whole row is a button. `value` is what is set now. */
+export function Row({ icon: Icon, label, note, value, onClick, disabled, tone, children }) {
+  const inside = (
+    <>
+      {Icon && <Icon size={22} className="menu-icon" />}
+      <Text label={label} note={note} />
+      {value != null && <span className="menu-value">{value}</span>}
+      {children}
+      {onClick && !children && <ChevronRight size={18} className="menu-more" />}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={"menu-row " + (tone || "")} disabled={disabled} onClick={onClick}>
+      {inside}
+    </button>
+  ) : (
+    <div className="menu-row">{inside}</div>
+  );
+}
+
+export function Switch({ label, note, checked, onChange, disabled }) {
+  return (
+    <label className="menu-row">
+      <Text label={label} note={note} />
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={!!checked}
+        disabled={disabled}
+        onChange={(e) => {
+          haptic();
+          onChange(e.target.checked);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Opens Android's own list. `options` is [value, name] pairs, or groups of them. */
+export function Choice({ label, note, value, options, onChange, disabled }) {
+  const list = (pairs) =>
+    pairs.map(([id, name]) => (
+      <option key={id} value={id}>
+        {name}
+      </option>
+    ));
+  return (
+    <label className="menu-row">
+      <Text label={label} note={note} />
+      <select
+        className="menu-select"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {Array.isArray(options)
+          ? list(options)
+          : Object.entries(options).map(([name, pairs]) => (
+              <optgroup key={name} label={name}>
+                {list(pairs)}
+              </optgroup>
+            ))}
+      </select>
+    </label>
+  );
+}
+
+/** Saves when the rider leaves the field. A value out of range goes back. */
+export function Field({ label, note, value, unit, min, max, step = 1, type = "number", disabled, onChange }) {
+  const [text, setText] = useState(String(value ?? ""));
+  useEffect(() => setText(String(value ?? "")), [value]);
+  function save() {
+    const next = type === "number" ? Number(text) : text.trim();
+    const good =
+      type === "number"
+        ? text.trim() && next >= min && next <= max && (step !== 1 || Number.isInteger(next))
+        : next;
+    if (!good) setText(String(value ?? ""));
+    else if (next !== value) onChange(next);
+  }
+  return (
+    <label className="menu-row">
+      <Text label={label} note={note} />
+      <input
+        className={"menu-input " + (type === "number" ? "tabular" : "menu-input-wide")}
+        type={type === "number" ? "text" : type}
+        inputMode={type === "number" ? (step === 1 ? "numeric" : "decimal") : undefined}
+        enterKeyHint="done"
+        maxLength={40}
+        value={text}
+        disabled={disabled}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+      />
+      {unit && <span className="menu-unit">{unit}</span>}
+    </label>
+  );
+}
+
+export function DateRow({ label, value, min, max, onChange }) {
+  return (
+    <label className="menu-row">
+      <Text label={label} />
+      <input
+        className="menu-input menu-input-wide"
+        type="date"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+/** Buttons for a number, easy to hit on the bike. It is set once the taps stop. */
+export function Stepper({ label, value, unit, min, max, step, onChange }) {
+  const [next, setNext] = useState(value);
+  const waiting = useRef(null);
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  function flush() {
+    if (!waiting.current) return;
+    clearTimeout(waiting.current.timer);
+    const { value } = waiting.current;
+    waiting.current = null;
+    latest.current(value);
+  }
+  useEffect(() => {
+    if (!waiting.current) setNext(value);
+  }, [value]);
+  useEffect(() => flush, []);
+  function move(by) {
+    haptic();
+    const value = Math.min(max, Math.max(min, next + by));
+    clearTimeout(waiting.current?.timer);
+    waiting.current = { value, timer: setTimeout(flush, 400) };
+    setNext(value);
+  }
+  return (
+    <div className="menu-row">
+      <Text label={label} />
+      <button type="button" className="menu-step" aria-label={"Lower " + label} disabled={next <= min} onClick={() => move(-step)}>
+        <Minus size={18} />
+      </button>
+      <span className="menu-value menu-stepped" role="status">
+        {next + unit}
+      </span>
+      <button type="button" className="menu-step" aria-label={"Raise " + label} disabled={next >= max} onClick={() => move(step)}>
+        <Plus size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** A slider below its label and value. */
+export function Slide({ label, value, text, children, ...range }) {
+  const { onChange, ...rest } = range;
+  return (
+    <div className="menu-row menu-tall">
+      <span className="menu-line">
+        <Text label={label} />
+        <span className="menu-value">{text}</span>
+        {children}
+      </span>
+      <input
+        type="range"
+        aria-label={label}
+        aria-valuetext={String(text)}
+        value={value}
+        onChange={(e) => onChange(+e.target.value)}
+        {...rest}
+      />
+    </div>
+  );
+}
+
+/** Two to four short options side by side. */
+export function Segments({ label, value, options, onChange }) {
+  const buttons = (
+    <span className="segments" role="group" aria-label={label}>
+      {options.map(([id, name]) => (
+        <button
+          key={String(id)}
+          type="button"
+          aria-pressed={value === id}
+          onClick={() => {
+            haptic();
+            onChange(id);
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </span>
+  );
+  return (
+    <div className="menu-row">
+      <Text label={label} />
+      {buttons}
+    </div>
+  );
+}
+
+/** One round button for each day, from Monday. */
+export function Days({ label, names, value, onToggle }) {
+  return (
+    <div className="menu-row menu-tall">
+      <Text label={label} />
+      <span className="day-picks" role="group" aria-label={label}>
+        {[1, 2, 3, 4, 5, 6, 0].map((day) => (
+          <button
+            key={day}
+            type="button"
+            aria-label={names[day]}
+            aria-pressed={value.includes(day)}
+            onClick={() => {
+              haptic();
+              onToggle(day);
+            }}
+          >
+            {names[day][0]}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** A long value below its label. The caller keeps every keystroke. */
+export function TextField({ label, note, value, onChange, type = "text", placeholder }) {
+  return (
+    <label className="menu-row menu-tall">
+      <Text label={label} note={note} />
+      <input
+        className="menu-input menu-input-full"
+        type={type}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        placeholder={placeholder}
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+      />
+    </label>
+  );
+}

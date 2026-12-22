@@ -1,6 +1,5 @@
 import { availableMeter, meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
-import { NothingFound, PairingHelp, ScanControl, useOrder, usePairing } from "./Pairing";
 import { android } from "./platform.mjs";
 import React, {
   useCallback,
@@ -66,7 +65,7 @@ const telemetry = {
   hr: "Heart rate",
   kph: "Speed",
 };
-const choices = {
+export const sourceChoices = {
   watts: ["trainer", ...meterRoles],
   rpm: ["auto", "trainer", ...meterRoles, "combined", "cadence"],
   hr: ["auto", "belt", "trainer"],
@@ -310,15 +309,11 @@ function signalLabel(s, selected, metric) {
     return metric === "watts"
       ? "Connected · pedal for power"
       : "Connected · no reading";
-  if (android && s.wanted[selected]) return sensorStatus(s, selected);
   if (s.manualRetry?.includes(selected)) return "Connection failed · Retry";
   if (s.wanted?.[selected]) return "Assigned · offline";
   if (s.errors?.[selected]) return "Connection failed";
   return roleNames[selected] + " not connected";
 }
-
-const sensorStatus = (s, kind) =>
-  s.connecting.includes(kind) ? "Connecting…" : "Waiting for " + s.names[kind];
 
 export function readiness(s) {
   const { mode } = s.route;
@@ -364,7 +359,7 @@ function Field({ label, children, extra }) {
     </label>
   );
 }
-export function Card({ title, icon: Icon, children }) {
+function Card({ title, icon: Icon, children }) {
   return (
     <section className="glass-1 rounded-3xl p-5 space-y-4 min-w-0 text-sm">
       <h2 className="flex items-center gap-2 text-base font-bold">
@@ -467,11 +462,7 @@ function DeviceRow({ id, row, hw }) {
         disabled={!!hw.busy || !role}
         onClick={() => hw.connect(role, id)}
       >
-        {android && hw.pending === id
-          ? "Connecting…"
-          : hw.state.wanted[role]
-            ? "Replace"
-            : "Connect"}
+        {hw.state.wanted[role] ? "Replace" : "Connect"}
       </button>
     </div>
   );
@@ -484,14 +475,12 @@ export function SensorPanel({ hw, imperial }) {
   function discover(protocol) {
     setAll(false);
     setScanned(true);
-    if (android && protocol === "ble") hw.listen(true);
-    else scan(protocol);
+    scan(protocol);
   }
-  const pairing = android ? usePairing(() => discover("ble")) : null;
-  const available = Object.entries(android && !scanned ? {} : found).filter(
+  const available = Object.entries(found).filter(
     ([id]) => !Object.values(s.wanted).includes(id),
   );
-  const nearby = available
+  const sensors = available
     .filter(
       ([, v]) =>
         (all || v.roles.length) &&
@@ -501,7 +490,6 @@ export function SensorPanel({ hw, imperial }) {
             v.roles.some((r) => ["power", "combined", "trainer"].includes(r)))),
     )
     .sort(([, a], [, b]) => (b.rssi ?? -120) - (a.rssi ?? -120));
-  const sensors = android ? useOrder(nearby) : nearby;
   const r = s.route;
   const suffix = {
     watts: "W",
@@ -517,7 +505,7 @@ export function SensorPanel({ hw, imperial }) {
     <div className="space-y-4">
       <Card title="Connections" icon={Bluetooth}>
         <div className="grid grid-cols-2 gap-2">
-          {Object.entries(choices).map(([k, opts]) => {
+          {Object.entries(sourceChoices).map(([k, opts]) => {
             const source = s.sources[k];
             const pinned = r[k] !== "auto";
             const noPower = k === "watts" && requiredMetric(r) !== "watts";
@@ -600,8 +588,8 @@ export function SensorPanel({ hw, imperial }) {
                 </button>
               </div>
             )}
-            {!android &&
-              "All connected meters are recorded locally. Use Sensor CSV in ride history to compare them."}
+            All connected meters are recorded locally. Use Sensor CSV in ride
+            history to compare them.
           </div>
         )}
         {Object.entries(s.wanted).map(([kind, id]) => (
@@ -624,16 +612,13 @@ export function SensorPanel({ hw, imperial }) {
                     : "text-amber-300"
                 }
               >
-                {s.devices[kind] ||
-                  (android ? sensorStatus(s, kind) : last[kind]?.name || id)}
+                {s.devices[kind] || last[kind]?.name || id}
               </span>
               <span className="text-xs text-slate-300 pl-2">
                 {Object.entries(s.raw[kind] || {})
                   .map(([k, v]) => reading(k, v))
                   .join(" • ") ||
-                  (android
-                    ? s.devices[kind] && "Connected"
-                    : !s.devices[kind]
+                  (!s.devices[kind]
                     ? s.manualRetry?.includes(kind)
                       ? "Retry needed"
                       : s.connecting?.includes(kind)
@@ -656,7 +641,7 @@ export function SensorPanel({ hw, imperial }) {
                 </p>
               )}
             </div>
-            {!android && !s.devices[kind] && !id.startsWith("ant:") && (
+            {!s.devices[kind] && !id.startsWith("ant:") && (
               <button
                 className="action"
                 disabled={!!busy}
@@ -694,26 +679,14 @@ export function SensorPanel({ hw, imperial }) {
             )}
           </select>
         </div>
-        {pairing?.blocker && <PairingHelp pairing={pairing} busy={busy} />}
         <div className="flex gap-2 items-center flex-wrap">
-          {android ? (
-            <ScanControl
-              hidden={!!pairing.blocker}
-              scanning={s.scanning}
-              stopped={scanned}
-              busy={busy}
-              start={() => discover("ble")}
-              stop={() => hw.listen(false)}
-            />
-          ) : (
-            <button
-              onClick={() => discover("ble")}
-              disabled={!!busy}
-              className="action inline-flex gap-1 items-center"
-            >
-              <Bluetooth size={14} /> Scan Bluetooth
-            </button>
-          )}
+          <button
+            onClick={() => discover("ble")}
+            disabled={!!busy}
+            className="action inline-flex gap-1 items-center"
+          >
+            <Bluetooth size={14} /> Scan Bluetooth
+          </button>
           <button
             className="action inline-flex gap-1 items-center"
             onClick={() => discover("ant")}
@@ -738,14 +711,10 @@ export function SensorPanel({ hw, imperial }) {
               (s.ant && !s.antError ? "text-emerald-300" : "text-slate-400")
             }
           >
-            {s.ant
-              ? "USB receiver detected"
-              : android
-                ? "Plug in a USB ANT+ stick with a USB OTG adapter to use ANT+"
-                : "No ANT+ receiver"}
+            {s.ant ? "USB receiver detected" : "No ANT+ receiver"}
           </span>
         </div>
-        {busy && !(android && hw.pending) && (
+        {busy && (
           <div
             role="status"
             className="text-emerald-300 flex gap-2 text-xs items-center"
@@ -774,14 +743,11 @@ export function SensorPanel({ hw, imperial }) {
               {e}
             </p>
           ))}
-        {scanned && !busy && !sensors.length && !hw.error && !pairing?.blocker &&
-          (android ? (
-            <NothingFound scanning={s.scanning} />
-          ) : (
-            <p className="text-xs text-slate-300">
-              No other matching sensors found. Wake the device and scan again.
-            </p>
-          ))}
+        {scanned && !busy && !sensors.length && !hw.error && (
+          <p className="text-xs text-slate-300">
+            No other matching sensors found. Wake the device and scan again.
+          </p>
+        )}
         {sensors.map(([id, row]) => (
           <DeviceRow key={id} id={id} row={row} hw={hw} />
         ))}
@@ -795,13 +761,11 @@ export function SensorPanel({ hw, imperial }) {
               : "Show all discovered devices (" + available.length + ")"}
           </button>
         )}
-        {!android && (
-          <p className="text-slate-400 text-xs leading-5">
-            Connect each device once, then choose its readings above. Only
-            Automatic can switch sources. For a second recorder, try ANT+ on the
-            head unit and leave trainer control to Aero.
-          </p>
-        )}
+        <p className="text-slate-400 text-xs leading-5">
+          Connect each device once, then choose its readings above. Only
+          Automatic can switch sources. For a second recorder, try ANT+ on the
+          head unit and leave trainer control to Aero.
+        </p>
       </Card>
       <Card title="Resistance" icon={SlidersHorizontal}>
         <div className="grid grid-cols-2 gap-3">
@@ -1467,15 +1431,15 @@ export default function Devices({ hw, profile, openSetup, openControls }) {
     <div className="grid xl:grid-cols-2 gap-5">
       <SensorPanel hw={hw} imperial={profile.imperial} />
       <div className="space-y-4">
-        {!android && <MediaPanel hw={hw} />}
+        <MediaPanel hw={hw} />
         <button
           className="action flex gap-2 items-center text-emerald-300"
           onClick={openControls}
         >
           <Gamepad2 size={16} />
-          {android ? "Controller settings" : "Controller & keyboard settings"}
+          Controller & keyboard settings
         </button>
-        {!android && <Diagnostics hw={hw} />}
+        <Diagnostics hw={hw} />
         <button className="action text-cyan-300 flex gap-2" onClick={openSetup}>
           <Settings2 size={16} />
           AI & Intervals.icu settings

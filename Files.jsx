@@ -1,8 +1,9 @@
 // Files on Android: share or save one, back up, restore. The desktop build drops
 // this file.
 import React, { useEffect, useRef, useState } from "react";
-import { DatabaseBackup, FolderDown, Share2 } from "lucide-react";
+import { FolderDown, Share2 } from "lucide-react";
 import { Sheet } from "./AndroidShell";
+import { Group, Row, Switch } from "./Menu.jsx";
 import { haptic } from "./platform.mjs";
 
 const count = (n, one) => n + " " + one + (n === 1 ? "" : "s");
@@ -32,25 +33,19 @@ export function FileSheet({ notify }) {
   return (
     name && (
       <Sheet label="Your file is ready" onClose={() => setName("")}>
-        <p className="selectable text-sm text-slate-300 break-all">{name}</p>
-        <button
-          className="file-choice"
-          disabled={busy}
-          onClick={() => window.aero.shareFile(name).catch((e) => notify(e.message))}
-        >
-          <Share2 size={22} className="text-emerald-300" />
-          <span>
-            <b>Share</b>
-            <span>Send it to another app, such as Drive or email.</span>
-          </span>
-        </button>
-        <button className="file-choice" disabled={busy} onClick={save}>
-          <FolderDown size={22} className="text-cyan-300" />
-          <span>
-            <b>{busy ? "Saving…" : "Save"}</b>
-            <span>Choose a folder on this phone or in the cloud.</span>
-          </span>
-        </button>
+        <p className="selectable menu-status">{name}</p>
+        <div className="menu-rows">
+          <Row
+            icon={Share2}
+            label="Share"
+            disabled={busy}
+            onClick={() => window.aero.shareFile(name).catch((e) => notify(e.message))}
+          />
+          <Row icon={FolderDown} label={busy ? "Saving…" : "Save"} disabled={busy} onClick={save} />
+        </div>
+        {name.endsWith(".gz") && (
+          <p className="menu-status">Keep it private. The file isn’t encrypted. API keys aren’t in it.</p>
+        )}
       </Sheet>
     )
   );
@@ -61,7 +56,7 @@ function Progress({ label, done, total, onCancel }) {
     <Sheet label={label} onClose={onCancel}>
       <progress aria-label={label} value={done ?? 0} max={total || 1} />
       <p role="status" className="text-sm text-slate-300">
-        {total ? `Ride ${done} of ${total}` : "Reading…"} • Keep Aero open.
+        {total ? `Ride ${done} of ${total}` : "Reading…"}
       </p>
       <button className="action" onClick={onCancel}>
         Cancel
@@ -131,26 +126,10 @@ export function BackupSection({ notify, onRestore }) {
   const onPhone = found && found.rides - found.newRides.length;
   const nothing = found && !found.newRides.length && !found.newWorkouts && !settings;
   return (
-    <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
-      <h2 className="text-base flex items-center gap-2 font-bold">
-        <DatabaseBackup size={18} className="text-cyan-300" />
-        Backup
-      </h2>
-      <p className="text-slate-300">
-        Your rides are only on this phone. Uninstalling Aero deletes them.
-      </p>
-      <p className="text-xs text-slate-400">
-        A backup is one file with your rides, imported workouts, calendar, plan, profile and
-        settings. API keys are never included. The Domestique library isn’t either, because you
-        can import it again. The file isn’t encrypted, so keep it somewhere private.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button className="action text-emerald-300" disabled={!!task} onClick={backUp}>
-          Back up
-        </button>
-        <button className="action" disabled={!!task} onClick={() => picker.current.click()}>
-          Restore
-        </button>
+    <>
+      <Group title="Backup">
+        <Row label="Back up" note="Your rides are only on this phone" disabled={!!task} onClick={backUp} />
+        <Row label="Restore" disabled={!!task} onClick={() => picker.current.click()} />
         <input
           type="file"
           hidden
@@ -162,7 +141,7 @@ export function BackupSection({ notify, onRestore }) {
             if (file) choose(file);
           }}
         />
-      </div>
+      </Group>
       {task?.label && <Progress {...task} onCancel={() => abort.current.abort()} />}
       {found && (
         <Sheet
@@ -174,29 +153,30 @@ export function BackupSection({ notify, onRestore }) {
             </button>
           }
         >
-          <p className="text-sm text-slate-300">
-            {found.created && "Made " + new Date(found.created).toLocaleString() + ". "}
-            It adds {count(found.newRides.length, "ride")} and{" "}
-            {count(found.newWorkouts, "imported workout")} to this phone.
-            {onPhone > 0 && ` ${count(onPhone, "ride")} already here won’t change.`}
-          </p>
-          {found.unreadable > 0 && (
-            <p className="text-sm text-amber-300">
-              {count(found.unreadable, "item")} in the file can’t be read and will be left out.
-            </p>
-          )}
-          {found.settings && (
-            <label className="flex items-center gap-3 text-sm">
-              <input
-                type="checkbox"
+          <div className="menu-rows">
+            {found.created && (
+              <Row label="Made" value={new Date(found.created).toLocaleDateString()} />
+            )}
+            <Row
+              label="New rides"
+              note={onPhone > 0 && onPhone + " already here"}
+              value={found.newRides.length}
+            />
+            <Row label="New workouts" value={found.newWorkouts} />
+            {found.settings && (
+              <Switch
+                label="Replace my settings"
+                note="Calendar, plan and profile"
                 checked={settings}
-                onChange={(e) => setSettings(e.target.checked)}
+                onChange={setSettings}
               />
-              Replace the calendar, plan, profile and settings on this phone
-            </label>
+            )}
+          </div>
+          {found.unreadable > 0 && (
+            <p className="menu-status">{count(found.unreadable, "damaged item")} will be left out.</p>
           )}
         </Sheet>
       )}
-    </section>
+    </>
   );
 }

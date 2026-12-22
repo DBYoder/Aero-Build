@@ -109,8 +109,20 @@ export function useProviders(notify) {
       );
     }
   }
+  /** Save on the phone without a button. `next` also changes the settings. */
+  async function keep(next = data) {
+    if (next === saved || next === initial) return;
+    if (next !== data) set(next);
+    try {
+      if (await window.aero.save(next)) setSaved(next);
+      else notify("Keys last until you close Aero");
+    } catch {
+      notify("Could not save your keys");
+    }
+  }
   return {
     data,
+    keep,
     restored,
     saved: data === saved,
     set,

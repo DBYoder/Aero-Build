@@ -15,8 +15,8 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **The same safety rules as the desktop:** only Play starts control, a late heartbeat never reapplies resistance, and a 4-second watchdog releases the trainer.
 - **PowerMatch,** as in desktop 0.4.10: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter.
 - **Ride recordings,** stored in the app's database. The first builds kept them in `localStorage`, which filled up during the second hour-long ride. Those rides move over at the first start.
-- **Workout library:** **Import Domestique** downloads about 19 MB, once, and keeps about 4,000 workouts on the phone for offline use. **Import ZWO / ERG / MRC** opens the Android file picker. Both read files exactly as the desktop does. Importing Domestique waits until you pause the ride.
-- **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn that off in Athlete Profile.
+- **Workout library:** **Import Domestique**, under **Filters**, downloads about 19 MB, once, and keeps about 4,000 workouts on the phone for offline use. **Import your files** opens the Android file picker. Both read files exactly as the desktop does. Importing Domestique waits until you pause the ride.
+- **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn off **Upload rides** in Settings.
 - **Portrait and landscape,** on phones and tablets. Portrait has a bottom bar, landscape a side rail, and the ride screen has a layout for each. Turning the phone never restarts a ride.
 - **Back** closes the open sheet or dialog, then returns to the previous screen. During a ride it pauses, releases the trainer and opens Quick settings, so it can't end a ride or leave the app by accident.
 - **While riding,** the screen stays on and the system bars hide. Swipe from an edge to see them.
@@ -59,6 +59,9 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `../platform.mjs`, `../back.mjs` | Whether this is the Android build, and who handles the Back button. |
 | `../AndroidShell.jsx` | App bar, navigation bar and rail, and sheets. |
 | `../MobileRide.jsx` | The ride screen. `WorkoutHUD.jsx` still holds all ride state. |
+| `../MobileToday.jsx`, `../MobileLibrary.jsx`, `../MobileCalendar.jsx`, `../MobilePlanner.jsx`, `../MobileDevices.jsx`, `../MobileProfile.jsx`, `../MobileSettings.jsx` | The other screens. The desktop's versions are in `App.jsx`, `Planner.jsx` and `Devices.jsx`. |
+| `../MobileDialogs.jsx` | Sheets for scheduling, finished rides and unfinished rides. |
+| `../Menu.jsx` | Rows for the screens above: a short label, the control beside it, and at most a few words below. |
 | `store.ts` | The on-device database (IndexedDB). A write saves every change or none. |
 | `records.ts` | Ride recordings, and the move out of `localStorage`. |
 | `catalog.ts` | Port of `catalog.py`: the Domestique download, and ZWO, ERG and MRC files. |
@@ -73,7 +76,7 @@ The desktop build doesn't include any of this. `main.tsx` loads `install.ts` onl
 
 - `npm test` runs `tests/mobile-*.test.mjs`. They replay `tests/vectors/*.json`, which hold outputs of the Python `PowerMatch`, `PowerBuffer`, packet parsers, workout file parsers, FIT export, coach requests and replies, ANT+ messages, Zwift controllers and heart rate handling, plus three whole PowerMatch rides through the Python `Trainer`. They also repeat the Python control and routing tests against fake Bluetooth links and a fake ANT+ stick.
 - `python -m unittest discover -s tests` fails if the vectors fall out of date with the Python code. Regenerate them with `python tests/test_vectors.py`.
-- `npm run check:mobile` type-checks this folder.
+- `npm run check:mobile` type-checks this folder. `tests/names.test.mjs` finds undefined names in the screens.
 - `cd android && ./gradlew :app:connectedDebugAndroidTest` tests key storage, ride storage, the library download, the file picker, sharing, backup and restore, a coach server on the phone, plugging in an ANT+ stick, both orientations and the Back button on a connected phone or emulator. It needs internet access, and it deletes any keys saved in the app. CI runs it on an emulator and attaches screenshots to the run.
 - `tests/virtual_trainer.py` is a Bluetooth trainer and heart rate strap for the emulator. With it, CI also rides a workout, freezes the app to see the trainer released, and checks that sensors return after a restart without a tap.
 

@@ -90,8 +90,8 @@ final class AppScreen implements AutoCloseable {
         for (int i = 0; i < 10 && !"true".equals(run(open)); i++) {
             run("window.confirm = () => true; " + String.format(button, "Discard") + "?.click()");
             run(String.format(button, "Library") + ".click()");
-            waitFor("Boolean(" + String.format(button, "Ride Now") + ")", "true");
-            run(String.format(button, "Ride Now") + ".click()");
+            waitFor("Boolean(" + String.format(button, "Ride now") + ")", "true");
+            run(String.format(button, "Ride now") + ".click()");
             SystemClock.sleep(1000);
         }
         waitFor("document.querySelector('.ride-play')?.disabled", "false");

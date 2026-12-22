@@ -60,13 +60,13 @@ public class TrainerTest {
                 pair(app);
                 app.picture("Sensors connected");
                 AppScreen.shell("svc bluetooth disable");
-                app.waitFor(sensor("Waiting for Aero Test Trainer"), "true");
-                app.waitFor(sensor("Waiting for Aero Test Strap"), "true");
+                app.waitFor(sensor("Aero Test Trainer", "Waiting"), "true");
+                app.waitFor(sensor("Aero Test Strap", "Waiting"), "true");
             }
             try (AppScreen app = new AppScreen()) {
                 openDevices(app);
                 app.waitFor("document.body.textContent.includes('Bluetooth is off')", "true");
-                app.waitFor(sensor("Waiting for Aero Test Trainer"), "true");
+                app.waitFor(sensor("Aero Test Trainer", "Waiting"), "true");
                 app.picture("Sensors remembered");
                 AppScreen.shell("svc bluetooth enable");
                 app.waitFor(sensor("Aero Test Trainer", "96 W"), "true", 60);
@@ -89,13 +89,13 @@ public class TrainerTest {
     private static String sensor(String... texts) {
         StringBuilder all = new StringBuilder("true");
         for (String text : texts) all.append(" && r.textContent.includes('").append(text).append("')");
-        return "[...document.querySelectorAll('.sensor-row')].some((r) => " + all + ")";
+        return "[...document.querySelectorAll('button.sensor')].some((r) => " + all + ")";
     }
 
     /** Both sensors in one live scan. */
     private static void pair(AppScreen app) throws Exception {
         openDevices(app);
-        String scan = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Scan Bluetooth')";
+        String scan = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Scan Bluetooth'))";
         app.waitFor(scan + "?.disabled", "false");
         app.run(scan + ".click()");
         for (String[] device : new String[][] { { "Aero Test Trainer", "96 W" }, { "Aero Test Strap", "147 bpm" } }) {

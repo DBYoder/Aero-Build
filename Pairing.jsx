@@ -1,7 +1,6 @@
 // What keeps the Android app from finding sensors, and the button that fixes
 // it. mobile/pairing.ts asks the phone.
 import React, { useEffect, useRef, useState } from "react";
-import { Bluetooth, RefreshCw } from "lucide-react";
 import { api } from "./services.mjs";
 
 /** Title, detail and button. */
@@ -70,63 +69,17 @@ export function PairingHelp({ pairing, busy }) {
   const { blocker, legacy, asking, fix } = pairing;
   const [title, text, label] = (legacy && LEGACY[blocker]) || HELP[blocker];
   return (
-    <div
-      className="rounded-2xl border border-amber-300/30 bg-amber-300/5 p-4 flex items-center gap-3"
-      role="status"
-    >
-      <div className="flex-1 min-w-0">
-        <h3 className="font-bold">{title}</h3>
-        {text && <p className="text-xs text-slate-300">{text}</p>}
-      </div>
+    <div className="menu-alert" role="status">
+      <span className="menu-text">
+        <span className="menu-label">{title}</span>
+        {text && <span className="menu-note">{text}</span>}
+      </span>
       {label && (
-        <button
-          className="action !bg-emerald-400 !text-slate-950 font-bold"
-          disabled={asking || !!busy}
-          onClick={fix}
-        >
+        <button className="menu-action" disabled={asking || !!busy} onClick={fix}>
           {label}
         </button>
       )}
     </div>
-  );
-}
-
-export function ScanControl({ hidden, scanning, stopped, busy, start, stop }) {
-  if (hidden) return null;
-  return scanning ? (
-    <>
-      <span role="status" className="text-emerald-300 flex gap-2 items-center text-sm font-bold">
-        <RefreshCw size={16} className="animate-spin" /> Scanning…
-      </span>
-      <button className="action" onClick={stop}>
-        Stop
-      </button>
-    </>
-  ) : (
-    <>
-      <button
-        className="action inline-flex gap-1 items-center"
-        disabled={!!busy}
-        onClick={start}
-      >
-        <Bluetooth size={14} /> Scan Bluetooth
-      </button>
-      {stopped && (
-        <span role="status" className="text-xs text-slate-400">
-          Scan stopped
-        </span>
-      )}
-    </>
-  );
-}
-
-export function NothingFound({ scanning }) {
-  return (
-    <ul className="text-xs text-slate-300 leading-5 list-disc pl-4">
-      {!scanning && <li>No sensors found.</li>}
-      <li>Wake them: pedal, or wear the strap.</li>
-      <li>Disconnect them from other apps and watches.</li>
-    </ul>
   );
 }
 

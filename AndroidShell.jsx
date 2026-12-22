@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useBack } from "./back.mjs";
-import { android, haptic } from "./platform.mjs";
+import { haptic } from "./platform.mjs";
 
 const destinations = [
   { id: "today", label: "Today", icon: Sparkles },
@@ -119,10 +119,16 @@ export function AppBar({ active, profile, status, ready, onSelect, onUp }) {
 
 /** Rises from the bottom in portrait and slides in from the side in landscape.
  * Back, a tap outside, the button, or a drag down closes it. */
+let lastPress = 0;
+if (typeof window !== "undefined")
+  window.addEventListener("pointerdown", (e) => (lastPress = e.timeStamp), true);
+
+/** Without onClose the rider has to pick one of the actions. */
 export function Sheet({ label, onClose, footer, children }) {
   const panel = useRef(null);
   const drag = useRef(null);
-  useBack(true, onClose);
+  const [opened] = useState(() => performance.now());
+  useBack(!!onClose, onClose);
   useEffect(() => {
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
@@ -135,7 +141,14 @@ export function Sheet({ label, onClose, footer, children }) {
     panel.current.style.transform = y ? `translateY(${y}px)` : "";
   };
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="scrim"
+      onClickCapture={(e) => {
+        // "Hold to end" opens a sheet under the finger. Lifting it is not a tap.
+        if (e.nativeEvent.pointerType === "touch" && lastPress < opened) e.stopPropagation();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose?.()}
+    >
       <div
         ref={panel}
         className="sheet"
@@ -147,7 +160,7 @@ export function Sheet({ label, onClose, footer, children }) {
         <div
           className="sheet-head"
           onPointerDown={(e) => {
-            if (e.target.closest("button") || !matchMedia("(orientation: portrait)").matches)
+            if (!onClose || e.target.closest("button") || !matchMedia("(orientation: portrait)").matches)
               return;
             drag.current = e.clientY;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -168,9 +181,11 @@ export function Sheet({ label, onClose, footer, children }) {
         >
           <span className="sheet-handle" />
           <h2>{label}</h2>
-          <button className="icon-button -mr-2" aria-label={"Close " + label} onClick={onClose}>
-            <X size={22} />
-          </button>
+          {onClose && (
+            <button className="icon-button -mr-2" aria-label={"Close " + label} onClick={onClose}>
+              <X size={22} />
+            </button>
+          )}
         </div>
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
@@ -193,14 +208,3 @@ export function MoreOnScroll({ onReach }) {
   return <div ref={mark} className="h-12" />;
 }
 
-/** In place on the desktop. On Android, a sheet that opens on request. */
-export function FilterPanel({ open, onClose, footer, children }) {
-  if (!android) return children;
-  return (
-    open && (
-      <Sheet label="Filters and sources" onClose={onClose} footer={footer}>
-        {children}
-      </Sheet>
-    )
-  );
-}
