@@ -2,12 +2,14 @@
 // is in memory at a time, because 200 long rides are several hundred megabytes.
 import type { Row } from "./catalog.ts";
 import type { Change, Store } from "./store.ts";
-import { Refusal } from "./trainer.ts";
+import { Refusal } from "./errors.ts";
+import { loadControls } from "../shared/controls.ts";
 
 const VERSION = 1;
 /** What the screens keep in localStorage. API keys are never there: they stay in
- * KeyVault.java. A new entry needs a check in `readers`. */
-const SETTINGS = ["profile", "favorites", "plans", "planMeta", "ftpRescueBanner", "route"];
+ * KeyVault.java. Sensors are paired again on a new phone. A new entry needs a
+ * check in `readers`. */
+const SETTINGS = ["profile", "favorites", "plans", "planMeta", "ftpRescueBanner", "route", "controls"];
 /** In the library table while a restore runs, so that the next start can undo one
  * that was cut short, or finish one that was done but for the settings. */
 const JOURNAL = "restore";
@@ -173,6 +175,10 @@ const readers: Record<string, (value: any) => unknown> = {
     map(plain)(v) && number(50, 600)(v.suggestedFtp) && text()(v.summary) ? v : undefined,
   // trainer.ts checks these again before it uses them.
   route: (v) => (map(plain)(v) ? v : undefined),
+  controls: (v) =>
+    object(v) && object(v.workoutMap)
+      ? { workoutMap: loadControls({ workoutMap: v.workoutMap }).workoutMap }
+      : undefined,
 };
 
 function readSettings(source: any): Record<string, any> {

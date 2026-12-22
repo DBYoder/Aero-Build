@@ -17,13 +17,14 @@ function saved(storage: Storage) {
 export function createPads(storage: Storage, visible: () => boolean) {
   const listeners = new Set<(event: Event) => void>();
   const send = (event: Event) => listeners.forEach((fn) => fn(event));
-  let controls: Controls = loadControls(saved(storage));
+  // Read each time, because restoring a backup changes them too.
+  const controls = () => loadControls(saved(storage));
   let riding = false;
   let quick = false;
   // There is no second screen to switch to, so no button waits for a chord.
   const pads = new Pads((key) => {
     send({ type: "button", key });
-    const event = padEvent(key, controls, "workout", riding, quick);
+    const event = padEvent(key, controls(), "workout", riding, quick);
     if (event.type === "navigate") {
       if (visible()) send(event);
     } else if (event.action && event.action !== "switch") {
@@ -44,10 +45,9 @@ export function createPads(storage: Storage, visible: () => boolean) {
       quick = settings;
     },
     riding: () => riding,
-    controls: () => controls,
+    controls,
     configure(next: Partial<Controls>) {
-      controls = loadControls(next);
-      storage.setItem(KEY, JSON.stringify({ workoutMap: controls.workoutMap }));
+      storage.setItem(KEY, JSON.stringify({ workoutMap: loadControls(next).workoutMap }));
     },
     send,
   };
