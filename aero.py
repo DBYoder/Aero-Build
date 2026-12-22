@@ -219,7 +219,10 @@ async def api(req):
             )
             return web.json_response(data)
         if op == "scan":
-            return web.json_response(await trainer.scan(body.get("protocol", "ble")))
+            if "on" not in body:
+                return web.json_response(await trainer.scan(body.get("protocol", "ble")))
+            await trainer.listen(body["on"] is True)
+            return web.json_response(state())
         if op == "connect":
             await trainer.connect(body["kind"], body["address"])
             info = trainer.listing.get(body["address"], {})
@@ -354,10 +357,12 @@ async def lifecycle(app):
     workers = [trainer.watchdog, trainer.monitor]
     if not os.environ.get("AERO_TEST"):
         workers.extend((trainer.maintenance, trainer.pads.poll))
+        trainer.remember(BASE / "sensors.json")
     tasks = [asyncio.create_task(fn()) for fn in workers]
     await phones.resume()
     yield
     await phones.stop()
+    await trainer.listen(False)
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)

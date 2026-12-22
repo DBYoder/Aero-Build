@@ -1,6 +1,7 @@
 """Transport-independent source selection and trainer control for one local rider."""
 
 import asyncio
+import json
 import struct
 import time
 from contextlib import suppress
@@ -59,8 +60,22 @@ def bike_data(data):
 # Holding an assignment while the rider prepares is independent of live sample
 # expiry and of the active trainer's dead-man timer.
 SETUP_WINDOW = 20 * 60
+# The rider's scan goes on for this long, or until they stop it.
+LIVE_SCAN = 120
+# Its results stay on the list a while longer.
+FOUND_AGE = 60
 SIGNAL_MAX_AGE = 4
 CONTROL_MAX_AGE = 4
+KINDS = (
+    "trainer",
+    "belt",
+    *METER_ROLES,
+    "combined",
+    "cadence",
+    "speed",
+    "playLeft",
+    "playRight",
+)
 
 
 class Trainer:
@@ -69,6 +84,10 @@ class Trainer:
         self.last_seen = {}
         self.ble_lock = asyncio.Lock()
         self.ble_retry = None
+        self.live_scan = self.live_pass = None
+        self.found = {}
+        self.found_until = 0
+        self.file = None
         self.failed_setup = set()
         self.listing = {}
         self.clients = {}
@@ -108,23 +127,113 @@ class Trainer:
         self.sent = None
         self.ant_time = 0
 
+    def remember(self, file):
+        """Start with the sensors in this file, and keep it up to date."""
+        self.file = file
+        with suppress(OSError, ValueError, TypeError, KeyError, AttributeError):
+            for kind, row in json.loads(file.read_text()).items():
+                if kind in KINDS and isinstance(row["address"], str):
+                    self.listing[row["address"]] = {
+                        "name": str(row["name"]),
+                        "roles": list(row["roles"]),
+                        "source": "Remembered",
+                        "rssi": None,
+                        **{k: row[k] for k in ("zwiftKind",) if k in row},
+                    }
+                    self.wanted[kind] = row["address"]
+
+    def save_sensors(self):
+        if not self.file:
+            return
+        rows = {}
+        for kind, address in self.wanted.items():
+            row = self.listing.get(address, {})
+            rows[kind] = {
+                "address": address,
+                "name": row.get("name", address),
+                "roles": row.get("roles", []),
+                **{k: row[k] for k in ("zwiftKind",) if k in row},
+            }
+        with suppress(OSError):
+            temp = self.file.with_suffix(".tmp")
+            temp.write_text(json.dumps(rows))
+            temp.replace(self.file)
+
     async def foreground(self):
         # A user scan, replacement or disconnect outranks a sleeping device.
         # Cancel only the child task, never the maintenance or workout loop.
-        retry = self.ble_retry
-        if retry and not retry.done():
-            if not retry.cancelling():
-                retry.cancel()
-            await asyncio.gather(retry, return_exceptions=True)
+        for task in (self.ble_retry, self.live_pass):
+            if task and not task.done():
+                if not task.cancelling():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def listen(self, on):
+        """The rider's Bluetooth scan. Results show up in the status as it goes on."""
+        task, self.live_scan = self.live_scan, None
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        if on:
+            if self.owner:
+                raise ValueError("Pause before scanning")
+            self.found = {}
+            self.live_scan = asyncio.create_task(self._listen())
+
+    async def _listen(self):
+        start = time.monotonic()
+        try:
+            while time.monotonic() - start < LIVE_SCAN and not self.owner:
+                self.live_pass = asyncio.create_task(self._pass())
+                try:
+                    await self.live_pass
+                except asyncio.CancelledError:
+                    if asyncio.current_task().cancelling():
+                        self.live_pass.cancel()
+                        raise
+                # Another step may be waiting for the radio.
+                await asyncio.sleep(0.2)
+                while self.setup_lock.locked():
+                    await asyncio.sleep(0.2)
+        except ValueError as e:
+            self.alert = str(e)
+        finally:
+            self.found_until = time.monotonic() + FOUND_AGE
+            report(
+                "sensor-scan",
+                transport="ble",
+                count=len(self.found),
+                elapsedMs=elapsed(start),
+            )
+
+    async def _pass(self):
+        async with self.ble_lock:
+            rows = await self._scan("ble", live=True)
+        self.found.update(rows)
+        self.woke(rows)
+
+    def woke(self, rows):
+        """Sensors that Aero waits for connect as soon as a scan hears them."""
+        for kind, address in self.wanted.items():
+            client = self.clients.get(kind)
+            if (
+                address in rows
+                and kind not in self.failed_setup
+                and not (client and client.is_connected)
+            ):
+                self.next_retry.pop(kind, None)
+                self.waiting_since[kind] = time.monotonic()
 
     async def scan(self, protocol="ble"):
         if self.owner:
             raise ValueError("Pause before scanning")
         await self.foreground()
         async with self.ble_lock:
-            return await self._scan(protocol)
+            rows = await self._scan(protocol)
+        self.woke(rows)
+        return rows
 
-    async def _scan(self, protocol):
+    async def _scan(self, protocol, live=False):
         start = time.monotonic()
         if self.owner:
             raise ValueError("Pause before scanning")
@@ -138,7 +247,9 @@ class Trainer:
                 ) from e
         else:
             rows = {}
-            if self.alert.startswith(("OS device list", "Showing connected")):
+            if self.alert.startswith(
+                ("OS device list", "Showing connected", "Bluetooth scan")
+            ):
                 self.alert = ""
 
             def add(dev, uuids, source, rssi=None, mfg=None, local_name=None):
@@ -197,14 +308,19 @@ class Trainer:
                 if not rows:
                     raise ValueError(f"Bluetooth scan: {e}") from e
                 self.alert = f"Showing connected devices only: {e}"
-        report(
-            "sensor-scan", transport=protocol, count=len(rows), elapsedMs=elapsed(start)
-        )
+        if not live:
+            report(
+                "sensor-scan",
+                transport=protocol,
+                count=len(rows),
+                elapsedMs=elapsed(start),
+            )
         # Never offer a sleeping, remembered device as a current scan result.
         for key in list(self.listing):
             if (
                 key.startswith("ant:") == (protocol == "ant")
                 and key not in rows
+                and not (live and key in self.found)
                 and key not in self.wanted.values()
             ):
                 self.listing.pop(key)
@@ -302,8 +418,11 @@ class Trainer:
         waiting = {
             k: max(0, round(SETUP_WINDOW - now + t))
             for k, t in self.waiting_since.items()
-            if k not in devices and k in self.wanted
+            if k not in devices
+            and k in self.wanted
+            and self.next_retry.get(k) != float("inf")
         }
+        scanning = bool(self.live_scan and not self.live_scan.done())
         client = self.clients.get("trainer")
         if isinstance(client, AntLink) and client.capabilities:
             self.features = client.capabilities
@@ -342,6 +461,9 @@ class Trainer:
                 k for k in self.failed_setup if self.next_retry.get(k) == float("inf")
             ),
             wanted=self.wanted,
+            names={k: self.listing.get(a, {}).get("name", a) for k, a in self.wanted.items()},
+            scanning=scanning,
+            found=self.found if scanning or now < self.found_until else {},
         )
 
     def store(self, kind, values, channel=""):
@@ -514,16 +636,7 @@ class Trainer:
                 self.samples.pop(key, None)
 
     async def connect(self, kind, address, auto=False):
-        if kind not in (
-            "trainer",
-            "belt",
-            *METER_ROLES,
-            "combined",
-            "cadence",
-            "speed",
-            "playLeft",
-            "playRight",
-        ):
+        if kind not in KINDS:
             raise ValueError("Select a sensor role")
         if not auto and not self.owner:
             await self.foreground()
@@ -743,6 +856,8 @@ class Trainer:
                 raise ValueError(msg) from e
             finally:
                 self.connecting.discard(kind)
+                if not auto:
+                    self.save_sensors()
 
     async def command(self, op, payload=b""):
         self.op = op
@@ -833,6 +948,8 @@ class Trainer:
             required.add("trainer")
         if required.intersection(self.connecting) and watts is not None:
             raise ValueError("Wait for sensor setup to finish")
+        if start is True and self.live_scan:
+            self.live_scan.cancel()
         async with self.lock:
             if self.owner and self.owner != owner:
                 raise ValueError("Another session controls the trainer")
@@ -996,9 +1113,17 @@ class Trainer:
                 continue
             if self.wanted.get(kind) != address:
                 continue
+            if self.next_retry.get(kind) == float("inf"):
+                continue
             since = self.waiting_since.setdefault(kind, now)
             if now - since >= SETUP_WINDOW:
-                await self.connect(kind, "")
+                # Stop looking, and free its ANT+ channel. It stays on the list,
+                # and the next scan that hears it brings it back.
+                self.clients.pop(kind, None)
+                self.next_retry[kind] = float("inf")
+                if client:
+                    with suppress(Exception):
+                        await client.disconnect()
                 report("sensor-attach", role=kind, status="expired")
                 self.errors[kind] = "No signal for 20 minutes • scan to reconnect"
                 continue
@@ -1012,13 +1137,21 @@ class Trainer:
             else:
                 # Do not occupy the control lock for the duration of sensor sleep.
                 self.next_retry[kind] = now + 12
+                # The rider's scan has just heard this one.
+                heard = (
+                    self.devices.get(address)
+                    if now - self.last_seen.get(address, -60) < 10
+                    else None
+                )
                 try:
-                    async with self.ble_lock:
-                        if self.owner or self.setup_lock.locked():
-                            return
-                        seen = await BleakScanner.find_device_by_address(
-                            address, timeout=3
-                        )
+                    seen = heard
+                    if not seen:
+                        async with self.ble_lock:
+                            if self.owner or self.setup_lock.locked():
+                                return
+                            seen = await BleakScanner.find_device_by_address(
+                                address, timeout=3
+                            )
                     if not seen:
                         async for d, _, source in known():
                             if d.address == address and source == "OS connected":

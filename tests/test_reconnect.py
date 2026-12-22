@@ -133,9 +133,22 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
             await t.maintain_links()
             clock.monotonic.return_value = 6200
             await t.maintain_links()
-            self.assertFalse(t.wanted)
+            await t.maintain_links()
             link.disconnect.assert_awaited_once()
+            self.assertNotIn("trainer", t.clients)
             self.assertIn("20 minutes", t.errors["trainer"])
+            # It stays on the list. A scan that hears it brings it back.
+            self.assertEqual(t.wanted, {"trainer": link.address})
+            self.assertFalse(t.status()["waiting"])
+            t.radio.links.clear()
+            t.listing[link.address] = {"roles": ["trainer"]}
+            t.radio.subscribe = AsyncMock(return_value=link)
+            await t.maintain_links()
+            t.radio.subscribe.assert_not_awaited()
+            t.woke({link.address: {}})
+            await t.maintain_links()
+            t.radio.subscribe.assert_awaited_once()
+            self.assertIn("trainer", t.clients)
 
     async def test_usb_reinsert_before_cleanup_reopens_tracking_without_control(self):
         t = Trainer()
