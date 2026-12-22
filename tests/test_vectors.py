@@ -8,6 +8,7 @@ stored vectors disagree. Regenerate after an intended change:
 """
 
 import asyncio
+import base64
 import json
 import random
 import struct
@@ -23,6 +24,7 @@ import catalog  # noqa: E402
 import coaching  # noqa: E402
 from aero import athlete_profile  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
+from storage import fit_bytes, fit_filename  # noqa: E402
 from trainer import Trainer, bike_data  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "vectors"
@@ -734,8 +736,76 @@ def endpoint_vectors():
     return rows
 
 
+def fit_vectors():
+    """Rides and the FIT file of each, or None for a ride FIT can't hold."""
+    rng = random.Random(1989)
+    start = 1710000000000
+    rides = [
+        [],
+        [[start, 100, 120, 80, 18]],
+        # The ride in test_storage.py: a pause and missing readings.
+        [
+            [start, 99, None, 78, 15.32],
+            [start + 1000, 100, 120, 80, 18],
+            [start + 9000, 77, 119, 258, None],
+        ],
+        [[start, None, None, None]],
+        [[start, None, None, None, None], [start + 1000, 0, 0, 0, 0]],
+        # Truncated watts, halves, and timestamps between seconds.
+        [
+            [start + 500, 77.6, 119, 78.5, 229.99],
+            [start + 1500, 78.5, 120, 79.5, 230],
+            [start + 2501, 79.5, 121, 254.4, -1],
+            [start + 3499, 65535, 255, 254.6, 0.0018],
+        ],
+        [[start, 200, 140, 90, 30], [start - 5000, 200, 140, 90, 30]],
+        [[start, -5, 140, 90, 30]],
+        [[start, 65536, 140, 90, 30]],
+        [[start, 200, 256, 90, 30]],
+        [[start, 200, -1, 90, 30]],
+        [[500000000000, 200, 140, 90, 30]],
+    ]
+    for _ in range(6):
+        now, ride = start + rng.randint(0, 10**10), []
+        for _ in range(rng.randint(60, 300)):
+            now += 1000 if rng.random() < 0.98 else rng.choice([1799, 1800, 1801, 90000])
+            now += rng.randint(-20, 20)
+            row = [
+                now,
+                rng.randint(0, 900),
+                rng.randint(60, 195),
+                rng.choice([rng.randint(0, 130), round(rng.uniform(40, 120), 1)]),
+                round(rng.uniform(0, 60), 2),
+            ]
+            for column in range(1, 5):
+                if rng.random() < 0.03:
+                    row[column] = None
+            ride.append([*row, 200, 100, {"mode": "erg"}])
+        rides.append(ride)
+    rows = []
+    for ride in rides:
+        data = refused(fit_bytes, ride)
+        rows.append([ride, data and base64.b64encode(data).decode()])
+    return rows
+
+
+def fit_name_vectors():
+    names = [
+        ("2026-12-19", "Sweet Spot 3x12"),
+        ("2026-12-19", " (Über) *Climb* / 90/90 "),
+        ("2026-12-19T10:00", "a" * 63 + " long name"),
+        ("2026-12-19", "x" * 200),
+        ("2026-12-19", "🚴"),
+        ("2026-12-19", ""),
+        ("2026-12-19", None),
+        ("../../2026-12-19", "../../passwd"),
+    ]
+    return [[*n, fit_filename(*n)] for n in names]
+
+
 def build():
     return {
+        "fit.json": {"rides": fit_vectors(), "names": fit_name_vectors()},
         "catalog.json": {
             "zwo": zwo_vectors(),
             "courses": course_vectors(),

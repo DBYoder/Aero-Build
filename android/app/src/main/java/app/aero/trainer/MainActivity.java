@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeyVaultPlugin.class);
         registerPlugin(DevicePlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
+        registerPlugin(FilesPlugin.class);
         super.onCreate(savedInstanceState);
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);

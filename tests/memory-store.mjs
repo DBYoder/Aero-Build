@@ -4,6 +4,7 @@ export function memoryStore() {
   return {
     get: async (table, key) => structuredClone(tables[table].get(key)),
     all: async (table) => structuredClone([...tables[table].values()]),
+    keys: async (table) => [...tables[table].keys()].sort(),
     async write(changes) {
       for (const { table, key, value } of structuredClone(changes))
         if (value === undefined) tables[table].delete(key);
