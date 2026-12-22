@@ -50,9 +50,11 @@ function Sensor({ kind, id, hw, imperial }) {
   const { state: s, busy } = hw;
   const [open, setOpen] = useState(false);
   const live = s.devices[kind];
-  const values = Object.entries(s.raw[kind] || {})
-    .filter(([metric, value]) => metric in readings && value != null)
-    .map(([metric, value]) => read(metric, value, imperial));
+  // The first one stays in view. A trainer sends its speed before its power.
+  const raw = s.raw[kind] || {};
+  const values = Object.keys(readings)
+    .filter((metric) => raw[metric] != null)
+    .map((metric) => read(metric, raw[metric], imperial));
   const problem = s.connecting?.includes(kind)
     ? "Connecting…"
     : s.errors[kind] || (!live && "Waiting for signal");
