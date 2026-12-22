@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import catalog  # noqa: E402
 import coaching  # noqa: E402
+import input_vectors  # noqa: E402
 from aero import athlete_profile  # noqa: E402
 from ant_vectors import ant_vectors  # noqa: E402
 from sensors import PowerBuffer, PowerMatch, Revolutions  # noqa: E402
@@ -820,6 +821,7 @@ def build():
             "replies": validate_vectors(),
             "endpoints": endpoint_vectors(),
         },
+        "inputs.json": input_vectors.build(),
         "intervals.json": {"athletes": athlete_vectors()},
         "powermatch.json": {
             "rides": powermatch_vectors(),

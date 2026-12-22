@@ -4,13 +4,18 @@ import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { UsbAntRadio } from "./ant.ts";
 import { usbPort, type AntUsb } from "./ant-usb.ts";
+import { BleClient, BluetoothLe } from "@capacitor-community/bluetooth-le";
+import { settleRestore } from "./backup.ts";
 import { installBridge, type Device, type KeyVault } from "./bridge.ts";
 import { CapacitorRadio } from "./capacitor-radio.ts";
-import { settleRestore } from "./backup.ts";
 import { createCatalog } from "./catalog.ts";
 import { createCoach, type LocalNetwork } from "./coach.ts";
 import { fileBridge, type Files } from "./files.ts";
+import { Finder } from "./finder.ts";
+import { watchGamepads } from "./gamepads.ts";
 import { createIntervals } from "./intervals.ts";
+import { createPads } from "./pads.ts";
+import { createPairing } from "./pairing.ts";
 import { createRecords, migrateRecords } from "./records.ts";
 import { createService } from "./service.ts";
 import { openStore } from "./store.ts";
@@ -18,7 +23,8 @@ import { Trainer } from "./trainer.ts";
 
 const android = Capacitor.getPlatform() === "android";
 const device = android ? registerPlugin<Device>("AeroDevice") : null;
-const trainer = new Trainer(new CapacitorRadio());
+const radio = new CapacitorRadio();
+const trainer = new Trainer(radio);
 if (device)
   trainer.guard = {
     hold: (address, message) =>
@@ -28,6 +34,26 @@ if (device)
       }),
     letGo: () => void device.letGo(),
   };
+const visible = () => !document.hidden;
+const pads = createPads(localStorage, visible);
+trainer.pads.report = pads.update;
+watchGamepads(trainer.pads, visible);
+const pairing = createPairing({
+  isEnabled: () => BleClient.isEnabled(),
+  requestEnable: () => BleClient.requestEnable(),
+  isLocationEnabled: () => BleClient.isLocationEnabled(),
+  openLocationSettings: () => BleClient.openLocationSettings(),
+  openAppSettings: () => BleClient.openAppSettings(),
+  // Every Capacitor plugin has this method. This one leaves it out of its types.
+  permissions: () => (BluetoothLe as any).checkPermissions(),
+  init: () => radio.init(),
+});
+const finder = new Finder(trainer, {
+  storage: localStorage,
+  ready: async () => (await pairing()).blocker === "",
+  screen: visible,
+  ride: pads.riding,
+});
 const store = openStore();
 // Ask Android not to clear the rides when the phone runs low on space.
 void navigator.storage?.persist?.();
@@ -45,6 +71,8 @@ const service = createService(trainer, {
   intervals: createIntervals((request) => CapacitorHttp.request(request)),
   catalog: createCatalog(store, { riding: () => trainer.owner !== null }),
   coach: createCoach((request) => CapacitorHttp.request(request), network),
+  pairing,
+  finder,
 });
 
 // In the background the timers may stall. The native ticks go on (clock.mjs).
@@ -59,12 +87,16 @@ function every(ms: number, work: () => void) {
   window.addEventListener("aero:tick", run);
 }
 every(500, () => void trainer.watchdog());
+const listen = () => void finder.tick().catch(() => {});
+listen();
+every(1000, listen);
+// ANT+ sensors don't need the scan.
 every(5000, () => void trainer.maintain());
 
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.__aeroService = service;
 if (android) trainer.ant = new UsbAntRadio(usbPort(registerPlugin<AntUsb>("AntUsb")));
-installBridge(scope, android ? registerPlugin<KeyVault>("KeyVault") : null, device);
+installBridge(scope, android ? registerPlugin<KeyVault>("KeyVault") : null, device, pads);
 Object.assign(
   scope.aero as object,
   fileBridge(android ? registerPlugin<Files>("AeroFiles") : null, store),

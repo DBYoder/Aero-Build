@@ -50,6 +50,7 @@ export function NavBar({ active, onSelect, connected }) {
       {destinations.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
+          data-pad-page={id}
           aria-current={active === id ? "page" : undefined}
           onClick={() => {
             haptic();

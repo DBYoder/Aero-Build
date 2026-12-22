@@ -2,7 +2,7 @@
 // acknowledged data. It sends the same bytes, in the same order and with the
 // same time limits, as the desktop's openant package.
 import { PERIOD } from "./ant-data.ts";
-import { Refusal } from "./trainer.ts";
+import { Refusal } from "./errors.ts";
 
 const SYNC = 0xa4;
 /** Aero's longest message has 14 data bytes. A higher count is a damaged one. */

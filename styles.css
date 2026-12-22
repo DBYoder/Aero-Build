@@ -157,7 +157,7 @@ html[data-android] input[type="checkbox"] {
   flex-shrink: 0;
 }
 html[data-android] input[type="range"] {
-  height: 40px;
+  height: 44px;
 }
 html[data-android] button:not(:disabled) {
   transition:
@@ -481,6 +481,37 @@ html[data-android] .aero-quick > :last-child {
   }
   html[data-android] .aero-quick[open] {
     animation-name: sheet-side;
+  }
+  /* One line of tabs, so a phone on its side shows more of the list. */
+  html[data-android] .quick-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: calc(var(--top) + 8px) 16px 8px 20px;
+  }
+  html[data-android] .quick-head > * {
+    margin: 0;
+  }
+  html[data-android] .quick-head > :first-child {
+    display: contents;
+  }
+  html[data-android] .quick-head > :first-child > div > :not(span) {
+    display: none;
+  }
+  html[data-android] .quick-head > .segments {
+    flex: 1;
+  }
+  html[data-android] .quick-head .icon-button {
+    order: 1;
+  }
+  html[data-android] .quick-head > p,
+  html[data-android] .quick-head > [role="status"] {
+    order: 2;
+    width: 100%;
+  }
+  html[data-android] .quick-foot {
+    padding: 8px 16px calc(var(--bottom) + 8px);
   }
   html[data-android] .modal {
     align-items: stretch;
@@ -852,6 +883,12 @@ html[data-android] .aero-quick > :last-child {
 .menus > .menus {
   width: 100%;
 }
+.menus-column {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  min-width: 0;
+}
 /* Two columns where there is room. */
 @media (min-width: 800px) {
   .menus-wide {
@@ -940,6 +977,56 @@ html[data-android] button.menu-row:not(:disabled):active {
   color: #cbd5e1;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+.menu-note.menu-warn {
+  color: #fcd34d;
+}
+.menu-state {
+  margin-bottom: -12px;
+  padding: 0 16px;
+  color: #6ee7b7;
+  font-size: 15px;
+  font-weight: 600;
+}
+.menu-state.menu-warn {
+  color: #fcd34d;
+}
+/* The whole text opens Android's list, not only the small arrow. */
+.menu-pick {
+  position: relative;
+}
+.menu-pick .menu-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.menu-pick select {
+  position: absolute;
+  inset: -8px 0;
+  opacity: 0;
+}
+.menu-pick:focus-within .menu-label {
+  text-decoration: underline;
+}
+.menu-row > .menu-danger {
+  background: #fda4af1f;
+  color: #fda4af;
+}
+.menu-step {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  border-radius: 24px;
+  background: #ffffff0d;
+}
+.menu-step:disabled,
+.menu-action:disabled {
+  opacity: 0.5;
+}
+.menu-stepped {
+  min-width: 52px;
+  text-align: center;
 }
 .menu-unit {
   min-width: 26px;
@@ -1040,7 +1127,10 @@ html[data-android] .switch:checked {
   font-size: 14px;
   font-weight: 600;
 }
-.segments button[aria-pressed="true"] {
+.aero-quick .segments button {
+  flex: 1;
+}
+.segments button:is([aria-pressed="true"], [aria-current]) {
   background: #34d399;
   color: #090b10;
 }
@@ -1174,7 +1264,7 @@ html[data-android] .switch:checked {
   color: #fcd34d;
   font-size: 15px;
 }
-.sheet .menu-rows {
+:is(.sheet, .aero-quick) .menu-rows {
   flex-shrink: 0;
   background: #ffffff08;
 }

@@ -1,7 +1,7 @@
 // Settings lists for the Android app: a short label, the control on the right,
 // and at most a few words below. The desktop build drops this file.
-import React, { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ChevronRight, Minus, Plus } from "lucide-react";
 import { haptic } from "./platform.mjs";
 
 export function Group({ title, action, children }) {
@@ -142,6 +142,46 @@ export function DateRow({ label, value, min, max, onChange }) {
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
+  );
+}
+
+/** Buttons for a number, easy to hit on the bike. It is set once the taps stop. */
+export function Stepper({ label, value, unit, min, max, step, onChange }) {
+  const [next, setNext] = useState(value);
+  const waiting = useRef(null);
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  function flush() {
+    if (!waiting.current) return;
+    clearTimeout(waiting.current.timer);
+    const { value } = waiting.current;
+    waiting.current = null;
+    latest.current(value);
+  }
+  useEffect(() => {
+    if (!waiting.current) setNext(value);
+  }, [value]);
+  useEffect(() => flush, []);
+  function move(by) {
+    haptic();
+    const value = Math.min(max, Math.max(min, next + by));
+    clearTimeout(waiting.current?.timer);
+    waiting.current = { value, timer: setTimeout(flush, 400) };
+    setNext(value);
+  }
+  return (
+    <div className="menu-row">
+      <Text label={label} />
+      <button type="button" className="menu-step" aria-label={"Lower " + label} disabled={next <= min} onClick={() => move(-step)}>
+        <Minus size={18} />
+      </button>
+      <span className="menu-value menu-stepped" role="status">
+        {next + unit}
+      </span>
+      <button type="button" className="menu-step" aria-label={"Raise " + label} disabled={next >= max} onClick={() => move(step)}>
+        <Plus size={18} />
+      </button>
+    </div>
   );
 }
 

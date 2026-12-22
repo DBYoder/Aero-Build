@@ -25,14 +25,7 @@ public class TrainerTest {
     public void ridesInErgAndTheGuardReleasesTheTrainer() throws Exception {
         assumeTrue("virtual".equals(InstrumentationRegistry.getArguments().getString("trainer")));
         try (AppScreen app = new AppScreen()) {
-            app.await("__aeroService.call('scan').then((rows) => Object.values(rows)" +
-                ".filter((r) => r.name.startsWith('Aero Test')).map((r) => r.name + ' ' + r.roles).sort().join())",
-                "\"Aero Test Strap belt,Aero Test Trainer trainer\"", 60);
-            app.await("(async () => { for (const [kind, name] of [['trainer', 'Aero Test Trainer'], ['belt', 'Aero Test Strap']]) {" +
-                " const rows = await __aeroService.call('scan');" +
-                " await __aeroService.call('connect', { kind, address: Object.keys(rows).find((a) => rows[a].name === name) }); }" +
-                " return Object.keys((await __aeroService.call('status')).devices).sort().join(); })()",
-                "\"belt,trainer\"", 90);
+            pair(app);
             SystemClock.sleep(3000);
             app.await("__aeroService.call('status').then((s) => [s.watts, s.rpm, s.kph, s.hr, s.features.erg].join())",
                 "\"96,88,31.4,147,true\"", 10);
@@ -52,7 +45,72 @@ public class TrainerTest {
             app.tap("document.querySelector('.ride-play')");
             app.waitFor(PLAY, "\"Pause\"");
             app.waitFor(ON_TARGET, "true");
+            app.tap("document.querySelector('.ride-play')");
+            app.waitFor(PLAY, "\"Resume\"");
+            forget(app);
         }
+    }
+
+    /** With Bluetooth off nothing survives of the first app's connections, as when Android ends the app. */
+    @Test
+    public void sensorsReturnWithoutATapAfterARestart() throws Exception {
+        assumeTrue("virtual".equals(InstrumentationRegistry.getArguments().getString("trainer")));
+        try {
+            try (AppScreen app = new AppScreen()) {
+                pair(app);
+                app.picture("Sensors connected");
+                AppScreen.shell("svc bluetooth disable");
+                app.waitFor(sensor("Aero Test Trainer", "Waiting"), "true");
+                app.waitFor(sensor("Aero Test Strap", "Waiting"), "true");
+            }
+            try (AppScreen app = new AppScreen()) {
+                openDevices(app);
+                app.waitFor("document.body.textContent.includes('Bluetooth is off')", "true");
+                app.waitFor(sensor("Aero Test Trainer", "Waiting"), "true");
+                app.picture("Sensors remembered");
+                AppScreen.shell("svc bluetooth enable");
+                app.waitFor(sensor("Aero Test Trainer", "96 W"), "true", 60);
+                app.waitFor(sensor("Aero Test Strap", "147 bpm"), "true", 60);
+                app.picture("Sensors back");
+                forget(app);
+            }
+        } finally {
+            AppScreen.shell("svc bluetooth enable");
+        }
+    }
+
+    private static void openDevices(AppScreen app) throws Exception {
+        String tab = "[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent.includes('Devices'))";
+        app.waitFor("Boolean(" + tab + ")", "true");
+        app.run(tab + ".click()");
+    }
+
+    /** Whether one row of the sensor list has all these texts. */
+    private static String sensor(String... texts) {
+        StringBuilder all = new StringBuilder("true");
+        for (String text : texts) all.append(" && r.textContent.includes('").append(text).append("')");
+        return "[...document.querySelectorAll('button.sensor')].some((r) => " + all + ")";
+    }
+
+    /** Both sensors in one live scan. */
+    private static void pair(AppScreen app) throws Exception {
+        openDevices(app);
+        String scan = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Scan Bluetooth'))";
+        app.waitFor(scan + "?.disabled", "false");
+        app.run(scan + ".click()");
+        for (String[] device : new String[][] { { "Aero Test Trainer", "96 W" }, { "Aero Test Strap", "147 bpm" } }) {
+            String connect = "document.querySelector('[aria-label=\"Connect " + device[0] + "\"]')";
+            app.waitFor(connect + "?.disabled", "false", 60);
+            app.run(connect + ".click()");
+            app.waitFor(sensor(device), "true", 60);
+        }
+        assertEquals("the scan goes on", "true", app.run("document.body.textContent.includes('Scanning…')"));
+    }
+
+    /** Lets go of both, so the next test can find them. */
+    private static void forget(AppScreen app) throws Exception {
+        app.await("(async () => { for (const kind of ['trainer', 'belt']) await __aeroService.call('connect', { kind, address: '' });" +
+            " return Object.keys((await __aeroService.call('status')).wanted).length; })()", "0", 30);
     }
 
     private static String notificationAfterHang() {

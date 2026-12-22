@@ -40,6 +40,7 @@ import { InterruptedRide, RideCompleteSheet, ScheduleSheet, shortDay } from "./M
 import MobileLibrary from "./MobileLibrary.jsx";
 import MobilePlanner from "./MobilePlanner.jsx";
 import MobileProfile from "./MobileProfile.jsx";
+import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
 import {
@@ -62,7 +63,7 @@ import {
 } from "./search.mjs";
 import { AppBar, NavBar } from "./AndroidShell";
 import { FileSheet } from "./Files.jsx";
-import { useBack } from "./back.mjs";
+import { pressBack, useBack } from "./back.mjs";
 import { android } from "./platform.mjs";
 import WorkoutFilters from "./WorkoutFilters";
 import { withinRanges } from "./filters.mjs";
@@ -277,7 +278,11 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [applyRampFtp, setApplyRampFtp] = useState(false);
   const [importedFtp, setImportedFtp] = useState(null);
   usePadNavigation(!activeWorkoutSession, {
-    onBack: scheduleModalWorkout ? () => setScheduleModalWorkout(null) : null,
+    onBack: android
+      ? pressBack
+      : scheduleModalWorkout
+        ? () => setScheduleModalWorkout(null)
+        : null,
   });
 
   const showToast = useCallback((msg, type = "info") => {
@@ -2589,7 +2594,10 @@ function AeroTrainerApp({ notice, onRestore }) {
               <Diagnostics hw={hw} />
             </div>
           )}
-          {activeTab === "devices" && (
+          {android && activeTab === "devices" && (
+            <MobileDevices hw={hw} imperial={profile.imperial} />
+          )}
+          {!android && activeTab === "devices" && (
             <Devices
               hw={hw}
               profile={profile}

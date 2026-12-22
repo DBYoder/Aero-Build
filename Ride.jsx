@@ -5,6 +5,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { cancel, later } from "./clock.mjs";
+import { Choice, Group } from "./Menu.jsx";
+import MobileDevices, { ControllerButtons } from "./MobileDevices.jsx";
 import { android } from "./platform.mjs";
 import { usePadNavigation } from "./usePadNavigation";
 import { api, recordings } from "./services.mjs";
@@ -321,7 +323,7 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
       }}
       className="aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl open:flex flex-col overflow-hidden"
     >
-      <div className="sticky top-0 z-20 bg-[#111923]/95 backdrop-blur-xl px-5 py-4 space-y-3 border-b border-white/10">
+      <div className="quick-head sticky top-0 z-20 bg-[#111923]/95 backdrop-blur-xl px-5 py-4 space-y-3 border-b border-white/10">
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-2 items-center">
             <Settings2 size={20} className="text-emerald-300" />
@@ -331,16 +333,16 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             </span>
           </div>
           <button
-            className="action"
+            className={android ? "icon-button -mr-2" : "action"}
             aria-label="Close settings and stay paused"
             onClick={close}
           >
-            <X size={16} />
+            <X size={android ? 22 : 16} />
           </button>
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className={android ? "segments" : "flex gap-2 flex-wrap"}>
           {(android
-            ? ["Sensors", "Workout"]
+            ? ["Sensors", "Workout", "Controls"]
             : ["Sensors", "Workout", "Plex", "Controls", "Diagnostics"]
           ).map(
             (name) => (
@@ -349,8 +351,10 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
                 data-pad-page={name}
                 aria-current={page === name ? "page" : undefined}
                 className={
-                  "action " +
-                  (page === name ? "!bg-emerald-400 !text-[#090B10]" : "")
+                  android
+                    ? ""
+                    : "action " +
+                      (page === name ? "!bg-emerald-400 !text-[#090B10]" : "")
                 }
                 onClick={() => setPage(name)}
               >
@@ -359,10 +363,11 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             ),
           )}
         </div>
-        {!android && (
+        {(!android || Object.keys(hw.state.controllers).length > 0) && (
           <p className="text-xs text-slate-300">
-            LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes
-            and stays paused
+            {android
+              ? "LB / RB tabs • A selects • B closes"
+              : "LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes and stays paused"}
           </p>
         )}
         {ride.fault && (
@@ -374,10 +379,31 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
       <div key={page} data-pad-content className="p-4 overflow-y-auto">
         {page === "Sensors" && (
           <fieldset disabled={ride.releasing}>
-            <SensorPanel hw={hw} imperial={profile.imperial} />
+            {android ? (
+              <MobileDevices hw={hw} imperial={profile.imperial} quick />
+            ) : (
+              <SensorPanel hw={hw} imperial={profile.imperial} />
+            )}
           </fieldset>
         )}
-        {page === "Workout" && (
+        {android && page === "Workout" && (
+          <div className="menus">
+            <Group>
+              <Choice
+                label="Power shown"
+                value={profile.smoothing || 1}
+                options={[
+                  [1, "Live"],
+                  [3, "3 s average"],
+                  [10, "10 s average"],
+                ]}
+                onChange={(value) => setProfile({ ...profile, smoothing: +value })}
+              />
+              <RideOptions profile={profile} setProfile={setProfile} route={hw.state.route} />
+            </Group>
+          </div>
+        )}
+        {!android && page === "Workout" && (
           <div className="glass-1 p-5 space-y-4 text-sm rounded-2xl">
             <label className="flex gap-2 items-center">
               <input
@@ -410,10 +436,11 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
           </div>
         )}
         {page === "Plex" && <MediaPanel hw={{ ...hw, quick: true }} />}
-        {page === "Controls" && <InputPanel hw={hw} compact />}
+        {page === "Controls" &&
+          (android ? <div className="menus"><ControllerButtons hw={hw} /></div> : <InputPanel hw={hw} compact />)}
         {page === "Diagnostics" && <Diagnostics hw={hw} />}
       </div>
-      <div className="sticky bottom-0 bg-[#111923]/95 backdrop-blur-xl p-4 border-t border-white/10 flex gap-3 justify-between items-center">
+      <div className="quick-foot sticky bottom-0 bg-[#111923]/95 backdrop-blur-xl p-4 border-t border-white/10 flex gap-3 justify-between items-center">
         <button
           className="action text-rose-300"
           disabled={ride.releasing}
@@ -422,9 +449,11 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
           {end ? "Confirm end" : ride.hasPoints ? "End ride" : "Exit workout"}
         </button>
         <div className="flex gap-2">
-          <button className="action" onClick={close}>
-            Stay paused
-          </button>
+          {!android && (
+            <button className="action" onClick={close}>
+              Stay paused
+            </button>
+          )}
           <button
             className="action !bg-emerald-400 !text-slate-950"
             disabled={!!hw.busy || !!readiness(hw.state) || ride.releasing}

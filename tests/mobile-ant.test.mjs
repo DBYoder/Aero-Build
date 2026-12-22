@@ -582,9 +582,33 @@ const { address, channel } = t.clients.trainer;
     await finish(t.maintain());
     now += SETUP_WINDOW;
     await finish(t.maintain());
-    assert.deepEqual(t.wanted, {});
     assert.match(t.errors.trainer, /20 minutes/);
     assert.equal(stick.channels.get(1).state, "assigned");
+    // It is remembered, but only a scan that hears it opens a channel again.
+    await finish(t.maintain(), beat);
+    assert.deepEqual([t.wanted, t.clients], [{ trainer: "ant:17:1234" }, {}]);
+    await finish(t.scan("ant"), beat);
+    await finish(t.maintain(), beat);
+    await wait(0.5, beat);
+    assert("trainer" in t.status().devices);
+  });
+
+  test("a remembered sensor connects once the stick is there, however late", async () => {
+    setup();
+    stick.unplug();
+    const { beat } = gym();
+    t.wanted.trainer = "ant:17:1234";
+    t.listing["ant:17:1234"] = { name: "Trainer", roles: ["trainer"], source: "Remembered" };
+    await finish(t.maintain());
+    now += 2 * SETUP_WINDOW;
+    await finish(t.maintain());
+    stick.plug(2, true);
+    await flush();
+    await finish(t.maintain(), beat);
+    await wait(0.5, beat);
+    await finish(t.maintain(), beat);
+    assert("trainer" in t.status().devices);
+    assert.deepEqual(t.status().waiting, {});
   });
 
   test("capabilities are asked once, and no answer changes nothing", async () => {
