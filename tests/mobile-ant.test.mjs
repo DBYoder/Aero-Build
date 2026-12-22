@@ -355,6 +355,22 @@ describe("through the trainer service", () => {
     assert.deepEqual([s.watts, s.rpm], [172, undefined]);
   });
 
+  test("swapping sensors never uses up the channels of the stick", async () => {
+    setup();
+    const beat = () => {
+      stick.transmit(17, 1, trainerPage(100));
+      stick.transmit(17, 2, trainerPage(200));
+    };
+    await finish(t.scan("ant"), beat);
+    for (let i = 0; i < 10; i++) {
+      await finish(t.connect("trainer", `ant:17:${1 + (i % 2)}`), beat);
+      await wait(0.5, beat);
+      assert.equal(t.status().watts, i % 2 ? 200 : 100);
+    }
+    const open = [...stick.channels.values()].filter((c) => c.state === "open");
+    assert.deepEqual([open.length, stick.channels.size], [1, 2]);
+  });
+
   test("speed and cadence use the wheel size that is set", async () => {
     setup();
     let turns = 0;
