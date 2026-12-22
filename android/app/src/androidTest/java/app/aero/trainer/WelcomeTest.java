@@ -39,8 +39,8 @@ public class WelcomeTest {
         Instrumentation device = InstrumentationRegistry.getInstrumentation();
         device.addMonitor(browser);
         try (AppScreen app = new AppScreen()) {
-            app.run("(() => { const p = JSON.parse(localStorage.getItem('aero:profile')); delete p.welcomed;" +
-                " localStorage.setItem('aero:profile', JSON.stringify(p)); location.reload(); })()");
+            app.restart("const p = JSON.parse(localStorage.getItem('aero:profile')); delete p.welcomed;" +
+                " localStorage.setItem('aero:profile', JSON.stringify(p))");
             app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
             for (boolean landscape : new boolean[] { true, false }) {
                 app.turn(landscape);
@@ -70,6 +70,7 @@ public class WelcomeTest {
         String sheet = "document.querySelector('.sheet')?.textContent";
         try (AppScreen app = new AppScreen()) {
             app.turn(false);
+            app.restart("");
             app.waitFor("Boolean(document.querySelector('.today-start'))", "true");
             app.tap("document.querySelector('.today-start')");
             app.waitFor(sheet + ".startsWith('How do you feel?')", "true");

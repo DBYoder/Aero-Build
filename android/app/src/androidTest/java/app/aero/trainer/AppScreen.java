@@ -67,6 +67,14 @@ final class AppScreen implements AutoCloseable {
         waitFor(open, "false");
     }
 
+    /** Starts the page again without the ride that an earlier test may have left
+     * unfinished. The app deals with such a ride before anything else. */
+    void restart(String script) throws Exception {
+        await("__aeroService.call('record', { action: 'delete', id: 'pending' }).then(() => 1)", "1", 30);
+        run("window.leaving = true; " + script + "; location.reload()");
+        waitFor("typeof window.leaving + ' ' + typeof window.__aeroService?.call", "\"undefined function\"");
+    }
+
     /** The app asks before each ride. */
     void answer(String feeling) throws Exception {
         String button = "[...document.querySelectorAll('.feelings button')].find((b) => b.textContent === '" + feeling + "')";
