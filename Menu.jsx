@@ -218,3 +218,25 @@ export function Days({ label, names, value, onToggle }) {
     </div>
   );
 }
+
+/** A long value below its label. The caller keeps every keystroke. */
+export function TextField({ label, note, value, onChange, type = "text", placeholder }) {
+  return (
+    <label className="menu-row menu-tall">
+      <Text label={label} note={note} />
+      <input
+        className="menu-input menu-input-full"
+        type={type}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        placeholder={placeholder}
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+      />
+    </label>
+  );
+}

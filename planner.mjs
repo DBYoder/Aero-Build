@@ -321,20 +321,24 @@ export function computeLocalLoadState(logs = [], activities = [], todayStr = day
 
 export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false) {
   const drivers = [];
+  const brief = []; // The same reasons for a small screen.
   let risk = 0;
 
   if (typeof loadState.loadRatio === "number" && loadState.loadRatio > 1.25) {
     const delta = (loadState.loadRatio - 1.25) * 3.5;
     risk += delta;
     drivers.push(`Acute load is ${loadState.loadRatio.toFixed(2)}× chronic baseline`);
+    brief.push("High recent load");
   }
   if (typeof loadState.tsb === "number" && loadState.tsb <= -15) {
     risk += 0.9;
     drivers.push(`Form (TSB ${loadState.tsb}) indicates accumulated fatigue`);
+    brief.push("Low form");
   }
   if (typeof loadState.sleepHrs === "number" && loadState.sleepHrs < 6) {
     risk += 1.2;
     drivers.push(`Recorded sleep (${loadState.sleepHrs}h) is under 6 hours`);
+    brief.push("Short sleep");
   }
   const now = Date.now();
   const hard36h = recentLogs.some(
@@ -343,6 +347,7 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   if (hard36h) {
     risk += 0.85;
     drivers.push("Hard session (RPE ≥ 8 or IF ≥ 0.90) logged in the last 36 hours");
+    brief.push("Recent hard ride");
   }
   const illnessTag = recentLogs.some(
     (l) =>
@@ -352,10 +357,12 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   if (illnessTag) {
     risk += 1.6;
     drivers.push("Recent workout flagged illness or poor sleep");
+    brief.push("Recent illness or poor sleep");
   }
   if (tiredFlag) {
     risk += 1.1;
     drivers.push("Check-in note reported fatigue or heavy legs");
+    brief.push("You feel tired");
   }
 
   const state = risk >= 1.9 ? "RED" : risk >= 0.85 ? "YELLOW" : "GREEN";
@@ -369,6 +376,7 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   return {
     state,
     riskScore: +risk.toFixed(2),
+    brief: brief[0] || "",
     drivers: drivers.length
       ? drivers
       : ["Load ratio and recovery markers are within productive green thresholds"],
