@@ -21,11 +21,11 @@ Riding pays for a spaceship and flies it to Alpha Centauri. It's off until the r
 | All planned rides of a week | 150 fuel, 40 alloy and 30 crystal |
 | Reaching a stop | Alloy and crystal |
 
-Fuel flies the ship, past eleven stops: the Moon, Mars, the asteroid belt, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, the Oort cloud and Alpha Centauri. A ride's fuel burns evenly for seven days, so the ship also flies on rest days. Alloy and crystal build parts. When a ship has all six parts, the next ship opens.
+Fuel flies the ship, past eleven stops: the Moon, Mars, the asteroid belt, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, the Oort cloud and Alpha Centauri. A ride's fuel burns evenly for seven days, so the ship also flies on rest days. Alloy and crystal build parts. When a ship has all six parts, the next ship opens, and its parts can go up to level 5.
 
 The training plan comes first, so the rules follow it:
 
-- **Harder never pays more.** Zone 3 and zone 6 pay the same. There's no reason to ride above the workout.
+- **Harder never pays more.** Zone 3 and zone 6 pay the same. A ride pays at most the alloy that its workout has, and more effort than that pays like easy riding. So there's no reason to ride above the workout.
 - **More never pays crystal.** Rides beyond the plan give fuel and alloy, and nothing else.
 - **Easy weeks and the taper pay the full bonus.** The bonus is for doing what the plan says.
 - **Rest costs nothing.** Nothing decays or runs out. Without rides the ship waits.
@@ -34,7 +34,7 @@ The training plan comes first, so the rules follow it:
 
 Two years of simulated plans gave these times: the first part after 5 to 10 days, the first ship after 3 to 6 weeks, and the end of the trip after about a year with 3 to 5 hours a week.
 
-Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` proves it with simulated riders who play by the real rules, also when they skip half of their rides. The same file has the longest wait for the big things: ships, parts and stops. A change may only make these numbers better.
+Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` proves it with simulated riders who play by the real rules, also when they skip half of their rides. The same file has the longest wait for the big things: ships, parts, upgrades and stops. A change may only make these numbers better.
 
 ## The parts
 
@@ -44,8 +44,18 @@ Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-ye
 | Tanks | 10% more fuel from rides |
 | Power | 10% more alloy from rides |
 | Habitat | Full weeks pay 15% more |
-| Shield | Miss one ride, and keep 25% of the bonus |
+| Shield | Miss one ride, and keep 25% of the bonus. What is over 100% helps with a second one. |
 | Comms | 15 alloy and 5 crystal in every week with a ride |
+
+A part counts from the moment it was built, so it changes nothing about the weeks before.
+
+## The levels
+
+A part starts at level 1. When its ship has all six, each one can go up to level 5. Every level makes it a fifth better, and it looks different: a light trim, carbon, gold, and black and gold.
+
+- A level costs 1.5, 2.5, 3.5 and 6.5 times the alloy of the part, and 15% of that in crystal. Alloy used to pile up, and the crystal keeps extra rides from buying much: an extra hard hour every week buys about 14 more of the 96 upgrades in three years.
+- With 3 to 8 hours a week they last three years.
+- `space/art/levels.py` draws them from the ships' own pictures, into `levels-<ship>.png`: a column for each part and a row for each level. Run it again when a ship's picture changes.
 
 ## The atlas
 
@@ -61,7 +71,7 @@ Planned rides also scan the sky. All of a week's rides together are one scan, an
 
 - `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.
 - `space/on.jsx` has the switch.
-- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>` and `part-<ship>-<part>`. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
+- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
 - What a ride paid stays, also when the FTP, the plan or the ship changes later.
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.

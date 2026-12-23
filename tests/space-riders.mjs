@@ -1,6 +1,6 @@
 // Simulated riders who play the space game for years, by its real rules.
 import { atlas } from "../space/atlas.mjs";
-import { blocked, build, PARTS, settle, SHIPS, shipState } from "../space/rules.mjs";
+import { blocked, build, PARTS, price, settle, shipState } from "../space/rules.mjs";
 import { dayKey } from "../training.mjs";
 
 const DAY = 86400000;
@@ -15,9 +15,15 @@ export const RIDERS = {
   "12 hours": [[90, 0.4], [90, 0.4], [120, 0.05], [120, 0.2], [90, 0.05], [210, 0.1]],
 };
 
+const played = new Map();
 /** What is new in each week, as a map from the week (1 is the first) to names.
  * `share` is how many of the planned rides the rider does. Every fourth week is easy. */
 export function play(rides, share, weeks) {
+  const key = JSON.stringify([rides, share, weeks]);
+  if (!played.has(key)) played.set(key, simulate(rides, share, weeks));
+  return played.get(key);
+}
+function simulate(rides, share, weeks) {
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const plans = {};
@@ -51,18 +57,23 @@ export function play(rides, share, weeks) {
       const added = settle(book, { rides: recent, plans, planMeta: { dayMeta }, now, today: day });
       book = { ...book, ...added };
       for (const id of Object.keys(added)) if (id.startsWith("stop-")) note(w, id);
-      for (const find of atlas(book).found.slice(finds)) note(w, `find-${find.id}`);
-      finds = atlas(book).found.length;
+      const { found } = atlas(book);
+      for (const find of found.slice(finds)) note(w, `find-${find.id}`);
+      finds = found.length;
       if (d < 6) continue;
-      // On Sunday the rider builds everything that they can pay for.
-      let state = shipState(book, now);
-      for (let s = 0; s < SHIPS.length; s++)
-        for (let p = 0; p < PARTS.length; p++)
-          if (!blocked(state, s, p)) {
-            book = { ...book, ...build(book, s, p, now) };
-            state = shipState(book, now);
-            note(w, `part-${SHIPS[s].id}-${PARTS[p].id}`);
-          }
+      // On Sunday the rider builds everything that they can pay for: new parts first, and
+      // then the cheapest upgrades.
+      for (;;) {
+        const { ships, ...state } = shipState(book, now);
+        const [next] = ships
+          .flatMap((ship) => PARTS.map((_, p) => ({ s: ship.index, p, level: ship.levels[p] + 1 })))
+          .filter(({ s, p }) => !blocked({ ships, ...state }, s, p))
+          .sort((a, b) => (a.level > 1) - (b.level > 1) || price(a.s, a.p, a.level).alloy - price(b.s, b.p, b.level).alloy);
+        if (!next) break;
+        const added = build(book, next.s, next.p, now);
+        book = { ...book, ...added };
+        note(w, Object.keys(added)[0]);
+      }
     }
   return news;
 }

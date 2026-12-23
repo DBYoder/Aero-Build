@@ -82,7 +82,7 @@ export default function MobileRide({
             {currentBlock?.name ? " • " + currentBlock.name : ""}
           </p>
         </div>
-        <Earning samples={ride.samples} ftp={ftp} />
+        <Earning samples={ride.samples} ftp={ftp} workout={workout} />
         <button className="icon-button" aria-label="Quick settings" onClick={ride.settings}>
           <Settings2 size={24} />
         </button>
