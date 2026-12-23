@@ -1,5 +1,5 @@
 // The desktop's profile and settings, one group at a time. Changes save by themselves.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AccountPanel } from "./Account.jsx";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { Head } from "./Desk.jsx";
@@ -110,6 +110,10 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
   const includeProfile = data.includeProfile !== false;
   const key = data.intervals?.trim();
   // Keys are saved when the rider leaves the field, and never while they type.
+  // A test can also find the coach's model.
+  useEffect(() => {
+    if (p.works) p.keep();
+  }, [p.works]);
   return (
     <div className="stack" onBlur={(e) => e.target.matches("input, select") && p.keep()}>
       <Group title="Intervals.icu">

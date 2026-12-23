@@ -128,6 +128,30 @@ try {
   console.log(
     "Encrypted persistence, startup refresh without profile writes and Disconnect passed",
   );
+  // The model that Connect finds is saved with the key.
+  await w.route("**/api/coach", (r) =>
+    r.fulfill({
+      json: r.request().postDataJSON().list
+        ? { models: ["large-model", "mini-model"] }
+        : { model: "mini-model", minutes: 45 },
+    }),
+  );
+  const coach = w.locator(".menu", { has: w.getByRole("heading", { name: "AI coach" }) });
+  await w.getByLabel("Use an AI coach").check();
+  await w.getByLabel("Service").selectOption("OpenAI");
+  await coach.getByLabel("API key").fill("test-coach-linux");
+  await coach.getByRole("button", { name: "Connect", exact: true }).click();
+  await visible("Connected • mini-model");
+  for (let n = 0; n < 40 && !(await keys()).includes("mini-model"); n++) await w.waitForTimeout(100);
+  const stored = JSON.parse(await keys());
+  assert.equal(stored.provider, "OpenAI");
+  assert.equal(stored.providers.OpenAI.key, "test-coach-linux");
+  assert.equal(stored.providers.OpenAI.model, "mini-model");
+  await coach.getByRole("button", { name: "Remove key" }).click();
+  for (let n = 0; n < 40 && (await keys()).includes("test-coach-linux"); n++) await w.waitForTimeout(100);
+  assert.ok(!(await keys()).includes("test-coach-linux"));
+  await w.getByLabel("Use an AI coach").uncheck();
+  console.log("The coach's key and model are saved and removed");
   await settings("Ride");
   await w.getByLabel("Start when I pedal").check();
   await w.getByLabel("Resume when I pedal").check();
