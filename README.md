@@ -72,9 +72,10 @@ Get the newest version from Releases.
 - **Mac** — For macOS 12 or newer. Open `Aero-Mac-arm64.dmg` on a Mac with an Apple chip (M1 or newer), or `Aero-Mac-x64.dmg` on one with an Intel chip. **About This Mac** in the Apple menu says which you have. Drag Aero into **Applications** and open it there. Apple hasn't checked it, so macOS refuses the first time: select **Done**, then **Open Anyway** in **System Settings → Privacy & Security**. Allow Bluetooth when Aero asks.
 - **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
 - **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
+- **Android** — Open `Aero-Android.apk` on the phone or tablet, and let your browser or file app install it when Android asks. Get each new version the same way. It installs over the old one, and your rides stay.
 - **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
 
-Installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
+On a computer, installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
 
 - **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
