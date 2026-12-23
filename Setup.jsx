@@ -2,6 +2,7 @@
 // and the training plan use it. The phone shows it as a whole screen.
 import React, { useEffect, useRef } from "react";
 import { ArrowLeft } from "lucide-react";
+import { Steps } from "./space/look.jsx";
 
 /** `view` has a title, a body, a status, and a main and another button. A new
  * `page` starts at the top. */
@@ -22,6 +23,7 @@ export default function Setup({ name, head, page, view, onBack }) {
           )}
           <span>{head}</span>
         </div>
+        <Steps head={head} />
         <div className="welcome-page" ref={content} tabIndex={-1}>
           <h2>{view.title}</h2>
           {view.body}

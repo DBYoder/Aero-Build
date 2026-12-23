@@ -1,25 +1,17 @@
 // Navigation and sheets for the Android app. The desktop keeps its own sidebar
 // and dialogs, and its build drops this file.
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  Calendar as CalendarIcon,
-  Flame,
-  Library,
-  Rocket,
-  Settings2,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Settings2, X } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { haptic } from "./platform.mjs";
+import { CalendarIcon, LibraryIcon, PlanIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
 
 const destinations = [
-  { id: "today", label: "Today", icon: Sparkles },
-  { id: "library", label: "Library", icon: Library },
+  { id: "today", label: "Today", icon: TodayIcon },
+  { id: "library", label: "Library", icon: LibraryIcon },
   { id: "calendar", label: "Calendar", icon: CalendarIcon },
-  { id: "planner", label: "Plan", icon: Flame },
-  { id: "ship", label: "Ship", icon: Rocket },
+  { id: "planner", label: "Plan", icon: PlanIcon },
+  { id: "ship", label: "Ship", icon: ShipIcon },
 ];
 const inner = { profile: "Athlete profile", settings: "Settings", devices: "Devices" };
 

@@ -51,3 +51,12 @@ Two years of simulated plans gave these times: the first part after 5 to 10 days
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was installed.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`.
 - The drawings are in `space/art`. `Art.jsx` knows where each one is on the sheet.
+
+## The look
+
+The phone app is black, blue and red on this branch only. The desktop app keeps its own look.
+
+- `space/look.css` has nearly all of it. It loads after `styles.css` and changes colors, type and corners, not the layout, so updates from `main` still fit.
+- `space/colors.js` sets the colors of zones and plan phases. `space/look.jsx` has the icons, the steps of a setup, and the colors of the ride screen.
+- Red is the main action and the current tab. Blue is what's selected. Blue text can be tapped.
+- Inter is for headings and buttons, Public Sans for text, DM Mono for numbers. Jersey 10 is only for the game.

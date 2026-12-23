@@ -15,9 +15,9 @@ const focuses = [
   ["vo2", "VO2 max"],
 ];
 const readiness = {
-  GREEN: ["Ready to train", "#34d399"],
-  YELLOW: ["Take it easier today", "#fbbf24"],
-  RED: ["Rest or ride easy", "#fb7185"],
+  GREEN: ["Ready to train", "#47da84"],
+  YELLOW: ["Take it easier today", "#ffb224"],
+  RED: ["Rest or ride easy", "#ff6b62"],
 };
 
 function Chips({ label, options, value, onSelect }) {
@@ -36,13 +36,23 @@ function Chips({ label, options, value, onSelect }) {
 function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedule }) {
   const zone = ZONES[workout.zone];
   return (
-    <section className="today-hero" style={{ borderColor: zone.color + "45" }}>
+    <section className="today-hero" style={{ "--zone": zone.color }}>
       <p style={{ color: zone.color }}>{zone.name}</p>
       <h2>{workout.name}</h2>
-      <p className="menu-note">
-        {workout.durationMin} min • {workout.tss} TSS • {workoutKcal(workout, ftp, coach.intensityScale)} kcal • Level{" "}
-        {workout.level}
-        {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
+      <p className="hero-facts">
+        {[
+          [workout.durationMin, "min"],
+          [workout.tss, "TSS"],
+          [workoutKcal(workout, ftp, coach.intensityScale), "kcal"],
+          [workout.level, "level"],
+          coach.intensityScale !== 100 && [coach.intensityScale + "%", "power"],
+        ]
+          .filter(Boolean)
+          .map(([value, unit]) => (
+            <span key={unit}>
+              <b>{value}</b> {unit}
+            </span>
+          ))}
       </p>
       <IntervalProfileChart
         intervals={workout.intervals}

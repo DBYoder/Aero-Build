@@ -46,7 +46,9 @@ public class SpaceTest {
                 app.waitFor("Boolean(" + TAB + ")", "true");
                 app.run(TAB + ".click()");
                 app.waitFor(HAS + ".replace(/^\\d+/, '')", "\" 120 133\"");
-                assertEquals("null", app.run(BUILD + " ?? null"));
+                // The boosters are there, so the page offers the next part.
+                assertEquals("true", app.run("'part-plane-engine' in JSON.parse(localStorage.getItem('aero:space'))"));
+                assertEquals("\"Wing tanks\"", app.run("document.querySelector('.sp-part h2').textContent"));
             } finally {
                 app.await("__aeroService.call('record', { action: 'delete', id: 'space' }).then(() => 1)", "1", 30);
                 app.run("localStorage.removeItem('aero:space')");

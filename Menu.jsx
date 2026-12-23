@@ -261,6 +261,7 @@ export function Stepper({ label, value, unit, min, max, step, onChange }) {
 /** A slider below its label and value. */
 export function Slide({ label, value, text, children, ...range }) {
   const { onChange, ...rest } = range;
+  const at = (100 * (value - rest.min)) / (rest.max - rest.min);
   return (
     <div className="menu-row menu-tall">
       <span className="menu-line">
@@ -272,6 +273,7 @@ export function Slide({ label, value, text, children, ...range }) {
         type="range"
         aria-label={label}
         aria-valuetext={String(text)}
+        style={{ "--at": at + "%" }}
         value={value}
         onChange={(e) => onChange(+e.target.value)}
         {...rest}

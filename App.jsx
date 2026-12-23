@@ -24,6 +24,7 @@ import MobileProfile from "./MobileProfile.jsx";
 import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
+import "./space/colors.js";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
 import { weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
