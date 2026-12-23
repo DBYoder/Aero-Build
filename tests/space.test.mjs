@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fromItems, toItems } from "../shared/account.ts";
 import { readItem, readSettings } from "../shared/checks.ts";
 import { patches } from "../space/patches.mjs";
 import {
-  blocked, build, BURN, distance, GUIDE, PARTS, price, rideWork, settle, SHIPS, shipState, STOPS, weekGoal, weekStart, weekState,
+  blocked, build, BURN, distance, GUIDE, LEVELS, PARTS, perk, price, rideWork, settle, SHIPS, shipState, STOPS, weekGoal, weekStart, weekState,
 } from "../space/rules.mjs";
 
 const DAY = 86400000;
@@ -36,6 +37,20 @@ describe("What riding pays", () => {
     const pay = (part) => rideWork(watts([30, 200 * part]), 200);
     assert.deepEqual(pay(0.75), pay(0.5));
     for (const part of [0.95, 1.1, 1.6]) assert.deepEqual(pay(part), pay(0.8));
+  });
+
+  test("riding harder than the workout pays like easy riding", () => {
+    const block = (minutes, pctFtp) => ({ durationSec: minutes * 60, pctFtp });
+    const easy = { intervals: [block(60, 65)] };
+    const hard = { intervals: [block(10, 50), block(20, 90), block(10, 50)] };
+    const asWritten = watts([10, 100], [20, 180], [10, 100]);
+    assert.deepEqual(rideWork(watts([60, 170]), 200, easy), rideWork(watts([60, 130]), 200, easy));
+    assert.deepEqual(rideWork(asWritten, 200, hard), rideWork(asWritten, 200));
+    const more = rideWork(watts([40, 180]), 200, hard);
+    assert.equal(Math.round(more.alloy), 60);
+    assert.equal(Math.round(more.fuel), 40);
+    // Less of it still pays what was ridden.
+    assert.equal(Math.round(rideWork(watts([10, 100], [10, 180], [20, 100]), 200, hard).alloy), 30);
   });
 
   test("coasting pays nothing, and a ride without power counts as easy", () => {
@@ -200,12 +215,93 @@ describe("Parts", () => {
       const before = shipState(book, 1).has;
       book = { ...book, ...build(book, 0, part, 1) };
       assert.equal(before.alloy - shipState(book, 1).has.alloy, price(0, part).alloy);
-      assert.deepEqual(build(book, 0, part, 1), {}, "built already");
+      if (part < PARTS.length - 1) assert.deepEqual(build(book, 0, part, 1), {}, "built already");
     }
     const state = shipState(book, 1);
     assert.deepEqual([state.level, state.ships[0].built, state.ships[1].open, state.ships[2].open], [7, 63, true, false]);
     assert.equal(blocked(shipState({ "week-x": { at: 0, alloy: 99, crystal: 900 } }, 1), 0, 0), "short");
     for (const ship of SHIPS.keys()) if (ship) assert.ok(price(ship, 0).alloy > price(ship - 1, 0).alloy);
+  });
+});
+
+describe("Upgrades", () => {
+  const built = at("2026-11-01");
+  const rich = { "week-x": { at: built, alloy: 99999, crystal: 99999 } };
+  const buy = (book, ship, part) => ({ ...book, ...build(book, ship, part, built) });
+  const whole = PARTS.reduce((book, _, part) => buy(book, 0, part), rich);
+
+  test("wait for the whole ship, cost more each time, and end at the best level", () => {
+    const five = PARTS.slice(1).reduce((book, _, part) => buy(book, 0, part), rich);
+    assert.equal(blocked(shipState(five, built), 0, 0), "built");
+    let book = whole;
+    for (let level = 2; level <= LEVELS.length; level++) {
+      const before = shipState(book, built);
+      assert.equal(blocked(before, 0, 2), "");
+      book = buy(book, 0, 2);
+      const after = shipState(book, built);
+      const cost = price(0, 2, level);
+      assert.deepEqual([after.ships[0].levels[2], after.level], [level, before.level + 1]);
+      assert.deepEqual([before.has.alloy - after.has.alloy, before.has.crystal - after.has.crystal], [cost.alloy, cost.crystal]);
+      assert.ok(cost.crystal > 0 && cost.crystal < cost.alloy / 5, "mostly alloy");
+      if (level > 2) assert.ok(cost.alloy > price(0, 2, level - 1).alloy);
+    }
+    assert.equal(blocked(shipState(book, built), 0, 2), "best");
+    assert.deepEqual(build(book, 0, 2, built), {});
+    const poor = { ...whole, "week-y": { at: built, paid: { alloy: shipState(whole, built).has.alloy } } };
+    assert.equal(blocked(shipState(poor, built), 0, 2), "short");
+  });
+
+  test("each make a part a fifth better", () => {
+    const work = { fuel: 1000, alloy: 1000 };
+    const pay = (book) => settle({ ...start, ...book }, { rides: [ride(WEEK[0], { work })], plans: {}, planMeta: null, ...after })["ride-r2026-11-02"];
+    assert.deepEqual([pay(whole).fuel, pay(buy(whole, 0, 1)).fuel, pay(buy(buy(whole, 0, 1), 0, 1)).fuel], [1100, 1120, 1140]);
+    assert.equal(pay(buy(whole, 0, 2)).alloy, 1120);
+    assert.equal(perk(0, 1), "Fly 10% further per ride");
+    assert.equal(perk(0, 1, 2), "Fly 10 → 12% further per ride");
+    assert.equal(perk(5, 5), "27 alloy and 9 crystal every week you ride");
+  });
+
+  test("strong shields also help with a second missed ride, but a missed ride is no full week", () => {
+    const shields = (ups) =>
+      Object.fromEntries(
+        SHIPS.flatMap((ship) => ["part", ...["up2", "up3", "up4", "up5"].slice(0, ups)].map((id) => [`${id}-${ship.id}-shield`, { at: 0 }])),
+      );
+    const later = { now: at("2026-11-10"), today: "2026-11-10" };
+    const week = (book, done) =>
+      settle({ ...start, ...book }, { rides: WEEK.slice(0, done).map((day) => ride(day)), ...plan(WEEK), ...later })["week-2026-11-02"];
+    assert.deepEqual([week(shields(0), 3).fuel, week(shields(0), 3).full, week(shields(0), 2)], [150, undefined, undefined]);
+    assert.deepEqual([week(shields(4), 3).fuel, week(shields(4), 2).fuel, week(shields(4), 1)], [150, 120, undefined]);
+    assert.deepEqual([week({}, 4).full, week({}, 3)], [true, undefined]);
+  });
+
+  test("change nothing about the weeks before", () => {
+    const rides = WEEK.slice(0, 3).map((day) => ride(day));
+    const now = { now: at("2026-11-20"), today: "2026-11-20" };
+    const book = play(start, rides, { ...plan(WEEK), ...now });
+    const late = Object.fromEntries(SHIPS.flatMap(({ id }) => ["shield", "comms"].map((part) => [`part-${id}-${part}`, { at: at("2026-11-19") }])));
+    assert.equal(book["week-2026-11-02"], undefined);
+    assert.deepEqual(settle({ ...book, ...late }, { rides, ...plan(WEEK), ...now }), {});
+    // A ride that comes from another device later is paid as on its day.
+    const tanks = { "part-plane-tanks": { at: at("2026-11-19") } };
+    assert.equal(play({ ...start, ...tanks }, rides, { ...plan(WEEK), ...now })["ride-r2026-11-02"].fuel, 120);
+  });
+
+  test("two devices can upgrade the same part, and an entry can be late", () => {
+    const phone = buy(whole, 0, 0);
+    const desk = buy(buy(whole, 0, 0), 0, 0);
+    assert.equal(shipState({ ...phone, ...desk }, built).ships[0].levels[0], 3);
+    const { "up2-plane-engine": late, ...without } = desk;
+    assert.ok(late);
+    assert.equal(shipState(without, built).ships[0].levels[0], 2);
+    for (const [id, entry] of Object.entries(desk)) assert.deepEqual(readItem("space/" + id, entry), entry);
+    assert.deepEqual(readSettings({ space: desk }).space, desk);
+  });
+
+  test("have a drawing for each part and level", () => {
+    for (const { id } of SHIPS) {
+      const png = readFileSync(new URL(`../space/art/levels-${id}.png`, import.meta.url));
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [6 * 206, 4 * 252]);
+    }
   });
 });
 
@@ -216,6 +312,15 @@ describe("The trip", () => {
     assert.ok(Math.abs(arrived - (at("2026-11-02", 19) + BURN / 2)) < 1000);
     assert.equal(shipState(book, at("2026-11-30")).next.id, "mars");
     assert.equal(shipState(book, at("2026-11-30")).has.alloy, STOPS[1].alloy);
+  });
+
+  test("a stop that is new on the way pays a rider who is already past it", () => {
+    const before = play(start, [ride("2026-11-02", { work: { fuel: 32000, alloy: 0 } })], { now: at("2026-12-01"), today: "2026-12-01" });
+    const { "stop-uranus": uranus, ...book } = before;
+    assert.equal(shipState(book, at("2026-12-01")).next.id, "pluto");
+    const added = settle(book, { rides: [], plans: {}, planMeta: null, now: at("2026-12-02"), today: "2026-12-02" });
+    assert.deepEqual(added, { "stop-uranus": uranus });
+    assert.ok(uranus.at < book["stop-neptune"].at);
   });
 
   test("ends at Alpha Centauri", () => {

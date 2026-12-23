@@ -38,7 +38,7 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
       if (log.dateLabel < from || setting("space")["ride-" + log.id]) continue;
       const ride = await recordings("get", log.id).catch(() => null);
       const work = ride?.samples?.length
-        ? rideWork(ride.samples, log.ftp || latest.current.ftp)
+        ? rideWork(ride.samples, log.ftp || latest.current.ftp, ride.workout)
         : { fuel: log.seconds / 30, alloy: 0 };
       rides.push(toRide(log, ride?.workout, work));
     }
@@ -68,7 +68,7 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     now: Math.max(now, ...Object.values(book).slice(-1).map((entry) => entry.at ?? 0)),
     /** Pays a ride that just ended. Returns what is new in the log book. */
     bank(log, workout, samples) {
-      const added = add([toRide(log, workout, rideWork(samples, log.ftp || ftp))]);
+      const added = add([toRide(log, workout, rideWork(samples, log.ftp || ftp, workout))]);
       setNow(Date.now());
       return added;
     },

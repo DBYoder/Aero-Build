@@ -2,17 +2,23 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { android, haptic } from "../platform.mjs";
-import { Art, artSize, Blocks, count, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { Art, artSize, Blocks, count, Find, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { atlas, FINDS, scanned } from "./atlas.mjs";
+import { SETS } from "./finds.mjs";
 import { patches } from "./patches.mjs";
-import { blocked, PARTS, price, shipState, SHIPS, STOPS, weekState } from "./rules.mjs";
+import { blocked, LEVELS, PARTS, perk, price, shipState, SHIPS, STOPS, weekState } from "./rules.mjs";
 import "./space.css";
 
-export const the = (stop) => (stop.id === "moon" || stop.id === "belt" ? "the " : "") + stop.name;
-const shortDate = (at) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export const the = (stop) => (["moon", "belt", "oort"].includes(stop.id) ? "the " : "") + stop.name;
+const shortDate = (at) => {
+  const year = new Date(at).getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year });
+};
 
 export const PAGES = [
   ["ship", "Ship"],
   ["trip", "Trip"],
+  ["atlas", "Atlas"],
   ["stores", "Stores"],
   ["patches", "Patches"],
 ];
@@ -22,9 +28,11 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
+  const sky = useMemo(() => atlas(book), [book]);
   const aside = {
     ship: "Level " + state.level,
     trip: `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
+    atlas: `${sky.found.length} of ${FINDS.length}`,
     stores: "",
     patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
   };
@@ -56,6 +64,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {android && tabs}
       {page === "ship" && <Yard state={state} onBuild={space.build} />}
       {page === "trip" && <Trip state={state} book={book} />}
+      {page === "atlas" && <Atlas sky={sky} />}
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
@@ -135,7 +144,10 @@ function Yard({ state, onBuild }) {
   const stage = useRef(null);
   const size = useScale(stage, android ? 0 : 64); // As in desk.css
   const why = blocked(state, at, part);
-  const cost = price(at, part);
+  const level = ship.levels[part];
+  const cost = why === "best" ? {} : price(at, part, level + 1);
+  // Another ship may have something that can be built.
+  const ready = (from, to) => state.ships.slice(from, to).some((s) => PARTS.some((_, p) => !blocked(state, s.index, p)));
   const missing = ["alloy", "crystal"].find((name) => cost[name] > state.has[name]);
   const move = (step) => () => {
     haptic();
@@ -158,7 +170,9 @@ function Yard({ state, onBuild }) {
             <ShipArt
               ship={ship.id}
               built={ship.built}
-              ghost={preview && !why.includes("built") ? ship.built | (1 << part) : null}
+              levels={ship.levels}
+              ghost={preview && !level ? ship.built | (1 << part) : null}
+              ghostUp={preview && level && why !== "best" ? part : null}
               size={size}
               label={ship.name + (ship.count ? ` with ${ship.count} of 6 parts` : "")}
             />
@@ -169,10 +183,12 @@ function Yard({ state, onBuild }) {
         <div className="sp-switch">
           <button type="button" aria-label="Previous ship" onClick={move(-1)}>
             <ChevronLeft size={22} />
+            {ready(0, at) && <i className="sp-ready" />}
           </button>
           <h2>{ship.name}</h2>
           <button type="button" aria-label="Next ship" onClick={move(1)}>
             <ChevronRight size={22} />
+            {ready(at + 1) && <i className="sp-ready" />}
           </button>
         </div>
       </div>
@@ -183,8 +199,8 @@ function Yard({ state, onBuild }) {
               key={id}
               type="button"
               aria-pressed={part === i}
-              aria-label={name + (ship.built & (1 << i) ? ", built" : "")}
-              className={ship.built & (1 << i) ? "sp-built" : ""}
+              aria-label={name + (ship.levels[i] ? `, level ${ship.levels[i]}` : "")}
+              className={ship.levels[i] ? "sp-built" : ""}
               onClick={() => {
                 haptic();
                 setPart(i);
@@ -193,15 +209,24 @@ function Yard({ state, onBuild }) {
             >
               <Art name={id} />
               {name}
+              {ship.count === PARTS.length && (
+                <span className="sp-level" aria-hidden="true">
+                  {LEVELS.map((_, l) => (
+                    <i key={l} className={l < ship.levels[i] ? "sp-full" : ""} />
+                  ))}
+                </span>
+              )}
             </button>
           ))}
         </div>
         <div className="sp-part">
           <div className="sp-line">
             <h2>{SHIPS[at].parts[part]}</h2>
-            {why === "built" && <span>Built</span>}
+            {level > 0 && <span>{why === "built" ? "Built" : `Level ${level} of ${LEVELS.length}`}</span>}
           </div>
-          <p>{PARTS[part].perk}</p>
+          <p>{perk(part, level || 1, level && (why === "" || why === "short") ? level + 1 : 0)}</p>
+          {why === "built" && <p className="sp-lock">Finish the ship to upgrade it</p>}
+          {why === "best" && <p className="sp-lock">{LEVELS.at(-1).name}, the best there is</p>}
           {why === "locked" && <p className="sp-lock">Finish the {SHIPS[at - 1].name} first</p>}
           {(why === "" || why === "short") && (
             <>
@@ -209,6 +234,7 @@ function Yard({ state, onBuild }) {
                 {["alloy", "crystal"].map((name) => (
                   <Amount key={name} name={name} value={cost[name]} short={cost[name] > state.has[name]} />
                 ))}
+                {level > 0 && <span className="sp-look">{LEVELS[level].name}</span>}
               </div>
               <div className="sp-acts">
                 <button type="button" className="sp-line-button" aria-pressed={preview} onClick={() => setPreview(!preview)}>
@@ -222,10 +248,11 @@ function Yard({ state, onBuild }) {
                     if (!onBuild(at, part)) return;
                     haptic("confirm");
                     setPreview(false);
-                    setSpark(ship.count === PARTS.length - 1 ? "levelup" : "build");
+                    const last = level ? level === LEVELS.length - 1 : ship.count === PARTS.length - 1;
+                    setSpark(last ? "levelup" : "build");
                   }}
                 >
-                  {why ? `Need ${count(cost[missing] - state.has[missing])} more ${missing}` : "Build"}
+                  {why ? `Need ${count(cost[missing] - state.has[missing])} more ${missing}` : level ? "Upgrade" : "Build"}
                 </button>
               </div>
             </>
@@ -238,29 +265,16 @@ function Yard({ state, onBuild }) {
 
 /** Where the stops are on the map, and on which side the name is. It goes up on a phone,
  * and to the right on a computer. */
-const [MAP_WIDTH, MAP_HEIGHT] = android ? [412, 740] : [1080, 540];
+const [MAP_WIDTH, MAP_HEIGHT] = android ? [412, 1076] : [1080, 540];
 const STOP_SIZE = android ? 0.8 : 1;
-const MAP = android
-  ? {
-      earth: [96, 672, "left"],
-      moon: [300, 590, "right"],
-      mars: [104, 504, "left"],
-      belt: [300, 418, "right"],
-      jupiter: [112, 332, "left"],
-      saturn: [292, 240, "right"],
-      neptune: [104, 156, "left"],
-      centauri: [290, 74, "right"],
-    }
-  : {
-      earth: [90, 390, "below"],
-      moon: [215, 180, "above"],
-      mars: [345, 380, "below"],
-      belt: [485, 180, "above"],
-      jupiter: [625, 385, "below"],
-      saturn: [765, 180, "above"],
-      neptune: [885, 385, "below"],
-      centauri: [990, 170, "above"],
-    };
+const MAP = Object.fromEntries(
+  STOPS.map(({ id }, i) => {
+    const odd = i % 2;
+    // Every other stop is on the other side, a little off, so that the way isn't too straight.
+    if (android) return [id, [odd ? 298 - (i % 4) * 2 : 98 + (i % 4) * 5, MAP_HEIGHT - 68 - i * 84, odd ? "right" : "left"]];
+    return [id, [82 + i * 83, odd ? 180 : 384, odd ? "above" : "below"]];
+  }),
+);
 /** The place of a stop's name: beside its picture, below or above it. */
 function nameAt([left, top, side], [width, height]) {
   const x = (STOP_SIZE * width) / 2 + 14,
@@ -279,8 +293,9 @@ function Trip({ state, book }) {
   const reached = STOPS.slice(0, STOPS.indexOf(last) + 1);
   const [x, y] = MAP[last.id];
   const [toX, toY] = MAP[(next ?? last).id];
-  // Always between the two, and never on top of one.
-  const part = state.far ? 0.3 + 0.45 * progress : 0.3;
+  // Always between the two, and never on top of one or its name.
+  const [from, more] = android ? [0.48, 0.22] : [0.3, 0.45];
+  const part = from + (state.far ? more * progress : 0);
   const here = [x + (toX - x) * part, y + (toY - y) * part];
   const turn = (Math.atan2(toX - x, y - toY) * 180) / Math.PI - 22.6;
   const flying = SHIPS[state.ships.findLastIndex((ship) => ship.open)];
@@ -348,10 +363,14 @@ function Trip({ state, book }) {
 }
 
 function Stores({ state, week, book, logs, workoutOf, onGuide }) {
-  // The part that needs the least more.
-  const ship = state.ships.findLast((s) => s.open);
-  const goal = PARTS.map((_, p) => ({ p, cost: price(ship.index, p) }))
-    .filter(({ p }) => !(ship.built & (1 << p)))
+  // The part that needs the least more. Without one, the upgrade that does.
+  const all = state.ships
+    .filter((ship) => ship.open)
+    .flatMap((ship) => PARTS.map((_, p) => ({ ship, p, level: ship.levels[p] })))
+    .filter(({ ship, p }) => ["", "short"].includes(blocked(state, ship.index, p)));
+  const parts = all.filter((g) => !g.level);
+  const goal = (parts.length ? parts : all)
+    .map((g) => ({ ...g, cost: price(g.ship.index, g.p, g.level + 1) }))
     .map((g) => ({ ...g, left: Math.max(0, g.cost.alloy - state.has.alloy) + Math.max(0, g.cost.crystal - state.has.crystal) }))
     .sort((a, b) => a.left - b.left)[0];
   const store = (name, title, note, part, aim) => (
@@ -382,7 +401,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
       )}
       {store("alloy", "Alloy", "Harder riding, zone 3 and up", goal ? state.has.alloy / goal.cost.alloy : 1, goal && "of " + count(goal.cost.alloy))}
       {store("crystal", "Crystal", "Finished workouts", goal ? state.has.crystal / goal.cost.crystal : 1, goal && "of " + count(goal.cost.crystal))}
-      {goal && <p className="sp-note">Bars show your next part: {ship.parts[goal.p]}</p>}
+      {goal && <p className="sp-note">Bars show your next {goal.level ? "upgrade" : "part"}: {goal.ship.parts[goal.p]}</p>}
       <Week week={week} />
       {last && (
         <section className="sp-card">
@@ -461,8 +480,74 @@ function Patches({ list }) {
   );
 }
 
+/** Everything that the rides have found: first the sets that still miss some, the one with
+ * the newest find on top. Sets that haven't started are only a line. */
+function Atlas({ sky: { found, all, part } }) {
+  // The find that is shown large, for each set. At first that's the latest one.
+  const [picked, setPicked] = useState({});
+  const has = new Map(found.map((find) => [find.id, find]));
+  const sets = SETS.map((set) => {
+    const finds = found.filter((find) => find.set === set.id);
+    return { ...set, latest: finds.at(-1), count: finds.length, full: finds.length === set.finds.length };
+  });
+  const started = sets.filter((set) => set.latest).sort((a, b) => a.full - b.full || b.latest.turn - a.latest.turn);
+  return (
+    <div className="sp-page sp-atlas">
+      <div className="sp-card sp-scan">
+        <div className="sp-line">
+          <h2>{all ? "You found them all" : "Next find"}</h2>
+          {!all && <span className="sp-num">{Math.floor(part * 100 + 1e-6)}%</span>}
+        </div>
+        <Blocks part={part} label={`${Math.round(part * 100)}%`} />
+        {!all && <p>A full week finds one.</p>}
+      </div>
+      {started.map((set) => {
+        const shown = has.get(picked[set.id]) ?? set.latest;
+        return (
+          <section key={set.id} className="sp-set" aria-label={set.name}>
+            <div className="sp-line">
+              <h2>{set.name}</h2>
+              <span>{set.full ? "Complete" : `${set.count} of ${set.finds.length}`}</span>
+            </div>
+            <div className="sp-shown" aria-live="polite">
+              <Find id={shown.id} size={2} />
+              <div>
+                <h3>{shown.name}</h3>
+                <p>{shown.fact}</p>
+                <small>{shortDate(shown.at)}</small>
+              </div>
+            </div>
+            <div className="sp-finds">
+              {set.finds.map(([id, name]) =>
+                has.has(id) ? (
+                  <button key={id} type="button" aria-label={name} title={name} aria-pressed={id === shown.id} onClick={() => setPicked({ ...picked, [set.id]: id })}>
+                    <Find id={id} />
+                  </button>
+                ) : (
+                  <Find key={id} id={id} className="sp-unknown" />
+                ),
+              )}
+            </div>
+          </section>
+        );
+      })}
+      <ul className="sp-later-sets">
+        {sets
+          .filter((set) => !set.latest)
+          .map((set) => (
+            <li key={set.id} className="sp-line">
+              <h2>{set.name}</h2>
+              <span>{set.finds.length} finds</span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, book, onShip, onDetails }) {
+  const scan = useMemo(() => scanned(book, added), [book, added]);
   const ride = added["ride-" + log.id];
   const bonus = Object.entries(added).find(([id]) => id.startsWith("week-"))?.[1];
   const crate = Object.entries(added).find(([id]) => id.startsWith("crate-"))?.[1];
@@ -497,6 +582,16 @@ export function RideBanked({ log, added, note, week, onShip, onDetails }) {
           <Art name="pedaling" size={3} className="sp-loop" />
         </div>
         <div>
+          {scan.news.map((find) => (
+            <div className="sp-extra sp-found" key={find.id}>
+              <Find id={find.id} size={1.5} />
+              <div>
+                <h2>Found {find.name}</h2>
+                <p>{find.fact}</p>
+              </div>
+            </div>
+          ))}
+          {scan.full.map((set) => extra(<Art name="cheering" />, `Set complete: ${set.name}`, {}))}
           {row("fuel", "Fuel", "Zones 1 and 2")}
           {row("alloy", "Alloy", "Zone 3 and up")}
           {row(
@@ -509,6 +604,12 @@ export function RideBanked({ log, added, note, week, onShip, onDetails }) {
           {bonus && extra(<Art name="cheering" />, bonus.easy ? "Easy week done" : "Full week", bonus)}
           {crate && extra(<Art name="crate" />, "Supply crate", crate)}
           {arrived.map((stop) => extra(<Art name={stop.id} size={0.4} />, "Reached " + the(stop), stop))}
+          {!scan.news.length && !scan.all && ride.crystal > 0 && (
+            <div className="sp-extra sp-scanned">
+              <h2>Next find</h2>
+              <Blocks part={scan.part} of={12} label={`${Math.round(scan.part * 100)}%`} />
+            </div>
+          )}
           {!bonus && <Week week={week} />}
         </div>
       </div>

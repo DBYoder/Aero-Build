@@ -1422,6 +1422,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     <RideBanked
       {...banked}
       week={weekState(space.book, plans, planMeta, today)}
+      book={space.book}
       onDetails={() => setBanked(null)}
       onShip={() => {
         setBanked(null);
