@@ -60,17 +60,19 @@ final class AppScreen implements AutoCloseable {
     void finishSetup() throws Exception {
         String open = "Boolean(document.querySelector('.welcome'))";
         waitFor(open + " || JSON.parse(localStorage.getItem('aero:profile') || '{}').welcomed === true", "true");
-        for (int i = 0; i < 6 && "true".equals(run(open)); i++) {
+        for (int i = 0; i < 7 && "true".equals(run(open)); i++) {
             run("[...document.querySelectorAll('.welcome-foot button')].at(-1).click()");
             SystemClock.sleep(300);
         }
         waitFor(open, "false");
     }
 
-    /** Turns the space game on or off, and starts the page again. */
+    /** Turns the space game on or off, without its guide, and starts the page again. */
     void space(boolean on) throws Exception {
         restart("(() => { const p = JSON.parse(localStorage.getItem('aero:profile')); p.useSpace = " + on +
-            "; localStorage.setItem('aero:profile', JSON.stringify(p)); })()");
+            "; localStorage.setItem('aero:profile', JSON.stringify(p));" +
+            " const book = JSON.parse(localStorage.getItem('aero:space')) ?? {};" +
+            " localStorage.setItem('aero:space', JSON.stringify({ 'guide-seen': { at: Date.now() }, ...book })); })()");
         waitFor("document.documentElement.hasAttribute('data-space')", String.valueOf(on));
     }
 

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { save, setting, useSaved } from "../saved.mjs";
 import { recordings } from "../services.mjs";
-import { build, firstDay, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
+import { build, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
 import { dayKey } from "../training.mjs";
 
 /** A ride as the rules want it. */
@@ -72,6 +72,9 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
       setNow(Date.now());
       return added;
     },
+    /** Whether the rider has seen the guide, on any device. */
+    met: !!book[GUIDE],
+    meet: () => save({ space: { ...setting("space"), [GUIDE]: { at: Date.now() } } }),
     build(ship, part) {
       const old = setting("space");
       const added = build(old, ship, part);

@@ -1,8 +1,20 @@
-// One page of a setup: a question, its fields, and the buttons. The first start
-// and the training plan use it. The phone shows it as a whole screen.
+// One page of a setup: a question, its fields, and the buttons. The first start, the
+// training plan and the space game use it. The phone shows it as a whole screen.
 import React, { useEffect, useRef } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check } from "lucide-react";
 import { Steps } from "./space/look.jsx";
+
+export function Points({ items }) {
+  return (
+    <ul className="welcome-points">
+      {items.map((text) => (
+        <li key={text}>
+          <Check size={20} /> {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** `view` has a title, a body, a status, and a main and another button. A new
  * `page` starts at the top. */

@@ -4,7 +4,7 @@ import { fromItems, toItems } from "../shared/account.ts";
 import { readItem, readSettings } from "../shared/checks.ts";
 import { patches } from "../space/patches.mjs";
 import {
-  blocked, build, BURN, distance, PARTS, price, rideWork, settle, SHIPS, shipState, STOPS, weekGoal, weekStart, weekState,
+  blocked, build, BURN, distance, GUIDE, PARTS, price, rideWork, settle, SHIPS, shipState, STOPS, weekGoal, weekStart, weekState,
 } from "../space/rules.mjs";
 
 const DAY = 86400000;
@@ -224,6 +224,14 @@ describe("The trip", () => {
     assert.deepEqual([state.next, state.last.id, state.progress, state.days], [null, "centauri", 1, 0]);
     assert.equal(patches(book, []).find((p) => p.id === "centauri").at > 0, true);
   });
+});
+
+test("having seen the guide goes to every device, and pays nothing", () => {
+  const book = play(start, WEEK.slice(0, 2).map((day) => ride(day)), after);
+  const seen = { ...book, [GUIDE]: { at: at("2026-11-03") } };
+  assert.deepEqual(shipState(seen, after.now), shipState(book, after.now));
+  assert.deepEqual(settle(seen, { rides: [], plans: {}, planMeta: null, ...after }), {});
+  assert.deepEqual(readItem("space/" + GUIDE, seen[GUIDE]), seen[GUIDE]);
 });
 
 test("patches also count rides from before the game", () => {

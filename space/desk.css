@@ -433,7 +433,7 @@
   padding: 0;
   gap: 0;
 }
-:where([data-space]) .desk .space:not(.sp-banked) {
+:where([data-space]) .desk .space:not(.sp-banked, .sp-guide) {
   flex: 1;
   min-height: 100vh;
   margin: 0;
@@ -593,6 +593,28 @@
 }
 :where([data-space]) .desk .sp-patches li {
   height: 100px;
+}
+
+:where([data-space]) .desk .sp-how {
+  grid-column: 1;
+  width: auto;
+  justify-self: start;
+  padding: 0 24px;
+}
+/* On the card of a setup */
+:where([data-space]) .desk .sp-guide .sp-card {
+  grid-column: auto;
+}
+:where([data-space]) .desk .sp-guide :is(.sp-card, .sp-has) {
+  background: #000;
+}
+:where([data-space]) .desk .sp-hero .sp-eta {
+  top: 14px;
+  left: 16px;
+}
+:where([data-space]) .desk .sp-hero .sp-eta b {
+  font-size: 44px;
+  line-height: 38px;
 }
 
 :where([data-space]) .desk .sp-banked-body {

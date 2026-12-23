@@ -93,7 +93,7 @@
   }
 }
 
-.space:not(.sp-banked) {
+.space:not(.sp-banked, .sp-guide) {
   min-height: calc(100dvh - var(--bar) - var(--bottom) - 1px);
   margin-bottom: -12px;
   display: flex;
@@ -174,7 +174,7 @@
   background: url("./art/sky.png?no-inline") 0 0 / 412px 504px;
   image-rendering: pixelated;
 }
-.sp-stage > .sp-hull {
+:is(.sp-stage, .sp-hero) > .sp-hull {
   position: absolute;
   inset: 0;
   display: grid;
@@ -516,6 +516,82 @@
   color: var(--dim);
 }
 
+.sp-how {
+  width: 100%;
+  height: 44px;
+  margin-top: 16px;
+}
+
+/* The guide, and the question on first start */
+.sp-hero {
+  position: relative;
+  height: clamp(150px, 45vh - 130px, 260px);
+  overflow: hidden;
+  background: #000 url("./art/sky.png?no-inline") 0 0 / 412px 504px;
+  image-rendering: pixelated;
+}
+:is(.sp-guide, .sp-beside) {
+  display: grid;
+  gap: 20px;
+  background: none;
+}
+.space.sp-guide p {
+  font-size: 17px;
+  line-height: 24px;
+}
+.sp-guide .sp-eta b + span {
+  font-size: 13px;
+  line-height: 17px;
+}
+.sp-guide .sp-card {
+  margin: 0;
+}
+.sp-guide .sp-has {
+  margin-top: -18px;
+}
+.sp-pays li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.sp-pays h3 {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+}
+.space .sp-pays p {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* Where there's little height, the ship is beside the text. */
+@media (max-height: 700px) and (min-width: 600px) {
+  .sp-beside {
+    grid-template: auto 1fr / 180px minmax(0, 1fr);
+  }
+  .sp-beside > .sp-hero {
+    grid-row: 1 / 3;
+    height: 210px;
+  }
+  .sp-guide .sp-beside > .sp-has {
+    gap: 4px;
+    margin-top: 0;
+    padding: 0 10px;
+  }
+  .sp-beside > .sp-has .sp-amount {
+    font-size: 26px;
+  }
+  .sp-beside > .welcome-points {
+    align-content: start;
+  }
+  .sp-pays li {
+    padding-block: 5px;
+  }
+}
+
 /* After a ride */
 .sp-banked {
   position: fixed;
@@ -600,7 +676,7 @@ html[data-android]:has(.sp-banked) {
 }
 
 @media (orientation: landscape) {
-  .space:not(.sp-banked) {
+  .space:not(.sp-banked, .sp-guide) {
     min-height: calc(100dvh - var(--bottom) - 1px);
   }
   .sp-yard {
@@ -621,7 +697,7 @@ html[data-android]:has(.sp-banked) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .space * {
+  :is(.space, .sp-hero) * {
     animation: none !important;
   }
   .sp-frames:not(.sp-loop),

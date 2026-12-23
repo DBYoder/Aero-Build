@@ -1,11 +1,13 @@
 # The space game
 
-Riding pays for a spaceship and flies it to Alpha Centauri. It's off until the rider turns on **Space game**: in the desktop app under Profile and settings › Ride, on the phone in Settings under Riding.
+Riding pays for a spaceship and flies it to Alpha Centauri. It's off until the rider turns it on: at the first start, or later with the switch **Space game**. In the desktop app that's under Profile and settings › Ride, and on the phone in Settings under Riding.
 
 ## The switch
 
 - It's `useSpace` in the profile. Like the switches for Intervals.icu and the AI coach, it belongs to the device and isn't in the account. A backup has it.
 - **Off, Aero is as if the game weren't there.** No ride is paid, no page is added, and every screen looks as it did. New code outside `space/` asks `useSpaceOn()` first.
+- The first start asks about it after the AI coach. "Turn it on" shows the new look at once, and "Turn off" is right there.
+- `space/Guide.jsx` then explains the game in four pages: the ship, what rides pay, the week, and what's on board. It opens by itself once per rider, not per device: having seen it is an entry in the log book. The first start, a ride and Devices go before it. **How it works** in Stores opens it again.
 - On, Aero has the Ship pages, a counter during a ride, a screen after it, and the black, blue and red look. On the phone, Ship takes the place of Devices, which opens from the pill at the top.
 - Nothing is lost by turning it off. The ship and its parts stay, and rides from the time in between are paid when it's on again.
 

@@ -17,7 +17,7 @@ export const PAGES = [
   ["patches", "Patches"],
 ];
 
-export default function Ship({ space, logs, plans, planMeta, today, workoutOf }) {
+export default function Ship({ space, logs, plans, planMeta, today, workoutOf, onGuide }) {
   const [page, setPage] = useState("ship");
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
@@ -57,14 +57,14 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf })
       {page === "ship" && <Yard state={state} onBuild={space.build} />}
       {page === "trip" && <Trip state={state} book={book} />}
       {page === "stores" && (
-        <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} />
+        <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
       {page === "patches" && <Patches list={earned} />}
     </div>
   );
 }
 
-function Amount({ name, value, short, label }) {
+export function Amount({ name, value, short, label }) {
   return (
     <span className={"sp-amount" + (short ? " sp-short" : "")} aria-label={`${count(value)} ${label ?? name}`} role="img">
       <Art name={name} />
@@ -73,16 +73,16 @@ function Amount({ name, value, short, label }) {
   );
 }
 
-/** How large the ship can be: whole pixels of the screen for every pixel of the drawing. */
-function useScale(stage) {
+/** How large the ship can be: whole pixels of the screen for every pixel of the drawing.
+ * `below` is what the page needs under it. */
+export function useScale(stage, below = 0) {
   const [size, setSize] = useState(0);
   useLayoutEffect(() => {
     const measure = () => {
-      const { width, height: all } = stage.current.getBoundingClientRect();
-      const height = android ? all : all - 64; // As in desk.css
+      const { width, height } = stage.current.getBoundingClientRect();
       const dots = window.devicePixelRatio || 1;
       // The pictures have some room above and below the ship.
-      const fits = Math.min(width / SHIP_SIZE[0], height / (SHIP_SIZE[1] - 26));
+      const fits = Math.min(width / SHIP_SIZE[0], (height - below) / (SHIP_SIZE[1] - 26));
       setSize(Math.max(1, Math.floor(fits * dots)) / dots);
     };
     measure();
@@ -91,6 +91,33 @@ function useScale(stage) {
     return () => watch.disconnect();
   }, []);
   return size;
+}
+
+/** How long it takes to the next stop. */
+export function Eta({ state }) {
+  const { next, days } = state;
+  return (
+    <p className="sp-eta">
+      {!next ? (
+        <>
+          <b className="sp-num">You made it</b>
+          <span>{state.last.name}</span>
+        </>
+      ) : days == null ? (
+        <>
+          <b className="sp-num">{next.name}</b>
+          <span>Ride to {state.far ? "keep flying" : "launch"}</span>
+        </>
+      ) : (
+        <>
+          <b className="sp-num">{count(days)}</b>
+          <span>
+            {days === 1 ? "day" : "days"} to {the(next)}
+          </span>
+        </>
+      )}
+    </p>
+  );
 }
 
 function Yard({ state, onBuild }) {
@@ -106,7 +133,7 @@ function Yard({ state, onBuild }) {
     return () => clearTimeout(timer);
   }, [spark]);
   const stage = useRef(null);
-  const size = useScale(stage);
+  const size = useScale(stage, android ? 0 : 64); // As in desk.css
   const why = blocked(state, at, part);
   const cost = price(at, part);
   const missing = ["alloy", "crystal"].find((name) => cost[name] > state.has[name]);
@@ -116,7 +143,7 @@ function Yard({ state, onBuild }) {
     setPreview(false);
     setSpark("");
   };
-  const { next, days } = state;
+  const { next } = state;
   return (
     <div className="sp-yard">
       <div className="sp-has">
@@ -138,26 +165,7 @@ function Yard({ state, onBuild }) {
             {spark && <Art name={spark} size={spark === "build" ? 4 : 3} className="sp-spark" />}
           </div>
         )}
-        <p className="sp-eta">
-          {!next ? (
-            <>
-              <b className="sp-num">You made it</b>
-              <span>{state.last.name}</span>
-            </>
-          ) : days == null ? (
-            <>
-              <b className="sp-num">{next.name}</b>
-              <span>Ride to {state.far ? "keep flying" : "launch"}</span>
-            </>
-          ) : (
-            <>
-              <b className="sp-num">{count(days)}</b>
-              <span>
-                {days === 1 ? "day" : "days"} to {the(next)}
-              </span>
-            </>
-          )}
-        </p>
+        <Eta state={state} />
         <div className="sp-switch">
           <button type="button" aria-label="Previous ship" onClick={move(-1)}>
             <ChevronLeft size={22} />
@@ -339,7 +347,7 @@ function Trip({ state, book }) {
   );
 }
 
-function Stores({ state, week, book, logs, workoutOf }) {
+function Stores({ state, week, book, logs, workoutOf, onGuide }) {
   // The part that needs the least more.
   const ship = state.ships.findLast((s) => s.open);
   const goal = PARTS.map((_, p) => ({ p, cost: price(ship.index, p) }))
@@ -390,6 +398,9 @@ function Stores({ state, week, book, logs, workoutOf }) {
           </div>
         </section>
       )}
+      <button type="button" className="sp-line-button sp-how" onClick={onGuide}>
+        How it works
+      </button>
     </div>
   );
 }

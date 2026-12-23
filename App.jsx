@@ -24,6 +24,7 @@ import MobileProfile from "./MobileProfile.jsx";
 import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
+import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
 import { weekState } from "./space/rules.mjs";
@@ -472,8 +473,9 @@ function AeroTrainerApp({ notice, onRestore }) {
     ready: archiveReady && spaceOn,
     logs, plans, planMeta, today,
     ftp: profile.ftp,
-    onArrival: (stop) => showToast("You reached " + the(stop)),
+    onArrival: (stop) => space.met && showToast("You reached " + the(stop)),
   });
+  const [reading, setReading] = useState(false); // The game's guide, once more.
   const [banked, setBanked] = useState(null); // What the ride that just ended paid.
   useBack(!!banked, () => setBanked(null));
   const connectedSensorCount = Object.keys(hardware.devices).length;
@@ -1199,6 +1201,19 @@ function AeroTrainerApp({ notice, onRestore }) {
           }}
         />
       )}
+      {/* The first start and a ride go first, and whoever connects a trainer can do that. */}
+      {spaceOn && archiveReady && profile.welcomed && !pending && !rpeSummary && !banked && !asking &&
+        (reading || (!space.met && activeTab !== "devices")) && (
+          <Guide
+            space={space}
+            week={weekState(space.book, plans, planMeta, today)}
+            onDone={(toShip) => {
+              setReading(false);
+              if (!space.met) space.meet();
+              if (toShip) setActiveTab("ship");
+            }}
+          />
+        )}
       {toast && (
         <div className={android ? "app-toast" : "toast"} role="status">
           {toast.msg}
@@ -1214,6 +1229,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       planMeta={planMeta}
       today={today}
       workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
+      onGuide={() => setReading(true)}
     />
   );
   const bankedScreen = banked && (

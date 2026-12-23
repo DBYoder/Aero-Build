@@ -2,7 +2,6 @@
 // account comes first and Intervals.icu second, because they can fill in the rider.
 // What the rider turns off here stays out of every screen. Settings can change it.
 import React, { useEffect, useState } from "react";
-import { Check } from "lucide-react";
 import { useSignIn } from "./Account.jsx";
 import { account as own, useAccount } from "./account.mjs";
 import { useBack } from "./back.mjs";
@@ -10,19 +9,8 @@ import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { ExperienceField, Field, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { guessFtp } from "./planner.mjs";
 import { coaches } from "./Providers";
-import Setup from "./Setup.jsx";
-
-function Points({ items }) {
-  return (
-    <ul className="welcome-points">
-      {items.map((text) => (
-        <li key={text}>
-          <Check size={20} /> {text}
-        </li>
-      ))}
-    </ul>
-  );
-}
+import Setup, { Points } from "./Setup.jsx";
+import { ALL_PARTS, Hero } from "./space/Guide.jsx";
 
 /** `newRider` is the profile that nobody has filled in. `trainer` is true when
  * a ramp test can start, and `onDone` hears whether to go on to one. */
@@ -51,6 +39,7 @@ export default function Welcome({
   const [met, setMet] = useState(false);
   const key = p.data.intervals?.trim();
   const icu = !!key && linked === key;
+  const inSpace = profile.useSpace === true;
   const coach = p.works || (p.ready && known === p.door);
 
   // A rider who updates Aero may have both already.
@@ -292,6 +281,22 @@ export default function Welcome({
             main: { label: "Set it up", run: () => use("useAi", true) },
             other: { label: "No thanks", run: () => use("useAi", false) },
           },
+    // On, the whole app has the game's look at once. The game explains itself after this.
+    {
+      title: inSpace ? "The game is on" : "Want the space game?",
+      body: (
+        <div className="sp-beside">
+          <Hero ghost={ALL_PARTS} />
+          <Points
+            items={["Your rides build and fly a ship", "Your training stays the same", "Comes with a new look"]}
+          />
+        </div>
+      ),
+      main: inSpace
+        ? next
+        : { label: "Turn it on", run: () => setProfile((old) => ({ ...old, useSpace: true })) },
+      other: { ...off("useSpace"), ...(!inSpace && { label: "No thanks" }) },
+    },
     !profile.saved
       ? {
           title: "Find your FTP",
@@ -321,6 +326,7 @@ export default function Welcome({
                 label="AI coach"
                 value={profile.useAi === false ? "Off" : coach ? coaches[p.provider] : "Not set up"}
               />
+              <Row label="Space game" value={inSpace ? "On" : "Off"} />
               <Row label="Aero account" value={account.on ? "On" : "Off"} />
               <Row label="Workouts" value={adding ? "Adding…" : workouts.toLocaleString()} />
             </div>

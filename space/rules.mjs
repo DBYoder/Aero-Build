@@ -135,6 +135,9 @@ export function weekGoal(monday, plans, planMeta) {
  * it has no minutes to reach. */
 export const isFinished = (seconds, minutes) => seconds >= 0.9 * minutes * 60;
 
+/** The entry of a rider who has seen the guide (Guide.jsx). It pays nothing. */
+export const GUIDE = "guide-seen";
+
 /** The day on which the game counts from. Two devices can each have started it. */
 export const firstDay = (book) => entries(book, "start").map((s) => s.id).sort()[0] ?? null;
 
