@@ -3,27 +3,30 @@ import test from "node:test";
 import { mkdtempSync, readFileSync, statSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newerLinuxBuild } from "../shell/desktop/updates.js";
+import { newerBuild } from "../shell/desktop/updates.js";
 import { riderStore } from "../shell/desktop/profile.js";
 import { motionSignal, observeMotion, requiredMetric } from "../motion.mjs";
 import { rideSummary, tcx } from "../training.mjs";
 
-test("Private beta releases compare versions numerically and require a Linux archive", () => {
+test("Beta releases compare versions numerically and need a complete file for this system", () => {
+  const name = "Aero-Linux-x64.tar.gz";
   const release = (tag_name) => ({
     tag_name,
     prerelease: true,
-    assets: [{ name: "Aero-Linux-x64.tar.gz" }],
+    assets: [{ name, state: "uploaded" }],
   });
   const rows = [
     release("v0.4.3-build.2"),
     release("v0.4.10-build.1"),
     { ...release("v1.0.0"), draft: true },
     { ...release("v2.0.0"), assets: [] },
+    { ...release("v3.0.0"), assets: [{ name, state: "starter" }] },
   ];
-  assert.equal(newerLinuxBuild(rows, "0.4.3"), "v0.4.10-build.1");
-  assert.equal(newerLinuxBuild(rows, "0.4.10"), "");
-  assert.equal(newerLinuxBuild(rows.slice(0, 1), "0.4.3"), "v0.4.3-build.2");
-  assert.throws(() => newerLinuxBuild([], "0.4.3"));
+  assert.equal(newerBuild(rows, "0.4.3", name), "v0.4.10-build.1");
+  assert.equal(newerBuild(rows, "0.4.10", name), "");
+  assert.equal(newerBuild(rows.slice(0, 1), "0.4.3", name), "v0.4.3-build.2");
+  // Before the first release there is nothing new.
+  assert.equal(newerBuild([], "0.4.3", name), "");
 });
 test("A replacement build loads the same preferences without storing provider secrets", () => {
   const root = mkdtempSync(join(tmpdir(), "aero-rider-"));

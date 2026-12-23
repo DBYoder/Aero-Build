@@ -1,22 +1,24 @@
-# Aero Trainer 0.4.10
+# Aero Trainer 0.4.11
 
 Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
-![The local coach with a 60-minute endurance workout](docs/coach.png)
+![Today with a 60-minute endurance workout and the week](docs/coach.png)
+
+The menu has five pages: **Today**, **Calendar**, **Plan**, **Library** and **Devices**. Your name at the bottom opens **Profile and settings**, where changes save by themselves.
 
 ## PowerMatch 0.4.10 · local test build
 
-In **Devices & Plex → Resistance**, choose **PowerMatch** and start with **Balanced**. Choose **Smooth** for smaller corrections or **Responsive** for quicker changes. Quick settings pauses the ride before changes. Test these settings with [Trainer Check 15](docs/sensor-tests.md) before comparing longer efforts. Hardware validation is pending.
+In **Devices → Trainer control**, choose **PowerMatch** and start with **Balanced**. Choose **Smooth** for smaller corrections or **Responsive** for quicker changes. Quick settings pauses the ride before changes. Test these settings with [Trainer Check 15](docs/sensor-tests.md) before comparing longer efforts. Hardware validation is pending.
 
 Aero compares the trainer and selected meter over a common time window. It checks cadence and the consistency of the difference before adjusting the ERG target. Short intervals start with the last applied correction scaled to the new target. After steady efforts at two different targets, Aero also tells a fixed watt difference from a percentage. A brief coast or normal pause keeps that correction for the same ride and equipment. Pausing still releases resistance. After more than two minutes of inactivity or a change of trainer, meter, meter slot or response setting, Aero starts fresh. Standard ERG continues to send the prescribed target unchanged.
 
-In ride history, **ERG report CSV** summarizes tracking per hold. **Sensor CSV** includes the selected time-weighted recording, latest raw readings and timed power notifications. These details stay local. FIT and TCX still contain only the selected power stream.
+In **Calendar → Rides**, the menu of a ride has **Save ERG report (CSV)**, which summarizes tracking per hold, and **Save sensors (CSV)**, which includes the selected time-weighted recording, latest raw readings and timed power notifications. These details stay local. FIT and TCX still contain only the selected power stream.
 
 ## Linux beta 0.4.8
 
-- Connect up to three independent power meters alongside a trainer in **Devices & Plex** or **Quick settings → Sensors**. Each new meter defaults to a free slot. Verify the names on **Power** and **Cadence** before riding.
-- Standard ERG sends the workout target directly to the trainer. **Use this meter for PowerMatch** makes the selected meter the feedback source. The other meters never change the power target. The display includes a 10-second average during steady meter efforts.
-- **Sensor CSV** in ride history exports one row per active second. It includes device names, readings, ages, workout target and trainer command. Only the primary power stream goes into FIT, TCX, ride statistics and Intervals.icu. Diagnostic exports use local time down to the second.
+- Connect up to three independent power meters alongside a trainer in **Devices** or **Quick settings → Sensors**. Each new meter defaults to a free slot. Verify the names on **Power** and **Cadence** before riding.
+- Standard ERG sends the workout target directly to the trainer. **Use PowerMatch** makes the selected meter the feedback source. The other meters never change the power target. The display includes a 10-second average during steady meter efforts.
+- **Save sensors (CSV)** in the menu of a ride exports one row per active second. It includes device names, readings, ages, workout target and trainer command. Only the primary power stream goes into FIT, TCX, ride statistics and Intervals.icu. Diagnostic exports use local time down to the second.
 
 ## Linux beta 0.4.7
 
@@ -24,14 +26,14 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 ## Linux beta 0.4.6
 
-- Open **Devices & Plex** or press **Q → Sensors** during a ride. Quick settings pauses the workout. Wake your sensors, scan Bluetooth or ANT+, and connect each device once. A Bluetooth scan goes on for two minutes, or until you stop it, and you can connect devices while it runs. Its results stay for another minute. Aero remembers connected sensors and reconnects them the next time it starts. Use the four source selectors to check which device reports each live value. Only Automatic can fall back to another device.
+- Open **Devices** or press **Q → Sensors** during a ride. Quick settings pauses the workout. Wake your sensors, select **Add a sensor** for Bluetooth or ANT+, and connect each device once. A Bluetooth scan goes on for two minutes, or until you stop it, and you can connect devices while it runs. Its results stay for another minute. Aero remembers connected sensors and reconnects them the next time it starts. Open **Choose sources** to check which device reports each live value. Only Automatic can fall back to another device.
 - For a KICKR and a separate crank meter, assign the KICKR as Trainer and the crank as Power meter. Choose Power meter under Cadence. ERG lets you choose which power to record. PowerMatch uses meter power and adjusts resistance only after a stable comparison. Leave the head unit in recording mode with ANT+ where supported.
-- Find **Trainer Check** under **Workout Library → Workout source → Trainer tests**. The three original 15, 30 and 45 minute rides are included offline. See the [sensor test guide](docs/sensor-tests.md) for the comparison protocol, source references and remaining hardware checks.
+- Find **Trainer Check** under **Library → More → Source → Trainer tests**. The three original 15, 30 and 45 minute rides are included offline. See the [sensor test guide](docs/sensor-tests.md) for the comparison protocol, source references and remaining hardware checks.
 
 ## Linux beta 0.4.5
 
 - **In-app updates** work with the Linux x64 user launcher. Install this version once with `./install-linux.sh` from the extracted Aero folder. GitHub CLI must be signed in to an account with access to the private repository. Linux tar is required.
-- In Settings, choose **Check for updates** → **Download update**. Aero verifies the size and SHA-256 digest reported by GitHub, unpacks a separate copy, and checks the app version. Choose **Restart and update** to switch the launcher and reopen Aero. Finish your ride first. Closing Aero before that step discards the staged download.
+- In **Profile and settings → About**, choose **Check for updates** → **Download update**. Aero verifies the size and SHA-256 digest reported by GitHub, unpacks a separate copy, and checks the app version. Choose **Restart to update** to switch the launcher and reopen Aero. Finish your ride first. Closing Aero before that step discards the staged download.
 - The previous installation stays in the user’s `aero-desktop` directory. Rider data, credentials, and completed rides stay in their existing locations. Portable copies can still open GitHub Releases.
 
 ## Linux beta 0.4.4
@@ -39,34 +41,41 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 - **Target** ranks rides near your duration and rewards sustained time at the requested intensity. Try “an hour forty-five endurance” or “an hour thirty threshold”. Workouts may run longer than the target.
 - **Maximum** puts the longest rides that fit first. Try “I only have 45 minutes”. **Exact** requires the whole ride to match to the second. Manual ranges and the level and TSS limits still apply.
 - **Time in zone** is separate from total duration. Try “two hours with 30 minutes at threshold”. Both are approximate targets. Workout cards show actual work time and difficulty. Threshold counts blocks above 94% through 105% FTP, separately from Sweet Spot.
-- **Alternatives** searches all sources for a similar training focus. Compare easier, harder, shorter or longer rides and return to your filters with **Back to results**.
-- **Smart Coach** considers progression and readiness. Select **Use my request** to override a recovery suggestion for this request. Library searches work independently unless you select **Coach matches**.
+- **Similar**, in the details of a workout, searches all sources for a similar training focus. Compare easier, harder, shorter or longer rides and return to your filters with **Back to results**.
+- The suggestion on **Today** considers progression and readiness. When it is an easy ride because of your recent load, **Ride hard anyway** overrides it. Library searches work independently unless you select **More → Suggested today**.
 
 ## Linux beta 0.4.3
 
-- **Keep your keys** — Enter your Intervals.icu key under Settings and select **Save to OS vault** once. Aero uses the Linux keyring for encryption and refreshes wellness and recent activities on startup. Your FTP stays unchanged. If the keyring is unavailable, unlock it and restart Aero. **Forget keys** clears the saved credentials and the current session.
+- **Keep your keys** — Enter your Intervals.icu key under **Profile and settings → Connections**. Aero saves it when you leave the field. It uses the Linux keyring for encryption and refreshes wellness and recent activities on startup. Your FTP stays unchanged. If the keyring is unavailable, unlock it and restart Aero. **Disconnect** and **Remove key** clear a key from the computer.
 - **Keep your profile** — Install updates under the same Linux user. The new build imports the existing profile, calendar, plan details and favorites. These remain under the user's Aero Trainer configuration directory. Ride records stay in `~/.aero`. The Linux service uses your distribution's certificate bundle for HTTPS.
-- **Check for updates** — In Settings, select **Check for updates** to compare Linux beta releases. Access to the private repository requires an authenticated GitHub CLI for automatic comparison. You can also open Releases in a browser. Versions 0.4.3 and 0.4.4 require manual installation.
-- **Interval cues** — Preview and adjust three countdown beeps in Settings or Quick settings → Workout. The last beep has a higher pitch.
-- **Optional starts** — Enable auto-start and auto-resume independently. Choose power, cadence, both, or wheel speed. The timer needs 10 seconds of continuous readings on the workout screen or 5 seconds after a voluntary pause. The minimums are 5 W, 10 rpm and 2 km/h. A spinning wheel can coast after pedaling stops. If you pause while pedaling with auto-resume enabled, the ride can restart. Use Quick settings to stay paused until you press Play. Signal loss and recovered rides also require Play.
+- **Check for updates** — In **About**, select **Check for updates** to compare Linux beta releases. Access to the private repository requires an authenticated GitHub CLI for automatic comparison. You can also open Releases in a browser. Versions 0.4.3 and 0.4.4 require manual installation.
+- **Interval cues** — Preview and adjust three countdown beeps in **Profile and settings → Ride** or Quick settings → Workout. The last beep has a higher pitch.
+- **Optional starts** — Turn on **Start when I pedal** and **Resume when I pedal** independently. Choose power, cadence, both, or wheel speed. The timer needs 10 seconds of continuous readings on the workout screen or 5 seconds after a voluntary pause. The minimums are 5 W, 10 rpm and 2 km/h. A spinning wheel can coast after pedaling stops. If you pause while pedaling with auto-resume enabled, the ride can restart. Use Quick settings to stay paused until you press Play. Signal loss and recovered rides also require Play.
 
 ## Other features
 
-- **Plan Builder** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride, and your fitness, then shows how the plan is built. Set a ride length for each day, and rides keep it for the whole plan. Or set your time per week and the days for long rides: every week has that time, long rides get the most of it, and hard rides get what their intervals need. Hard rides start at your level, then the intervals get longer, and after each easy week a little harder. Easy weeks and the taper have the same ride length at a lower intensity, and the taper starts 7 to 14 days before your event. No hard ride is more than riders of your experience usually do, and a new plan starts a little easier after your FTP has gone up. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them.
+- **Plan** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride, and your fitness, then shows how the plan is built. Set a ride length for each day, and rides keep it for the whole plan. Or set your time per week and the days for long rides: every week has that time, long rides get the most of it, and hard rides get what their intervals need. Hard rides start at your level, then the intervals get longer, and after each easy week a little harder. Easy weeks and the taper have the same ride length at a lower intensity, and the taper starts 7 to 14 days before your event. No hard ride is more than riders of your experience usually do, and a new plan starts a little easier after your FTP has gone up. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them. Once you have a plan, the page shows how far you are, and **Edit plan** changes it. In the calendar you can move a ride to another day.
 - Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result.
-- **Settings** lets you turn off the second Plex screen and open the FIT folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
-- The Xbox left stick follows the D-pad. Scan Bluetooth and use auto-link for Zwift Ride or Play. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.
+- **Profile and settings** lets you turn off the second Plex screen and open the rides folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
+- The Xbox left stick follows the D-pad. For Zwift Ride or Play, select **Add a sensor** in Devices, then **Connect both Zwift controllers**. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.
 
 - Aero looks for a missing sensor for up to 20 minutes. After that, scan again or select **Retry** to bring it back. Disconnect a sensor to forget it. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
 - An interrupted ride reopens paused at its recorded FTP. You can also save the recorded portion without reconnecting the trainer.
-- **Devices & Plex** can swap the workout and media displays. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
-- Duration, level and training stress score (TSS) filters start at **Off**. A level is how hard a workout is within its zone, from 1 to 10. The filter lists that level first, then one level up and down. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
+- **Profile and settings → Screens and Plex** can swap the workout and Plex screens. When a screen disconnects, Aero returns controls to the workout and exits dual fullscreen. It remembers named screens when the operating system assigns a new ID.
+- Length, level and training load (TSS) filters start at **Any**. They open from the buttons beside the search field, and each button shows what is set. A level is how hard a workout is within its zone, from 1 to 10. The filter lists that level first, then one level up and down. Try “45 min threshold or longer Sweet Spot” or “endurance without sprints or VO2”. Use quotes to find a workout by name. Local matches appear immediately. You can apply a remote coach's suggested filters when they arrive.
 
 ## Install
 
-- **Linux x64** — Extract the tarball. Run `./Aero` in the extracted Aero directory, or run `./install-linux.sh` to install the desktop launcher in your user account. The local package was built on Arch Linux. Build on the target distribution if its glibc is older.
-- **Windows x64** — Extract the entire ZIP into a writable folder. Start `Aero.exe`. Keep the resources folder next to the executable. This test package is unsigned.
-- **Linux ANT+ access** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
+Get the newest version from Releases.
+
+- **Windows** — Open `Aero-Setup-x64.exe`. It installs for your user account and needs no administrator. It isn't signed, so SmartScreen may warn you: select **More info → Run anyway**.
+- **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
+- **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
+- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
+
+Installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. Your rides, plan and profile stay, also when you remove Aero.
+
+- **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
 ```sh
 sudo install -m 0644 70-aero-ant.rules /etc/udev/rules.d/70-aero-ant.rules
@@ -77,13 +86,13 @@ Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other A
 
 ## First ride
 
-1. Open **Athlete Profile**, choose units and enter your FTP and personal settings or review suggestions from Intervals.icu. Review the FTP and peak target before starting.
-2. In **Devices & Plex**, wake the equipment, then scan Bluetooth or ANT+. For resistance control, assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
-3. Choose the sources for power, cadence, speed and heart rate. Explicit choices leave a gap if a sensor drops. Automatic cadence prefers a separate cadence or combined sensor, then the power meter, then the trainer. The wheel circumference is in millimetres.
-4. Select a workout. By default the screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, enter perceived exertion and save. Profile offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
+1. Open **Profile and settings**, choose units and enter your FTP and personal settings or review suggestions from Intervals.icu. Review the FTP and peak target before starting.
+2. In **Devices**, wake the equipment, then select **Add a sensor**. For resistance control, assign an FTMS or FE-C device as Trainer. Use Power meter for a separate meter, even if you want only its cadence. Select Heart rate for your strap. A trainer may broadcast several profiles under one number. Avoid using the trainer's duplicate power channel as an independent meter.
+3. Under **Choose sources**, set the sources for power, cadence, speed and heart rate. Explicit choices leave a gap if a sensor drops. Automatic cadence prefers a separate cadence or combined sensor, then the power meter, then the trainer. The wheel circumference is in millimetres.
+4. Select a workout. By default the screen opens paused. Start pedaling, check the live values and press Play. Missing data appears as a dash. Hold End to finish, say how hard it was and save. **Calendar → Rides** offers FIT and TCX export and individual Intervals.icu uploads. Failed uploads can be retried.
 5. Press **Q** or use **Quick settings** to pause and inspect connections. Resume is explicit. A missing required sensor signal stops the workout. On a hardware disconnect Aero cannot guarantee that the trainer released resistance. Stop pedaling if resistance behaves unexpectedly.
 
-Aero saves a recovery checkpoint after the first recorded second, every ten recorded seconds and on pause. After an interruption, use **Resume paused** or **Save recorded ride**. A completed checkpoint only offers saving or discarding. A sudden shutdown may lose the seconds since the last checkpoint.
+Aero saves a recovery checkpoint after the first recorded second, every ten recorded seconds and on pause. After an interruption, use **Resume paused** or **Save ride**. A completed checkpoint only offers saving or discarding. A sudden shutdown may lose the seconds since the last checkpoint.
 
 ![Workout HUD showing interval time, target, power, pulse and cadence with simulated inputs](docs/ride.png)
 
@@ -100,9 +109,9 @@ Bluetooth uses standard FTMS, Cycling Power, Speed and Cadence, and Heart Rate s
 
 ## Displays and controls
 
-For the TV interface, install Plex HTPC for Windows in its default location or run the optional `./install-plex-htpc.sh` on Linux x64. Linux needs X11 or XWayland. Aero manages its own Plex HTPC process. Link it on first use. Automatic prefers HTPC when available. To change players, close Plex and choose Plex Web or Plex HTPC in **Devices & Plex**. The web controls below differ from HTPC, where the D-pad navigates, A selects, B returns and X toggles playback.
+For the TV interface, install Plex HTPC for Windows in its default location or run the optional `./install-plex-htpc.sh` on Linux x64. Linux needs X11 or XWayland. Aero manages its own Plex HTPC process. Link it on first use. Automatic prefers HTPC when available. To change players, close Plex and choose Plex Web or Plex HTPC in **Profile and settings → Screens and Plex**. The web controls below differ from HTPC, where the D-pad navigates, A selects, B returns and X toggles playback.
 
-Extend the desktop, choose each display in **Devices & Plex** and open Plex. Sign in directly in the isolated Plex window. Start a title there. Plex playback depends on available codecs and server transcoding. Aero supports placement on Hyprland and Sway. Other Wayland compositors may require manual placement. For unnamed displays, Aero can restore a changed ID when the size and scale uniquely identify the screen. After reconnecting identical displays, check the assignments.
+Extend the desktop, choose each screen in **Screens and Plex** and open Plex. Sign in directly in the isolated Plex window. Start a title there. Plex playback depends on available codecs and server transcoding. Aero supports placement on Hyprland and Sway. Other Wayland compositors may require manual placement. For unnamed displays, Aero can restore a changed ID when the size and scale uniquely identify the screen. After reconnecting identical displays, check the assignments.
 
 | Input | Workout | Plex |
 | --- | --- | --- |
@@ -113,23 +122,23 @@ Extend the desktop, choose each display in **Devices & Plex** and open Plex. Sig
 | P or Menu | Pause workout | Pause workout |
 | Q or View | Quick settings | Quick settings |
 
-Pair Xbox in the OS or plug in via USB. Connect each Zwift Play half in Aero over Bluetooth. Both bumper inputs form the default switch. Configure buttons and keyboard shortcuts in **Settings → Controller & keyboard**. The ride continues while media has control.
+Pair Xbox in the OS or plug in via USB. Connect each Zwift Play half in Aero over Bluetooth. Both bumper inputs form the default switch. Configure buttons and keyboard shortcuts in **Profile and settings → Controls**. The ride continues while media has control.
 
-Choose **Open Plex** to open the player. The button then shows **Workout Control** or **Plex Control**. Press it to switch destinations. **Plex off** means the secondary screen is disabled.
+The **Open Plex** switch on Today opens the player with every ride. While Plex is open, a button shows **Workout Control** or **Plex Control**. Press it to switch destinations. If you turn off **Use a second screen for Plex**, neither is shown.
 
-With Aero in control, press **View** to open Settings before a workout. During a workout, View opens Quick settings and pauses the ride by default. Use **LB** and **RB** individually to change pages or tabs, **D-pad up/down** to move, **left/right** to adjust values and **A** to select or toggle. **B** returns to the sidebar or closes Quick settings and leaves the ride paused. Press Play to resume. Menu navigation stays consistent when you remap ride controls. Typing text and recording keyboard shortcuts still use the keyboard.
+With Aero in control, press **View** to open Profile and settings before a workout. During a workout, View opens Quick settings and pauses the ride by default. Use **LB** and **RB** individually to change pages or tabs, **D-pad up/down** to move, **left/right** to adjust values and **A** to select or toggle. **B** closes an open menu first, then returns to the sidebar or closes Quick settings and leaves the ride paused. Press Play to resume. Menu navigation stays consistent when you remap ride controls. Typing text and recording keyboard shortcuts still use the keyboard.
 
 ## Library and providers
 
-- Aero downloads the free Domestique library, about 4,000 workouts, on its first start. **Refresh Domestique** updates it. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
-- The setup on first start asks for your rider profile and your FTP. An estimate is fine. If you don't know it, Aero guesses low from your weight and experience, and reminds you on Today until you do the ramp test, which replaces the guess. The setup also asks whether you use Intervals.icu and an AI coach, and helps you connect them. Intervals.icu fills in your profile. What you turn off stays out of every screen. **Settings → AI & Intervals.icu** turns it on again, with the keys you had.
+- Aero downloads the free Domestique library, about 4,000 workouts, on its first start. **Library → More → Update free workouts** updates it. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
+- The setup on first start asks for your rider profile and your FTP. An estimate is fine. If you don't know it, Aero guesses low from your weight and experience, and reminds you on Today until you do the ramp test, which replaces the guess. The setup also asks whether you use Intervals.icu and an AI coach, and helps you connect them. Intervals.icu fills in your profile. What you turn off stays out of every screen. **Profile and settings → Connections** turns it on again, with the keys you had.
 - Before each ride Aero asks how you feel. If you're tired you can ride the same workout at 90 or 80 percent, take an easier one, or go on as planned. The answer is saved with the ride. Taking it easier on a tired day doesn't lower your levels.
-- The AI coach is optional and works with Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Tell it how you feel in your own words before a ride, and Aero suggests a workout. Without a model ID, Aero picks a small model from your account. **Test connection** shows the response time or a provider error. Remote providers receive what you write there. Local matching handles fallback and selects workouts.
-- Enter your personal Intervals.icu API key and select **Refresh Intervals.icu**. Leave **Update athlete profile and suggest FTP** checked to import your name, weight, max HR and resting HR along with wellness and recent activity summaries. You can also use **Import profile from Intervals.icu** on **Athlete Profile**. Aero checks VirtualRide before Ride and prefers indoor FTP within each sport. Missing or invalid values leave local settings intact. Today's wellness can fill missing weight and resting HR. Opening a workout cancels an unfinished refresh.
-- When an Intervals.icu key is configured, saving a ride also uploads it by default. Disable auto-sync in Settings to keep rides local. Use Calendar to upload past rides or retry failed uploads. The setup keeps keys in encrypted OS storage. Keys that you enter later stay in memory until you choose **Save to OS vault**. The old browser profile is separate.
-- An **Aero account** is optional. It keeps your rides, plan, profile and imported workouts the same on every phone and computer. Sign in at the first start or in Settings. API keys and paired devices never leave the computer. See [Account sync](docs/account-sync.md).
-- **Settings → Phone sync** copies rides and imported workouts to and from [Aero for Android](mobile/README.md) over your home network. It is off by default. **Pair a phone** shows an address and a code that works once, for five minutes. If the phone can't connect, allow TCP port 18733 in the computer's firewall.
-- Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. **Devices & Plex → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
+- The AI coach is optional and works with Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Tell it how you feel in your own words before a ride, and Aero suggests a workout. Without a model ID, Aero picks a small model from your account. **Test the connection** shows the response time or a provider error. Remote providers receive what you write there. Local matching handles fallback and selects workouts.
+- Enter your personal Intervals.icu API key and select **Connect**. Leave **Update my profile** on to import your name, weight, max HR and resting HR along with wellness and recent activity summaries. You can also use **Import from Intervals.icu** under **Profile**. Aero checks VirtualRide before Ride and prefers indoor FTP within each sport. Missing or invalid values leave local settings intact. Today's wellness can fill missing weight and resting HR. Opening a workout cancels an unfinished refresh.
+- When an Intervals.icu key is configured, saving a ride also uploads it by default. Turn off **Upload my rides** to keep rides local. Use Calendar to upload past rides or retry failed uploads. Keys are kept in encrypted OS storage. The old browser profile is separate.
+- An **Aero account** is optional. It keeps your rides, plan, profile and imported workouts the same on every phone and computer. Sign in at the first start or in **Profile and settings → Account and sync**. API keys and paired devices never leave the computer. See [Account sync](docs/account-sync.md).
+- **Phone sync**, in the same place, copies rides and imported workouts to and from [Aero for Android](mobile/README.md) over your home network. It is off by default. **Pair a phone** shows an address and a code that works once, for five minutes. If the phone can't connect, allow TCP port 18733 in the computer's firewall.
+- Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. **Profile and settings → About → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
 
 ## Development
 
@@ -143,6 +152,12 @@ npm test
 python -m unittest discover -s tests
 npm start
 ```
+
+### Installers and releases
+
+`python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
+
+To release, set the version in `package.json`, then push a tag such as `v0.4.11`, or `v0.4.11-build.2` for a rebuild. GitHub builds and tests both systems and attaches all files to a draft release. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 
@@ -161,7 +176,7 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 ### Build a release
 
-Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v0.4.10/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
+Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v<version>/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
 From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
 

@@ -5,13 +5,13 @@ import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
-import { findWorkout } from "./training.mjs";
+import { findWorkout, rideKcal } from "./training.mjs";
 
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-export function ScheduleSheet({ workout, today, first, plans, library, onAdd, onClose }) {
-  const [day, setDay] = useState(first >= today ? first : today);
+export function ScheduleSheet({ workout, today, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(today);
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
@@ -49,14 +49,14 @@ export function ScheduleSheet({ workout, today, first, plans, library, onAdd, on
   );
 }
 
-const efforts = [
+export const efforts = [
   [2, "Easy"],
   [4, "Moderate"],
   [6, "Hard"],
   [8, "Very hard"],
   [10, "All out"],
 ];
-const causes = [
+export const causes = [
   ["sleep", "Sleep"],
   ["nutrition", "Fueling"],
   ["illness", "Illness"],
@@ -101,6 +101,10 @@ export function RideCompleteSheet({
         <div>
           <dt>TSS</dt>
           <dd>{ride.earnedTss ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>Calories</dt>
+          <dd>{rideKcal(ride.avgWatts, ride.elapsedSec) ?? "—"}</dd>
         </div>
       </dl>
       <div className="menu-rows">

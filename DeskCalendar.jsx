@@ -1,0 +1,363 @@
+// The desktop's Calendar: a month, a week, or the rides that were recorded.
+import React, { useMemo, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-react";
+import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
+import { ZONES } from "./IntervalProfileChart";
+import { addDaysStr } from "./planner.mjs";
+import { feltText } from "./StartSurvey.jsx";
+import { findWorkout, rideKcal } from "./training.mjs";
+
+const weekday = (key) => (new Date(key + "T12:00:00").getDay() + 6) % 7; // From Monday
+export const monday = (key) => addDaysStr(key, -weekday(key));
+export const weekOf = (key) => Array.from({ length: 7 }, (_, i) => addDaysStr(monday(key), i));
+const minutes = (seconds) => span(seconds / 60);
+const sum = (list, value) => list.reduce((n, item) => n + (value(item) || 0), 0);
+
+function RideMenu({ ride, busy, uploads, onExport }) {
+  const save = (label, format, close) => (
+    <Item
+      label={label}
+      disabled={busy}
+      onClick={() => {
+        close();
+        onExport(ride, false, format);
+      }}
+    />
+  );
+  return (
+    <Popover name={"Export " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
+      {(close) => (
+        <>
+          {save("Save FIT", "fit", close)}
+          {save("Save TCX", "tcx", close)}
+          {save("Save sensors (CSV)", "sensors", close)}
+          {save("Save ERG report (CSV)", "erg", close)}
+          {uploads && !ride.uploaded && (
+            <>
+              <hr />
+              <Item
+                label={ride.queued ? "Try the upload again" : "Upload to Intervals.icu"}
+                onClick={() => {
+                  close();
+                  onExport(ride, true);
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Popover>
+  );
+}
+
+const rideFacts = (r) => [
+  [Math.round(r.seconds / 60), "min"],
+  [r.tss, "TSS"],
+  [rideKcal(r.avgWatts, r.seconds), "kcal"],
+];
+
+function DayPanel({ day, today, ftp, menu, onStart, onChoose, onMove, onRemove }) {
+  const { key, plan, meta, rides, external } = day;
+  const past = key < today;
+  return (
+    <aside className="details" aria-label={longDay(key)}>
+      <small>
+        {longDay(key)}
+        {meta && plan && ` · ${meta.phase}, week ${meta.week}`}
+      </small>
+      {rides.map((r) => (
+        <div key={r.id} className="recorded">
+          <div className="line">
+            <h2 className="grow">
+              <Check size={18} strokeWidth={3} aria-label="Done:" /> {title(r)}
+            </h2>
+            {menu(r)}
+          </div>
+          <Numbers rows={rideFacts(r)} />
+        </div>
+      ))}
+      {external.map((r) => (
+        <div key={r.id}>
+          <h2>{r.name}</h2>
+          <small>
+            {["Intervals.icu", r.seconds && minutes(r.seconds), r.tss != null && r.tss + " TSS"].filter(Boolean).join(" · ")}
+          </small>
+        </div>
+      ))}
+      {plan && !(rides.length && past) && (
+        <>
+          <h2>{title(plan)}</h2>
+          <Bars intervals={plan.intervals} />
+          <Facts workout={plan} ftp={ftp} />
+          {key === today && (
+            <button type="button" className={rides.length ? "btn" : "btn go"} onClick={() => onStart(plan)}>
+              <Play size={16} fill="currentColor" /> Start ride
+            </button>
+          )}
+          {past ? (
+            <small>Not done</small>
+          ) : (
+            <div className="line">
+              <button type="button" className="btn" onClick={() => onChoose(key)}>
+                Change
+              </button>
+              <button type="button" className="btn" onClick={() => onMove(plan, key)}>
+                Move
+              </button>
+              <button type="button" className="btn" onClick={() => onRemove(key)}>
+                Remove
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {!plan && !rides.length && !external.length && <p className="sub">{past ? "No ride" : "Rest day"}</p>}
+      {!plan && !past && (
+        <button type="button" className="btn" onClick={() => onChoose(key)}>
+          Add a ride
+        </button>
+      )}
+    </aside>
+  );
+}
+
+export default function DeskCalendar({
+  at,
+  today,
+  ftp,
+  plans,
+  planMeta,
+  logs,
+  activities,
+  library,
+  fitness,
+  onStart,
+  onChoose,
+  onMove,
+  onRemove,
+  exportRide,
+  sending,
+  uploads,
+  onUploadAll,
+}) {
+  const [kept, keep] = useRemembered("calendarView", "month");
+  const [view, show] = useState(at?.view || kept);
+  const [selected, select] = useState(at?.day || today);
+  const [shown, setShown] = useState(50);
+  // A plan stretches some workouts to the ride length, so their ids aren't in the library.
+  const planned = useMemo(
+    () => new Map(Object.entries(plans).map(([key, id]) => [key, findWorkout(library, id)])),
+    [library, plans],
+  );
+  const day = (key) => ({
+    key,
+    plan: planned.get(key),
+    meta: planMeta?.dayMeta?.[key],
+    rides: logs.filter((l) => l.dateLabel === key),
+    external: activities.filter((l) => l.day === key),
+  });
+  const setView = (next) => {
+    show(next);
+    keep(next);
+  };
+  const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} />;
+  const [year, month] = selected.split("-").map(Number);
+  const first = selected.slice(0, 8) + "01";
+  const days = (
+    view === "week"
+      ? weekOf(selected)
+      : Array.from({ length: new Date(year, month, 0).getDate() }, (_, i) => addDaysStr(first, i))
+  ).map(day);
+  const move = (by) =>
+    select(
+      view === "week"
+        ? addDaysStr(selected, by * 7)
+        : new Date(Date.UTC(year, month - 1 + by, 1)).toISOString().slice(0, 10),
+    );
+  const waiting = logs.filter((l) => !l.uploaded).length;
+  const load = sum(days, (d) => d.plan?.tss);
+  const done = sum(days, (d) => sum(d.rides, (r) => r.tss));
+  const heading =
+    view === "rides"
+      ? "Rides"
+      : view === "week"
+        ? `${onDay(days[0].key, { month: "short", day: "numeric" })} – ${onDay(days[6].key, { month: "short", day: "numeric" })}`
+        : onDay(first, { month: "long", year: "numeric" });
+  const week = logs.filter((l) => l.dateLabel > addDaysStr(today, -7) && l.dateLabel <= today);
+
+  /** What a day shows in the month and in the week. */
+  function about({ key, plan, rides, external }) {
+    const name = plan ? title(plan) : rides.length ? title(rides[0]) : external[0]?.name;
+    const done = rides.length > 0 || external.length > 0;
+    return {
+      name,
+      done,
+      color: plan && ZONES[plan.zone].color,
+      label: [longDay(key), name || "no ride", done && "done"].filter(Boolean).join(", "),
+    };
+  }
+  return (
+    <>
+      <Head title={heading}>
+        {view !== "rides" && (
+          <>
+            <button type="button" className="btn" aria-label={"Previous " + view} onClick={() => move(-1)}>
+              <ChevronLeft size={17} />
+            </button>
+            <button type="button" className="btn" onClick={() => select(today)}>
+              Today
+            </button>
+            <button type="button" className="btn" aria-label={"Next " + view} onClick={() => move(1)}>
+              <ChevronRight size={17} />
+            </button>
+          </>
+        )}
+        <Tabs
+          label="View"
+          value={view}
+          options={[
+            ["month", "Month"],
+            ["week", "Week"],
+            ["rides", "Rides"],
+          ]}
+          onChange={setView}
+        />
+      </Head>
+      {view === "rides" ? (
+        <>
+          <div className="line">
+            <p className="sub grow">
+              Last 7 days: {week.length} {week.length === 1 ? "ride" : "rides"} · {minutes(sum(week, (l) => l.seconds))} ·{" "}
+              {sum(week, (l) => l.tss)} TSS
+              {fitness && <><br />{fitness}</>}
+            </p>
+            {uploads && waiting > 0 && (
+              <button type="button" className="btn" disabled={!!sending} onClick={onUploadAll}>
+                {sending ? "Uploading…" : `Upload ${waiting} ${waiting === 1 ? "ride" : "rides"}`}
+              </button>
+            )}
+          </div>
+          {!logs.length && <p className="sub">Your rides appear here.</p>}
+          <ul className="list rides">
+            {logs.slice(0, shown).map((r) => (
+              <li key={r.id}>
+                <span className="sub when">{shortDay(r.dateLabel)}</span>
+                <span className="mini">
+                  <Bars intervals={findWorkout(library, r.workoutId)?.intervals || []} />
+                </span>
+                <span className="grow">
+                  {title(r)}
+                  <small>
+                    {[
+                      r.avgWatts != null && r.avgWatts + " W",
+                      "Effort " + r.rpe + "/10",
+                      feltText(r),
+                      uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+                <Numbers rows={rideFacts(r)} />
+                {menu(r)}
+              </li>
+            ))}
+          </ul>
+          {logs.length > shown && (
+            <button type="button" className="btn more" onClick={() => setShown(shown + 50)}>
+              Show more
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="split">
+          <div>
+            {view === "month" ? (
+              <div className="month">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => (
+                  <small key={name}>{name}</small>
+                ))}
+                {Array.from({ length: weekday(first) }, (_, i) => (
+                  <div key={i} />
+                ))}
+                {days.map((d) => {
+                  const { name, done, color, label } = about(d);
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      data-day={d.key}
+                      aria-label={label}
+                      aria-pressed={d.key === selected}
+                      aria-current={d.key === today ? "date" : undefined}
+                      onClick={() => select(d.key)}
+                    >
+                      <span>
+                        {+d.key.slice(8)}
+                        {d.key === today && " Today"}
+                        {done && <Check size={15} strokeWidth={3} />}
+                      </span>
+                      {name && <b style={{ borderColor: color }}>{name}</b>}
+                    </button>
+                  );
+                })}
+                {Array.from({ length: 6 - weekday(days.at(-1).key) }, (_, i) => (
+                  <div key={"end" + i} />
+                ))}
+              </div>
+            ) : (
+              <ul className="list">
+                {days.map((d) => {
+                  const { name, done, label } = about(d);
+                  const seconds = sum(d.rides, (r) => r.seconds) || d.external[0]?.seconds;
+                  return (
+                    <li key={d.key}>
+                      <button
+                        type="button"
+                        data-day={d.key}
+                        aria-label={label}
+                        aria-pressed={d.key === selected}
+                        aria-current={d.key === today ? "date" : undefined}
+                        onClick={() => select(d.key)}
+                      >
+                        <span className="sub when">
+                          {onDay(d.key, { weekday: "short" })} {+d.key.slice(8)}
+                        </span>
+                        {name ? (
+                          <>
+                            <span className="mini">{d.plan && <Bars intervals={d.plan.intervals} />}</span>
+                            <span className="grow">
+                              {name} {done && <Check size={15} strokeWidth={3} />}
+                            </span>
+                            <span className="sub">{d.plan ? span(d.plan.durationMin) : seconds ? minutes(seconds) : ""}</span>
+                            {d.plan && <span className="sub amount">{d.plan.tss} TSS</span>}
+                          </>
+                        ) : (
+                          <span className="sub">Rest</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="sub totals">
+              {load} TSS planned · {done} done
+            </p>
+          </div>
+          <DayPanel
+            key={selected}
+            day={day(selected)}
+            today={today}
+            ftp={ftp}
+            menu={menu}
+            onStart={onStart}
+            onChoose={onChoose}
+            onMove={onMove}
+            onRemove={onRemove}
+          />
+        </div>
+      )}
+    </>
+  );
+}

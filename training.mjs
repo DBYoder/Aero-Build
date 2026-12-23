@@ -92,6 +92,20 @@ export function scoreWorkoutLevel(intervals, focusZone, ifVal, tss, sweetSpotSec
   return +Math.max(1.0, Math.min(10.0, raw)).toFixed(1);
 }
 
+/** Calories are an estimate: a rider burns about 1 kcal for each kJ at the pedals, because
+ * the body turns only about 24% of its energy into work. */
+const kcal = (joules) => Math.round(joules / 10_000) * 10;
+/** For a workout with this FTP, at `scale` percent of its intensity. A ramp test ends for
+ * most riders where FTP is 75% of the last minute, so its later steps don't count. */
+export const workoutKcal = (w, ftp, scale = 100) =>
+  kcal(
+    w.intervals
+      .filter((b) => !w.isRampTest || b.pctFtp <= 100 / 0.75)
+      .reduce((sum, b) => sum + b.durationSec * (b.pctFtp || 0), 0) * (ftp / 100) * (scale / 100),
+  );
+/** For a ride, or null without a power meter. */
+export const rideKcal = (avgWatts, seconds) => (avgWatts == null ? null : kcal(avgWatts * seconds));
+
 // Aerobic decoupling (Pa:Hr drift %) from 1 Hz [ms, watts, hr, ...] samples
 export function computeAerobicDecoupling(samples) {
   const valid = (samples || []).filter((s) => s[1] > 40 && s[2] > 60);

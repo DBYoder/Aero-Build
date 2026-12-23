@@ -63,7 +63,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `../platform.mjs`, `../back.mjs` | Whether this is the Android build, and who handles the Back button. |
 | `../AndroidShell.jsx` | App bar, navigation bar and rail, and sheets. |
 | `../MobileRide.jsx` | The ride screen. `WorkoutHUD.jsx` still holds all ride state. |
-| `../MobileToday.jsx`, `../MobileLibrary.jsx`, `../MobileCalendar.jsx`, `../MobilePlanner.jsx`, `../MobileDevices.jsx`, `../MobileProfile.jsx`, `../MobileSettings.jsx` | The other screens. The desktop's versions are in `App.jsx`, `Planner.jsx` and `Devices.jsx`. |
+| `../MobileToday.jsx`, `../MobileLibrary.jsx`, `../MobileCalendar.jsx`, `../MobilePlanner.jsx`, `../MobileDevices.jsx`, `../MobileProfile.jsx`, `../MobileSettings.jsx` | The other screens. The desktop's versions start with `Desk`, such as `DeskToday.jsx`. |
 | `../MobileDialogs.jsx` | Sheets for scheduling, finished rides and unfinished rides. |
 | `../Menu.jsx` | Rows for the screens above: a short label, the control beside it, and at most a few words below. |
 | `store.ts` | The on-device database (IndexedDB). A write saves every change or none. |

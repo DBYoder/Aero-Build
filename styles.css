@@ -18,50 +18,15 @@ input:focus-visible {
   outline: 2px solid #34d399;
   outline-offset: 3px;
 }
-main {
-  background:
-    radial-gradient(ellipse at 5% 0%, #10313170, transparent 520px),
-    radial-gradient(ellipse at 95% 24%, #1b294e60, transparent 620px);
-  background-attachment: fixed;
+.glass-2 {
+  border: 1px solid #ffffff29;
+  background: #141824;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 select option {
   background: #191f2b;
-}
-@media (min-width: 900px) and (max-height: 880px) {
-  .today {
-    padding-block: 14px;
-  }
-  .today > .glass-1 {
-    padding: 14px 18px;
-  }
-  .today > .glass-1 + .glass-1 {
-    margin-top: 14px;
-  }
-  .today > .glass-1 > * + * {
-    margin-top: 10px;
-  }
-  .today .wellness > div {
-    padding-block: 4px;
-  }
-  .today .hero h2 {
-    font-size: 1.55rem;
-    line-height: 1.15;
-  }
-  .today .hero-chart {
-    height: clamp(85px, calc(100vh - 640px), 152px) !important;
-  }
-  .today .hero button {
-    padding-block: 10px;
-  }
-}
-@media (max-width: 950px) {
-  .today .hero button {
-    font-size: 12px;
-  }
-}
-.sensor-row {
-  border-top: 1px solid #ffffff16;
-  padding-top: 0.75rem;
 }
 input[type="checkbox"] {
   accent-color: #34d399;
@@ -112,18 +77,6 @@ html[data-android] body {
 html[data-android] :is(input, textarea, .selectable) {
   user-select: text;
 }
-/* Solid surfaces. Blurred glass drops frames while scrolling on phones. */
-html[data-android] main {
-  background: none;
-}
-html[data-android] :is(.glass-1, .glass-2) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html[data-android] .glass-1 {
-  background: #12171f;
-  border-color: #ffffff0f;
-}
 html[data-android] .glass-2 {
   background: #1b222d;
 }
@@ -138,7 +91,7 @@ html[data-android] .field {
   min-height: 44px;
 }
 /* The page behind a dialog or a sheet stays where it is. */
-html[data-android]:has(.modal, .sheet, .welcome, dialog[open]) {
+html[data-android]:has(.sheet, .welcome, dialog[open]) {
   overflow: hidden;
 }
 html[data-android] [hidden] {
@@ -178,6 +131,11 @@ html[data-android] button:not(:disabled):active {
 .app-main > [data-pad-content] {
   padding-top: 8px;
   animation: screen-in 180ms ease-out;
+}
+@media (min-width: 900px) and (max-height: 880px) {
+  .hero-chart {
+    height: clamp(85px, calc(100vh - 640px), 152px) !important;
+  }
 }
 @keyframes screen-in {
   from {
@@ -419,25 +377,6 @@ html[data-android] .aero-quick::backdrop {
   background: #000000a6;
   backdrop-filter: none;
 }
-/* The dialogs in App.jsx become sheets too. */
-html[data-android] .modal {
-  padding: 0;
-  align-items: flex-end;
-  background: #000000a6;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  animation: fade-in 160ms;
-}
-html[data-android] .modal > div {
-  max-width: none;
-  max-height: calc(100dvh - var(--top) - 24px);
-  overflow-y: auto;
-  padding-bottom: calc(var(--bottom) + 20px);
-  border: 0;
-  border-radius: 28px 28px 0 0;
-  background: #0d1117;
-  animation: sheet-up 220ms cubic-bezier(0.2, 0, 0, 1);
-}
 html[data-android] .aero-quick > :last-child {
   padding-bottom: calc(var(--bottom) + 14px);
 }
@@ -509,18 +448,6 @@ html[data-android] .aero-quick > :last-child {
   }
   html[data-android] .quick-foot {
     padding: 8px 16px calc(var(--bottom) + 8px);
-  }
-  html[data-android] .modal {
-    align-items: stretch;
-    justify-content: flex-end;
-  }
-  html[data-android] .modal > div {
-    width: min(480px, 60vw);
-    max-height: none;
-    padding-top: calc(var(--top) + 20px);
-    padding-right: calc(var(--right) + 24px);
-    border-radius: 28px 0 0 28px;
-    animation-name: sheet-side;
   }
   .sheet-head {
     padding-top: calc(var(--top) + 8px);
@@ -1197,21 +1124,6 @@ html[data-android] .switch:checked {
   color: #94a3b8;
   font-size: 14px;
 }
-/* The desktop's Plan Builder. */
-.plan-screen {
-  display: grid;
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
-}
-.plan-screen .menu-foot {
-  bottom: 0;
-}
-@media (max-width: 899px) {
-  .plan-screen {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .week-bars {
   display: flex;
   align-items: flex-end;
@@ -1845,10 +1757,4 @@ html[data-android] .welcome-page {
     padding: 10px 4px;
     font-size: 14px;
   }
-}
-html:not([data-android]) :is(.feelings, .menu-rows) button:not(:disabled):hover {
-  background-color: #ffffff1f;
-}
-html:not([data-android]) .modal .menu-rows {
-  background: #ffffff0d;
 }

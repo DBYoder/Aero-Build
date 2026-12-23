@@ -39,10 +39,11 @@ try {
   await skipSetup(w);
   const click = (name) =>
     w.getByRole("button", { name, exact: true }).first().click();
-  await click("Settings");
+  await w.locator('[data-pad-page="settings"]').click();
+  await click("About");
   await click("Check for updates");
   await w
-    .getByText("Available on GitHub • " + expected, { exact: true })
+    .getByText("New version: " + expected, { exact: true })
     .waitFor();
   await w.evaluate(async () => {
     const saved = await window.aero.readProfile();
@@ -54,11 +55,11 @@ try {
   await w.evaluate(() => window.aero.ride(false, false));
   await click("Download update");
   await w
-    .getByText(/Verified and ready|Your installation is unchanged/)
+    .getByText(/Ready: |Your installation is unchanged/)
     .waitFor({ timeout: 90000 });
   assert.ok(
     await w
-      .getByText("Verified and ready • " + expected, { exact: true })
+      .getByText("Ready: " + expected, { exact: true })
       .isVisible(),
   );
   assert.equal(fs.readlinkSync(current), old);
@@ -66,7 +67,7 @@ try {
     "Ride guard and GitHub download verified. Current is still unchanged.",
   );
   await w.evaluate(() => window.aero.ride(true, false));
-  await click("Restart and update");
+  await click("Restart to update");
   await w.getByText("Finish your ride before updating.").waitFor();
   assert.equal(fs.readlinkSync(current), old);
   await w.evaluate(() => window.aero.ride(false, false));
@@ -83,7 +84,7 @@ try {
   );
   await Promise.all([
     app.waitForEvent("close", { timeout: 20000 }),
-    click("Restart and update"),
+    click("Restart to update"),
   ]);
   assert.equal(
     fs.readFileSync(join(current, ".release-tag"), "utf8"),

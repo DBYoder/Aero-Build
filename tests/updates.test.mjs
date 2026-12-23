@@ -5,14 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   activateRelease,
+  assetNames,
   managedInstall,
   installedRelease,
-  newerLinuxBuild,
+  installKind,
+  newerBuild,
   releaseAsset,
+  verify,
   verifyAndExtract,
 } from "../shell/desktop/updates.js";
 
-const name = "Aero-Linux-x64.tar.gz";
+const name = assetNames.folder;
 const tag = "v0.4.5-build.2";
 const asset = {
   name,
@@ -26,8 +29,10 @@ function temporary(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
-test("Only the offered Linux release with an uploaded, verifiable asset is accepted", () => {
-  assert.equal(releaseAsset(release, tag).size, 4);
+test("Only the offered release with an uploaded, verifiable asset is accepted", () => {
+  assert.equal(releaseAsset(release, tag, name).size, 4);
+  // Each kind of installation gets its own file.
+  assert.throws(() => releaseAsset(release, tag, assetNames.windows));
   for (const row of [
     { ...release, draft: true },
     { ...release, tag_name: "v0.4.5-build.3" },
@@ -38,7 +43,7 @@ test("Only the offered Linux release with an uploaded, verifiable asset is accep
       { size: 0 },
     ].map((x) => ({ ...release, assets: [{ ...asset, ...x }] })),
   ])
-    assert.throws(() => releaseAsset(row, tag));
+    assert.throws(() => releaseAsset(row, tag, name));
 });
 test("Truncated and corrupt downloads stop before extraction", async (t) => {
   const dir = temporary(t);
@@ -46,13 +51,40 @@ test("Truncated and corrupt downloads stop before extraction", async (t) => {
   await assert.rejects(verifyAndExtract(dir, tag, asset), /Incomplete/);
   fs.writeFileSync(join(dir, name), "bad!");
   await assert.rejects(verifyAndExtract(dir, tag, asset), /Digest mismatch/);
+  await assert.rejects(verify(join(dir, name), asset), /Digest mismatch/);
   assert.deepEqual(fs.readdirSync(dir), [name]);
 });
 test("A same-version rebuild is remembered and not offered again", (t) => {
   const dir = temporary(t);
   fs.writeFileSync(join(dir, ".release-tag"), tag);
   assert.equal(installedRelease(dir, "0.4.4"), "0.4.4");
-  assert.equal(newerLinuxBuild([release], installedRelease(dir, "0.4.5")), "");
+  assert.equal(newerBuild([release], installedRelease(dir, "0.4.5"), name), "");
+});
+test("Setup and the .deb know their release from the package", (t) => {
+  const dir = temporary(t);
+  assert.equal(installedRelease(dir, "0.4.5"), "0.4.5");
+  fs.mkdirSync(join(dir, "resources/app"), { recursive: true });
+  fs.writeFileSync(join(dir, "resources/app/package.json"), JSON.stringify({ release: tag }));
+  assert.equal(installedRelease(dir, "0.4.5"), tag);
+  assert.equal(installedRelease(dir, "0.4.6"), "0.4.6");
+  // The updater of a folder writes its own note, which counts first.
+  fs.writeFileSync(join(dir, ".release-tag"), "v0.4.5-build.3");
+  assert.equal(installedRelease(dir, "0.4.5"), "v0.4.5-build.3");
+});
+test("Only installed copies update themselves", (t) => {
+  const dir = temporary(t);
+  const list = join(dir, "aero-trainer.list");
+  const exe = join(fs.realpathSync(dir), "Aero");
+  fs.writeFileSync(exe, "");
+  const kind = (platform) => installKind(join(dir, "none"), exe, platform, list);
+  assert.deepEqual(["win32", "linux", "darwin"].map(kind), ["", "", ""]);
+  fs.writeFileSync(join(dir, "Uninstall Aero.exe"), "");
+  assert.equal(kind("win32"), "windows");
+  // A portable copy next to an installed .deb
+  fs.writeFileSync(list, "/opt/Aero Trainer/Aero\n");
+  assert.equal(kind("linux"), "");
+  fs.writeFileSync(list, "/.\n" + exe + "\n");
+  assert.equal(kind("linux"), "deb");
 });
 test("An unmanaged copy cannot activate a staged release", (t) => {
   const dir = temporary(t);

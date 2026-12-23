@@ -29,7 +29,7 @@ try {
     if (process.env.AERO_EXPECT_UPDATE) {
       await prev.getByRole("button", { name: "Settings", exact: true }).click();
       await prev.getByRole("button", { name: "Check for updates" }).click();
-      const message = "Available on GitHub • " + process.env.AERO_EXPECT_UPDATE;
+      const message = "New version: " + process.env.AERO_EXPECT_UPDATE;
       await prev
         .getByText(message, { exact: true })
         .waitFor({ timeout: 20000 });
@@ -63,17 +63,27 @@ try {
   const click = (name) =>
     w.getByRole("button", { name, exact: true }).first().click();
   const visible = (t) => w.getByText(t, { exact: false }).first().waitFor();
-  await visible("Today's Smart Coach");
+  const settings = async (group) => {
+    await w.locator('[data-pad-page="settings"]').click();
+    await w
+      .getByRole("group", { name: "Settings", exact: true })
+      .getByRole("button", { name: group, exact: true })
+      .click();
+  };
+  const icu = w.locator(".menu", { has: w.getByRole("heading", { name: "Intervals.icu" }) });
+  await w.getByRole("button", { name: "Start ride", exact: true }).waitFor();
   if (process.env.AERO_PREVIOUS) {
-    await visible("FTP 219W");
+    await settings("Profile");
+    const ftp = w.locator(".menu-row", { has: w.getByText("FTP", { exact: true }) }).locator("input");
+    assert.equal(await ftp.inputValue(), "219");
     assert.equal(
       (await w.evaluate(() => window.aero.readProfile())).plans["2027-02-03"],
       "custom",
     );
     console.log("Previous Linux build migrated profile and plan");
   }
-  await click("Settings");
   if (process.env.AERO_CHECK_UPDATES) {
+    await settings("About");
     await click("Check for updates");
     await visible("You’re up to date.");
     console.log("Private GitHub release check passed");
@@ -94,29 +104,58 @@ try {
     return r.fulfill({ json: { ftp: 310 } });
   });
   await w.route("**/api/upload", (r) => r.abort());
-  await w
-    .getByLabel("Intervals.icu API key", { exact: true })
-    .fill("test-icu-linux");
-  await click("Save to OS vault");
-  await visible("Saved on this device");
+  await settings("Connections");
+  await w.getByLabel("Use Intervals.icu").check();
+  await icu.getByLabel("API key").fill("test-icu-linux");
+  await icu.getByRole("button", { name: /^Connect/ }).click();
+  await visible("Fitness 31 · Fatigue 29");
   const vault = join(dir, "credentials.bin");
+  for (let n = 0; n < 40 && !existsSync(vault); n++) await w.waitForTimeout(100);
   assert.ok(!readFileSync(vault).includes("test-icu-linux"));
+  profiles = 0; // Connect reads the profile, the start of Aero doesn't.
   await w.reload();
-  await visible("71ms / 50");
+  await settings("Connections");
+  await visible("HRV 71 ms · Resting HR 50");
   assert.equal(profiles, 0);
   assert.ok(
     !readFileSync(join(dir, "rider-v1.json")).includes("test-icu-linux"),
   );
-  await click("Settings");
-  await click("Forget keys");
-  await visible("Stored keys removed");
-  assert.equal(existsSync(vault), false);
+  await click("Disconnect");
+  await w.getByText("HRV 71 ms").waitFor({ state: "detached" });
+  const keys = () => w.evaluate(async () => JSON.stringify(await window.aero.secrets()));
+  for (let n = 0; n < 40 && (await keys()).includes("test-icu-linux"); n++) await w.waitForTimeout(100);
+  assert.ok(!(await keys()).includes("test-icu-linux"));
   console.log(
-    "Encrypted persistence, startup refresh without profile writes and Forget keys passed",
+    "Encrypted persistence, startup refresh without profile writes and Disconnect passed",
   );
-  await w.getByLabel("Auto-start after").check();
-  await w.getByLabel("Auto-resume after").check();
-  await w.getByLabel("Start and resume signal").selectOption("rpm");
+  // The model that Connect finds is saved with the key.
+  await w.route("**/api/coach", (r) =>
+    r.fulfill({
+      json: r.request().postDataJSON().list
+        ? { models: ["large-model", "mini-model"] }
+        : { model: "mini-model", minutes: 45 },
+    }),
+  );
+  const coach = w.locator(".menu", { has: w.getByRole("heading", { name: "AI coach" }) });
+  await w.getByLabel("Use an AI coach").check();
+  await w.getByLabel("Service").selectOption("OpenAI");
+  await coach.getByLabel("API key").fill("test-coach-linux");
+  await coach.getByRole("button", { name: "Connect", exact: true }).click();
+  await visible("Connected • mini-model");
+  for (let n = 0; n < 40 && !(await keys()).includes("mini-model"); n++) await w.waitForTimeout(100);
+  const stored = JSON.parse(await keys());
+  assert.equal(stored.provider, "OpenAI");
+  assert.equal(stored.providers.OpenAI.key, "test-coach-linux");
+  assert.equal(stored.providers.OpenAI.model, "mini-model");
+  await coach.getByRole("button", { name: "Remove key" }).click();
+  for (let n = 0; n < 40 && (await keys()).includes("test-coach-linux"); n++) await w.waitForTimeout(100);
+  assert.ok(!(await keys()).includes("test-coach-linux"));
+  await w.getByLabel("Use an AI coach").uncheck();
+  console.log("The coach's key and model are saved and removed");
+  await settings("Ride");
+  await w.getByLabel("Start when I pedal").check();
+  await w.getByLabel("Resume when I pedal").check();
+  await w.getByLabel("Detect riding by").selectOption("rpm");
   const trackAudio = () =>
     w.evaluate(() => {
       window.tones = [];
@@ -127,7 +166,7 @@ try {
       };
     });
   await trackAudio();
-  await click("Preview three beeps");
+  await click("Test");
   await w.waitForTimeout(2350);
   const tones = await w.evaluate(() => window.tones);
   assert.deepEqual(
@@ -136,7 +175,7 @@ try {
   );
   assert.ok(tones.every((t) => t[1] === "running"));
   console.log("Audio preview emitted 3 tones in a running audio context");
-  await click("Today's Coach");
+  await w.locator('[data-pad-page="today"]').click();
   const initial = await w.evaluate(
     async () =>
       await (
@@ -173,18 +212,15 @@ try {
       return r.fulfill({ status: 400, json: { error: "Power signal lost" } });
     return r.fulfill({ json: state });
   });
-  await w
-    .getByRole("button", { name: /START WORKOUT/ })
-    .first()
-    .click();
+  await click("Start ride");
   await click("Skip");
   await visible("Auto-start • Cadence");
-  await w.getByRole("button", { name: "PAUSE", exact: true }).waitFor();
+  await w.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await w.waitForTimeout(1350);
   assert.ok(starts[0].at - first >= 9900);
-  await click("PAUSE");
+  await click("Pause");
   await visible("Auto-resume • Cadence");
-  await w.getByRole("button", { name: "PAUSE", exact: true }).waitFor();
+  await w.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await w.waitForTimeout(1100);
   assert.ok(starts[1].at - paused >= 4900);
   assert.deepEqual(
@@ -220,14 +256,14 @@ try {
     await record("put", saved);
   });
   await w.reload();
-  await visible("Interrupted ride");
+  await visible("Unfinished ride");
   await trackAudio();
   await click("Resume paused");
   await w
     .getByText(/^190\s*W$/)
     .first()
     .waitFor();
-  await click("PLAY");
+  await click("Resume");
   await w.waitForTimeout(5500);
   assert.deepEqual(
     await w.evaluate(() => window.tones.map((row) => row[0])),
@@ -236,7 +272,7 @@ try {
   console.log(
     "Recorded independent power and verified three scheduled interval tones in Web Audio",
   );
-  await click("PAUSE");
+  await click("Pause");
 } finally {
   await app?.close();
   rmSync(dir, { recursive: true, force: true });

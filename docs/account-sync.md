@@ -7,8 +7,8 @@ phone and computer.
 - `shared/account.ts`: what syncs, and the sync itself, for both apps
 - `shared/checks.ts`: what the apps accept from an account or a backup
 
-The account is optional. Riders sign in at the first start or in **Settings → Aero
-account**.
+The account is optional. Riders sign in at the first start or in the
+settings, under **Account and sync** on the computer and **Aero account** on Android.
 
 ## In the apps
 

@@ -1,0 +1,146 @@
+// Installs the Setup or .deb in release/, updates it from inside Aero, and removes it.
+// Only for a disposable computer. The "new release" comes from this test's own server.
+import { _electron as electron } from "playwright-core";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { noDownloads, skipSetup } from "./first-start.mjs";
+
+assert.ok(process.env.CI || process.env.AERO_DISPOSABLE, "This installs and removes Aero");
+const windows = process.platform === "win32";
+const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+const name = windows ? "Aero-Setup-x64.exe" : "Aero-Linux-x64.deb";
+const installer = fs.realpathSync(join("release", "v" + version, name));
+const dir = windows
+  ? join(process.env.LOCALAPPDATA, "Programs", "aero-trainer")
+  : "/opt/Aero Trainer";
+const exe = join(dir, windows ? "Aero.exe" : "Aero");
+const shortcut = windows
+  ? join(process.env.APPDATA, "Microsoft/Windows/Start Menu/Programs/Aero Trainer.lnk")
+  : "/usr/share/applications/Aero.desktop";
+const run = (file, ...args) => execFileSync(file, args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
+const root = (...args) => (process.getuid() ? run("sudo", ...args) : run(...args));
+const until = async (what, check, seconds = 90) => {
+  for (let i = 0; i < seconds * 4; i++) {
+    if (await check()) return;
+    await delay(250);
+  }
+  assert.fail("Waited for: " + what);
+};
+const running = () =>
+  windows
+    ? run("tasklist", "/FI", "IMAGENAME eq Aero.exe", "/FO", "CSV", "/NH").includes("Aero.exe")
+    : fs.readdirSync("/proc").some((id) => {
+        try {
+          return /^\d+$/.test(id) && fs.readlinkSync(`/proc/${id}/exe`).startsWith(exe);
+        } catch {
+          return false;
+        }
+      });
+const stop = () => {
+  try {
+    if (windows) run("taskkill", "/F", "/T", "/IM", "Aero.exe");
+    else run("pkill", "-f", exe);
+  } catch {}
+};
+
+// The installed files, before and after.
+if (windows) run(installer, "/S");
+else root("apt-get", "install", "--yes", installer);
+await until("the installed app", () => fs.existsSync(exe) && fs.existsSync(shortcut));
+await delay(windows ? 3000 : 0);
+if (!windows) assert.ok(fs.existsSync("/usr/lib/udev/rules.d/70-aero-ant.rules"));
+// desktop/updates.ts knows an installed copy by this file.
+if (windows) assert.deepEqual(fs.readdirSync(dir).filter((x) => /uninstall/i.test(x)), ["Uninstall Aero.exe"]);
+stop();
+console.log("Installed", exe);
+
+// A newer release, which is the same file.
+const tag = "v99.0.0";
+const repo = JSON.parse(fs.readFileSync(join(dir, "resources/app/package.json"), "utf8")).releases || "VirgilOvid/Aero-Build";
+const bytes = fs.readFileSync(installer);
+const digest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
+let served = bytes;
+const row = { tag_name: tag, assets: [{ name, state: "uploaded", size: bytes.length, digest }] };
+const asked = [];
+const server = createServer((req, res) => {
+  const { pathname } = new URL(req.url, "http://localhost");
+  asked.push(pathname);
+  if (pathname === `/repos/${repo}/releases`) return res.end(JSON.stringify([row]));
+  if (pathname === `/repos/${repo}/releases/tags/${tag}`) return res.end(JSON.stringify(row));
+  if (pathname === `/${repo}/releases/download/${tag}/${name}`) return res.end(served);
+  res.writeHead(404).end();
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+
+const profile = fs.mkdtempSync(join(tmpdir(), "aero-installed-"));
+const env = {
+  ...process.env,
+  AERO_TEST: profile,
+  AERO_MEDIA_FIXTURE: "1",
+  AERO_RELEASES: "http://127.0.0.1:" + server.address().port,
+};
+if (!windows) {
+  // Nobody can type a password here.
+  const bin = join(profile, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(join(bin, "pkexec"), '#!/bin/sh\n[ "$(id -u)" = 0 ] && exec "$@"\nexec sudo "$@"\n', { mode: 0o755 });
+  env.PATH = bin + delimiter + env.PATH;
+}
+const args = windows ? ["--mute-audio"] : ["--ozone-platform=x11", "--disable-gpu", "--mute-audio"];
+// Only for root in a container
+if (process.env.AERO_NO_SANDBOX) args.push("--no-sandbox");
+const app = await electron.launch({ executablePath: exe, args, env, chromiumSandbox: !process.env.AERO_NO_SANDBOX, timeout: 60000 });
+const pause = 60000;
+try {
+  await noDownloads(app);
+  const w = await app.firstWindow();
+  w.setDefaultTimeout(pause);
+  await skipSetup(w);
+  const button = (label) => w.getByRole("button", { name: label, exact: true }).first();
+  await button("Update to " + tag).waitFor();
+  assert.ok(asked.includes(`/repos/${repo}/releases`), asked.join(" "));
+
+  // A damaged download is refused, and Aero stays as it is.
+  served = Buffer.from(bytes);
+  served[served.length >> 1] ^= 1;
+  await button("Update to " + tag).click();
+  await w.getByText(/Update verification failed.*Your installation is unchanged/).first().waitFor();
+  served = bytes;
+
+  // Not during a ride.
+  await w.evaluate(() => window.aero.ride(true, false));
+  await button("Update to " + tag).click();
+  await w.getByText("Finish your ride before updating.").first().waitFor();
+  await w.evaluate(() => window.aero.ride(false, false));
+
+  await button("Update to " + tag).click();
+  await button("Restart to update").waitFor();
+  const before = fs.statSync(exe).ctimeMs;
+  // Without the arguments of this test, as Aero starts again by itself.
+  await app.evaluate((_, args) => void process.argv.splice(1, process.argv.length, ...args), args);
+  await Promise.all([
+    app.waitForEvent("close", { timeout: 120000 }),
+    button("Restart to update").click(),
+  ]);
+  await until("the new files", () => fs.existsSync(exe) && fs.statSync(exe).ctimeMs > before, 120);
+  await until("Aero to open again", running, 60);
+  console.log("Updated from inside Aero, and it opened again");
+  await delay(4000);
+  assert.ok(running(), "Aero is still open");
+} finally {
+  await app.close().catch(() => {});
+  stop();
+  server.close();
+}
+
+if (windows) run(join(dir, "Uninstall Aero.exe"), "/S");
+else root("apt-get", "remove", "--yes", "aero-trainer");
+await until("the removal", () => !fs.existsSync(exe) && !fs.existsSync(shortcut));
+assert.ok(fs.existsSync(join(profile, "rider-v1.json")), "The profile stays");
+console.log("Removed");

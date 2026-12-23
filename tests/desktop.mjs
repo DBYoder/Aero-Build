@@ -88,6 +88,17 @@ try {
   const desk = await w.evaluate(() => window.aero.displays());
   const b = (name) => w.getByRole("button", { name }).first();
   const waitText = (t) => w.getByText(t, { exact: false }).first().waitFor();
+  const open = (page) => w.locator(`[data-pad-page="${page}"]`).first().click();
+  /** One group of the settings. */
+  const settings = async (group) => {
+    await open("settings");
+    await w
+      .getByRole("group", { name: "Settings", exact: true })
+      .getByRole("button", { name: group, exact: true })
+      .click();
+  };
+  const part = (title) => w.locator(".menu", { has: w.getByRole("heading", { name: title }) });
+  const savedRider = () => w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")));
   const key = async (name, modifiers = []) => {
     await app.evaluate(
       ({ BrowserWindow }, args) => {
@@ -157,7 +168,7 @@ try {
   await setup.getByLabel("FTP").fill("245");
   await shot("setup-ftp");
   await next("Continue");
-  const rider = await w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")));
+  const rider = await savedRider();
   assert.deepEqual(
     [rider.name, rider.weightKg, rider.ftp, rider.saved, rider.imperial, rider.maxHr],
     ["Ada", 68.5, 245, true, false, 184],
@@ -188,8 +199,7 @@ try {
   await setup.waitFor({ state: "detached" });
   const seen = async () => await w.locator("main").innerText();
   assert.doesNotMatch(await seen(), /HRV|Sleep/);
-  await click("Settings");
-  await waitText("Controller & keyboard");
+  await settings("Account and sync");
   const own = w.getByRole("region", { name: "Aero account" });
   await own.getByLabel("Email").fill(" Ada@Example.com ");
   await own.getByLabel("Password").fill("correct horse battery");
@@ -205,43 +215,79 @@ try {
   await own.getByRole("button", { name: "Back", exact: true }).click();
   await own.getByRole("button", { name: /^Sign out Your rides/ }).click();
   await own.getByText("I have one").waitFor();
-  assert.equal(await w.getByLabel(/Auto-sync completed workouts/).count(), 0);
+  await settings("Connections");
+  assert.equal(await w.getByLabel("Upload my rides").count(), 0);
   await w.getByLabel("Use an AI coach").uncheck();
-  assert.equal(await w.getByLabel("Coach provider").count(), 0);
-  await click("Today's Coach");
-  assert.equal(await w.getByRole("button", { name: "API Keys & Sync" }).count(), 0);
-  await click("Settings");
+  assert.equal(await w.getByLabel("Service").count(), 0);
+  // With both off, neither fitness numbers nor a coach. The plan stays.
+  const page = async () => await w.locator("body").innerText();
+  const FITNESS = /CTL|ATL|TSB|HRV|Sleep|Readiness|Fitness \d|Fatigue|Form [+\d-]/i;
+  await open("today");
+  assert.doesNotMatch(await page(), FITNESS);
+  assert.doesNotMatch(await page(), /coach|API Keys/i);
+  assert.match(await seen(), /This week\s+Make a plan/);
+  assert.match(await seen(), /\d+ kcal/);
+  await shot("today-both-off");
+  await open("calendar");
+  await click("Rides");
+  await waitText("Your rides appear here.");
+  assert.doesNotMatch(await page(), FITNESS);
+  assert.doesNotMatch(await page(), /Intervals\.icu/);
+  await click("Month");
+  await settings("Connections");
   await w.getByLabel("Use an AI coach").check();
+  await w.getByLabel("Service").waitFor();
+  assert.doesNotMatch(await page(), FITNESS);
+  assert.equal(await w.getByLabel("API key").count(), 0);
   await w.getByLabel("Use Intervals.icu").check();
-  await click("Today's Coach");
-  assert.match(await seen(), /HRV/);
+  await w.getByLabel("Use an AI coach").uncheck();
+  await w.getByLabel("Upload my rides").waitFor();
+  assert.equal(await w.getByLabel("API key").count(), 1);
+  assert.equal(await w.getByLabel("Service").count(), 0);
+  await shot("connections-only-intervals");
+  await open("today");
+  assert.doesNotMatch(await page(), /coach/i);
+  await settings("Connections");
+  await w.getByLabel("Use an AI coach").check();
+  await open("today");
   await shot("today");
-  await clickWait(w, "Open Plex");
+  const plex = w.getByLabel("Open Plex", { exact: true });
+  await plex.waitFor();
   await navigate("back");
-  await waitText("Controller & keyboard");
-  const enablePlex = w.getByLabel("Enable secondary Plex screen", {
-    exact: true,
-  });
+  const focused = () => w.locator(":focus").innerText();
+  assert.equal(await focused(), "Profile");
+  const down = async (label, most) => {
+    for (let n = 0; n < most && (await focused()) !== label; n++) await navigate("down");
+    assert.equal(await focused(), label);
+  };
+  await down("Screens and Plex", 4);
+  await navigate("a");
+  const enablePlex = w.getByLabel("Use a second screen for Plex");
+  for (let n = 0; n < 3; n++) await navigate("down");
   assert.equal(
     await enablePlex.evaluate((el) => document.activeElement === el),
     true,
   );
   await navigate("a");
-  await clickWait(w, "Plex off");
+  await w.getByLabel("Plex screen").waitFor({ state: "detached" });
+  assert.equal(await w.getByRole("button", { name: "Open Plex" }).count(), 0);
   await navigate("a");
-  await clickWait(w, "Open Plex");
+  await w.getByLabel("Plex screen").waitFor();
   await navigate("down");
-  assert.ok(
-    await w
-      .getByLabel(/Auto-sync completed workouts/)
-      .evaluate((el) => document.activeElement === el),
+  assert.equal(await focused(), "Open Plex");
+  await navigate("b");
+  assert.equal(
+    await w.locator(":focus").getAttribute("data-pad-page"),
+    "settings",
   );
-  await navigate("down");
-  assert.equal(await w.locator(":focus").innerText(), "Open FIT folder");
-  await navigate("down");
+  await navigate("a");
+  await down("Controls", 4);
+  await navigate("a");
+  await down("Controller", 12);
+  await navigate("a");
   for (
     let n = 0;
-    n < 5 &&
+    n < 25 &&
     (await w.locator(":focus").getAttribute("aria-label")) !== "First button";
     n++
   )
@@ -250,21 +296,32 @@ try {
     await w.locator(":focus").getAttribute("aria-label"),
     "First button",
   );
+  await shot("pad-focus");
   await navigate("b");
-  assert.equal(
-    await w.locator(":focus").getAttribute("data-pad-page"),
-    "settings",
-  );
   await navigate("lb");
-  await clickWait(w, "Save profile");
-  await click("Workout Library");
-  await w.getByLabel("Workout source").selectOption("Trainer tests");
+  await clickWait(w, "Add a sensor");
+  assert.equal(await focused(), "Add a sensor");
+  // B closes a small menu, and leaves the page alone.
+  await navigate("lb");
+  await click("More");
+  await navigate("down");
+  assert.equal(await focused(), "Suggested today");
+  await navigate("b");
+  await w.getByText("Suggested today").waitFor({ state: "detached" });
+  assert.equal(await focused(), "More");
+  await open("library");
+  const menu = (name) => w.getByRole("button", { name }).first();
+  const shut = () => w.keyboard.press("Escape");
+  await click("More");
+  await w.getByLabel("Source").selectOption("Trainer tests");
   for (const minutes of [15, 30, 45])
     await waitText("Trainer Check " + minutes);
-  await click("Show all");
+  await shot("library-more");
+  await shut();
+  await click("Clear filters");
   const slider = (name) => w.getByRole("slider", { name, exact: true });
-  const duration = slider("Duration"),
-    stress = slider("Training stress"),
+  const duration = slider("Length"),
+    stress = slider("Training load (TSS)"),
     level = slider("Level");
   const changeRange = async (el, n) =>
     el.evaluate((control, v) => {
@@ -274,44 +331,57 @@ try {
       ).set.call(control, String(v));
       control.dispatchEvent(new Event("input", { bubbles: true }));
     }, n);
-  for (const el of [duration, stress, level])
-    assert.equal(await el.getAttribute("aria-valuetext"), "Off");
+  await click("Level");
+  assert.equal(await level.getAttribute("aria-valuetext"), "Any");
+  await changeRange(level, 4);
+  assert.equal(await level.getAttribute("aria-valuetext"), "4 ± 1");
+  await shut();
+  await click("Length");
+  assert.equal(await duration.getAttribute("aria-valuetext"), "Any");
   await changeRange(duration, 15);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≤ 15 min");
   await changeRange(duration, 60);
   assert.equal(await duration.getAttribute("aria-valuetext"), "60 ± 15 min");
   await changeRange(duration, 180);
   assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
+  await shut();
+  await click("More");
+  assert.equal(await stress.getAttribute("aria-valuetext"), "Any");
   await changeRange(stress, 60);
-  await changeRange(level, 4);
-  await w.getByText("Minimums & exact ranges").click();
-  await w.getByLabel("Minimum TSS").fill("41");
+  await w.getByText("Exact range").click();
+  const minimum = w.getByLabel("Minimum training load");
+  await minimum.fill("41");
   await changeRange(stress, 15);
-  assert.equal(await w.getByLabel("Minimum TSS").inputValue(), "");
-  assert.equal(await level.getAttribute("aria-valuetext"), "4 ± 1");
-  assert.equal(await duration.getAttribute("aria-valuetext"), "≥ 3 h");
-  await w.getByText("Minimums & exact ranges").click();
-  await click("Show all");
+  assert.equal(await minimum.inputValue(), "");
+  await shut();
+  // The buttons say what is set.
+  assert.equal(await menu(/^Level/).innerText(), "Level 4 ± 1");
+  assert.equal(await menu(/^Length/).innerText(), "≥ 3 h");
+  await click("Clear filters");
+  assert.equal(await menu(/^Length/).innerText(), "Length");
   await w
     .getByLabel("Search workouts")
     .fill("45 min threshold or longer Sweet Spot");
   await waitText("Longer first");
   await shot("library");
-  await click("Show all");
+  await click("Clear filters");
   if (process.env.AERO_CATALOG) {
+    await click("Length");
     await changeRange(duration, 105);
+    await shut();
     const rideCards = w.locator("[data-workout-seconds]");
     await rideCards.first().waitFor();
     for (const card of await rideCards.all())
       assert.equal(await card.getAttribute("data-workout-seconds"), "6300");
-    await click("Show all");
+    await click("Clear filters");
     await w
       .getByLabel("Search workouts")
       .fill("an hour thirty threshold effort");
     await waitText("Target 90 min · Threshold");
+    await rideCards.first().click();
     await waitText("min in Threshold");
-    await click("Alternatives");
-    for (const kind of ["Similar", "Easier", "Harder", "Shorter", "Longer"]) {
+    await click("Similar");
+    for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
       await click(kind);
       assert.equal(
         await w
@@ -322,27 +392,26 @@ try {
     }
     await click("Back to results");
     await waitText("Target 90 min · Threshold");
+    await click("Clear filters");
   }
-  await click("Show all");
-  await click("Today's Coach");
+  await open("today");
   // The question before a ride. An easier ride is one tap away.
   const survey = w.getByRole("dialog", { name: "How do you feel?" });
-  await b(/START WORKOUT/).click();
+  await click("Start ride");
   await survey.waitFor();
   assert.equal(await survey.getByLabel("Tell your coach").count(), 0);
   await w.keyboard.press("Escape");
   await survey.waitFor({ state: "detached" });
-  await b(/START WORKOUT/).click();
+  await click("Start ride");
   await survey.getByRole("button", { name: "Tired" }).click();
   await shot("tired");
   await survey.getByRole("button", { name: /^Ride at 90%/ }).click();
-  await waitText("WAITING FOR POWER");
+  await waitText("Waiting for power");
   await waitText("90%");
   await key("Q");
   await click("Exit workout");
   await click("Confirm end");
-  await click("Settings");
-  await waitText("Controller & keyboard");
+  await settings("Account and sync");
   const panel = w.getByRole("region", { name: "Aero account" });
   await panel.getByLabel("Email").fill(" Ada@Example.com ");
   await panel.getByLabel("Password").fill("correct horse battery");
@@ -373,6 +442,7 @@ try {
   await shot("account-new");
   await panel.getByRole("button", { name: "I have one" }).click();
   await shot("settings");
+  await settings("Controls");
   await click("Workout Play / pause shortcut");
   await w.keyboard.press("Control+KeyJ");
   await w.waitForTimeout(200);
@@ -392,14 +462,16 @@ try {
   await w.waitForTimeout(150);
   assert.equal((await config()).workoutKeys.playPause, "Space");
   assert.equal((await config()).htpcMap.a, "select");
-  await click("Today's Coach");
+  await open("today");
   await click("Connect devices");
   await waitText("Trainer not connected");
   await shot("devices");
+  await click("Choose sources");
   assert.equal(
     await w.getByLabel("Power source", { exact: true }).inputValue(),
     "trainer",
   );
+  await settings("Screens and Plex");
   await click("Open Plex");
   await w.waitForTimeout(1550);
   const initial = await windows();
@@ -409,13 +481,13 @@ try {
     // With Workout set to Auto, explicitly selecting the primary output for
     // media must move the workout out of the way.
     await w
-      .getByLabel("Media display", { exact: true })
+      .getByLabel("Plex screen", { exact: true })
       .selectOption(initial["Aero Trainer"]);
     await w.waitForTimeout(1750);
     const swapped = await windows();
     assert.equal(swapped["Aero Trainer"], initial["Aero Media"]);
     assert.equal(swapped["Aero Media"], initial["Aero Trainer"]);
-    await click("Swap displays");
+    await click("Swap screens");
     await w.waitForTimeout(1500);
     assert.deepEqual(await windows(), initial);
   }
@@ -438,19 +510,28 @@ try {
     }, 100);
     await v.play();
   });
-  await click("Athlete Profile");
+  await settings("Profile");
   await click("Imperial");
-  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "151");
-  await w.locator('[name="weightKg"]').fill("175");
-  await w.locator("form button").last().click();
+  // The unit is part of the label.
+  const field = (label) =>
+    w.locator(".menu-row", { has: w.getByText(label, { exact: true }) }).locator("input");
+  const holds = async (label, value) => {
+    for (let n = 0; n < 40 && (await field(label).inputValue()) !== value; n++) await w.waitForTimeout(50);
+    assert.equal(await field(label).inputValue(), value);
+  };
+  await holds("Weight", "151");
+  await field("Weight").fill("175");
+  await field("Weight").press("Enter");
   await click("Metric");
-  assert.equal(await w.locator('[name="weightKg"]').inputValue(), "79.4");
+  await holds("Weight", "79.4");
   await click("Imperial");
   await shot("profile");
-  await click("Today's Coach");
-  await click("API Keys & Sync");
-  await w.getByLabel("Coach provider").selectOption("Gemini");
-  await click("Test connection");
+  await settings("Connections");
+  const coach = part("AI coach"),
+    icu = part("Intervals.icu");
+  await w.getByLabel("Service").selectOption("Gemini");
+  const test = () => coach.getByRole("button", { name: /^(Connect|Test the connection)$/ }).click();
+  await test();
   await waitText("Enter your Gemini API key");
   // Exercise delayed, successful and failed provider results entirely locally.
   let releaseResponse;
@@ -475,20 +556,21 @@ try {
       json: { model: "test-model", focus: "sweet", minutes: 45 },
     });
   });
-  await w.getByLabel("Gemini API key").fill("fixture-key");
-  await w.getByLabel("Model ID").fill("old-model");
+  await coach.getByLabel("API key").fill("fixture-key");
+  await coach.getByLabel("Model").fill("old-model");
   const probeStarted = w.waitForRequest("**/api/coach");
-  await click("Test connection");
+  await test();
   await probeStarted;
-  await w.getByLabel("Model ID").fill("test-model");
-  await click("Test connection");
+  await coach.getByLabel("Model").fill("test-model");
+  await test();
   await waitText(/Connected • test-model • 45 min • \d+ ms/);
   oldProbe.resolve();
   await w.waitForTimeout(150);
   assert.doesNotMatch(await body(), /Connected • old-model/);
   await waitText("Connected • test-model");
   // The rider can also tell the coach. A failure still finds a workout.
-  await b(/START WORKOUT/).click();
+  await open("today");
+  await click("Start ride");
   const tell = async (note) => {
     await survey.getByLabel("Tell your coach").fill(note);
     await survey.getByRole("button", { name: "Ask", exact: true }).click();
@@ -516,26 +598,32 @@ try {
       json: { name: "Fixture Rider", ftp: 235, weightKg: 80, maxHr: 190 },
     });
   });
-  await w
-    .getByLabel("Intervals.icu API key", { exact: true })
-    .fill("fixture-icu");
-  const updateProfile = w.getByLabel("Update athlete profile and suggest FTP");
+  await settings("Connections");
+  await icu.getByLabel("API key").fill("fixture-icu");
+  const updateProfile = w.getByLabel("Update my profile");
   await updateProfile.uncheck();
-  await click("Refresh Intervals.icu");
+  const refresh = () => icu.getByRole("button", { name: /^(Connect|Import now)/ }).click();
+  await refresh();
   await waitText("Wellness refreshed");
-  await waitText("60ms / 52");
-  await waitText("7h");
+  await waitText("Fitness 40 · Fatigue 61");
+  await waitText("HRV 60 ms · Resting HR 52");
+  await waitText("Sleep 7 h");
+  await shot("connections");
   assert.equal(athleteCalls, 0);
   await updateProfile.check();
-  await click("Refresh Intervals.icu");
+  await refresh();
   await waitText("FTP unchanged • 235 W");
+  await open("calendar");
+  await click("Rides");
+  await waitText("Fitness 40 · Fatigue 61");
+  await click("Month");
+  await open("today");
   await waitText("Recent load is above baseline");
-  await click("Athlete Profile");
-  const field = (name) => w.locator(`input[name="${name}"]`).inputValue();
-  assert.equal(await field("name"), "Fixture Rider");
-  assert.equal(await field("ftp"), "200");
-  await click("Plan Builder");
-  // Without a plan, the Plan Builder asks step by step.
+  await settings("Profile");
+  await holds("Name", "Fixture Rider");
+  await holds("FTP", "200");
+  await open("planner");
+  // Without a plan, the Plan page asks step by step.
   const planSetup = w.getByRole("dialog", { name: "Make a plan" });
   const nextStep = () => planSetup.getByRole("button", { name: "Continue" }).click();
   await planSetup.getByLabel("Start", { exact: true }).fill("");
@@ -558,68 +646,84 @@ try {
   await shot("plan-review");
   await planSetup.getByRole("button", { name: "See every week" }).click();
   // The same settings, and importing the profile doesn't change the FTP by itself.
-  const draft = w.locator(".menu-row", { hasText: "FTP" }).locator("input.menu-input").first();
+  const fitness = async () => {
+    await click("Step by step");
+    await nextStep();
+    await nextStep();
+    return planSetup.locator(".menu-row", { hasText: "FTP" }).locator("input.menu-input").first();
+  };
+  const seeWeeks = async () => {
+    await nextStep();
+    await planSetup.getByRole("button", { name: "See every week" }).click();
+  };
+  let draft = await fitness();
   await draft.fill("215");
   await draft.blur();
+  await seeWeeks();
+  await click("More settings");
   await b(/^Import from Intervals\.icu/).click();
-  await w.getByRole("button", { name: /Use 235 W/ }).waitFor();
   await w.waitForFunction(() => !document.body.innerText.includes("Importing…"));
+  await waitText("FTP unchanged • 235 W");
+  await shot("plan-more");
+  await w.keyboard.press("Escape");
   assert.equal(athleteCalls, 2);
+  draft = await fitness();
+  await planSetup.getByRole("button", { name: /Use 235 W/ }).waitFor();
   assert.equal(await draft.inputValue(), "215");
   await draft.fill("200");
   await draft.blur();
+  await seeWeeks();
   await shot("plan-builder");
   await click("Add to calendar");
-  await waitText("Edit Training Plan");
+  await waitText("workouts added");
+  await open("planner");
+  await clickWait(w, "Edit plan");
+  await shot("plan");
   const planned = await w.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("aero:plans"))));
   assert.deepEqual([...new Set(planned.map((d) => new Date(d + "T12:00").getDay()))].sort(), [2, 4, 6]);
-  await click("Athlete Profile");
-  assert.equal(await field("ftp"), "200");
-  await click("Use Intervals.icu FTP (235 W)");
-  assert.equal(await field("ftp"), "235");
-  assert.equal(await field("weightKg"), "176.4");
-  assert.equal(await field("maxHr"), "190");
-  assert.equal(await field("restingHr"), "52"); // Daily wellness fills the missing profile value.
-  await click("Today's Coach");
-  await w.getByLabel("Intervals.icu API key", { exact: true }).fill("");
-  await w
-    .getByText("Wellness refreshed", { exact: false })
-    .waitFor({ state: "hidden" });
+  await settings("Profile");
+  await holds("FTP", "200");
+  await b(/^Use 235 W/).click();
+  await holds("FTP", "235");
+  await holds("Weight", "176.4");
+  await holds("Max heart rate", "190");
+  await holds("Resting heart rate", "52"); // Daily wellness fills the missing profile value.
+  await settings("Connections");
+  await icu.getByRole("button", { name: "Disconnect" }).click();
+  await w.getByText("Wellness refreshed").waitFor({ state: "hidden" });
+  assert.equal(await icu.getByLabel("API key").inputValue(), "");
+  assert.doesNotMatch(await page(), FITNESS);
   assert.doesNotMatch(
     await w.evaluate(() => JSON.stringify(localStorage)),
     /fixture-key|fixture-icu/,
   );
-  await click("Forget keys");
-  await waitText("Stored keys removed");
-  assert.equal(await w.getByLabel("Coach provider").inputValue(), "Local");
-  await w.getByLabel("Coach provider").selectOption("Gemini");
-  assert.equal(await w.getByLabel("Gemini API key").inputValue(), "");
-  await w.getByLabel("Coach provider").selectOption("Local");
+  await coach.getByRole("button", { name: "Remove key" }).click();
+  assert.equal(await w.getByLabel("Service").inputValue(), "Local");
+  await w.getByLabel("Service").selectOption("Gemini");
+  assert.equal(await coach.getByLabel("API key").inputValue(), "");
+  await w.getByLabel("Service").selectOption("Ollama");
+  // Nothing of the keys is left on the computer.
+  await w.waitForFunction(
+    async () => !/fixture-key|fixture-icu/.test(JSON.stringify(await window.aero.secrets())),
+  );
   // A slow refresh may still be pending when the rider launches a workout.
   const lateProfile = Promise.withResolvers();
   await w.route("**/api/athlete", async (r) => {
     await lateProfile.promise;
     return r.fulfill({ json: { ftp: 315 } });
   });
-  await w
-    .getByLabel("Intervals.icu API key", { exact: true })
-    .fill("fixture-icu");
+  await icu.getByLabel("API key").fill("fixture-icu");
   const started = w.waitForRequest("**/api/athlete");
-  await click("Refresh Intervals.icu");
+  await refresh();
   await started;
-  await click("API Keys & Sync");
-  await b(/START WORKOUT/).click();
+  await open("today");
+  await click("Start ride");
   await survey.getByRole("button", { name: "Great" }).click();
-  await waitText("WAITING FOR POWER");
+  await waitText("Waiting for power");
   lateProfile.resolve();
   await waitText("FTP 235W");
-  assert.equal(
-    await w.evaluate(
-      () => JSON.parse(localStorage.getItem("aero:profile")).ftp,
-    ),
-    235,
-  );
-  await click("PLAY");
+  assert.equal((await savedRider()).ftp, 235);
+  await click("Start");
   await waitText("Open Quick settings");
   await shot("no-signal");
   await key("Q");
@@ -627,7 +731,10 @@ try {
   await shot("quick");
   await click("Exit workout");
   await click("Confirm end");
-  await b(/START WORKOUT/).waitFor();
+  await clickWait(w, "Start ride");
+  await settings("Connections");
+  await icu.getByRole("button", { name: "Disconnect" }).click();
+  await open("today");
   console.log(
     "no sensor path, profiles, unconfigured Gemini, media platform isolation passed",
   );
@@ -689,12 +796,12 @@ try {
       await r.fulfill({ json: state });
     });
   }
-  await b(/START WORKOUT/).click();
+  await click("Start ride");
   await survey.getByRole("button", { name: "Skip" }).click();
-  await waitText(/Current power/i);
+  await waitText(/^Power/);
   await waitText(/^177\s*W$/);
-  await click("PLAY");
-  await clickWait(w, "PAUSE");
+  await click("Start");
+  await clickWait(w, "Pause");
   await w.waitForTimeout(1200);
   await shot("ride");
   await key("Tab", ["shift"]);
@@ -723,21 +830,17 @@ try {
   await w.waitForTimeout(250);
   assert.equal(calls.at(-1), null);
   await navigate("rb", true);
-  assert.ok(
-    await w
-      .getByLabel("Interval countdown sounds")
-      .evaluate((el) => document.activeElement === el),
-  );
-  await navigate("a", true);
-  assert.equal(
-    await w.getByLabel("Interval countdown sounds").isChecked(),
-    false,
-  );
-  await navigate("down", true);
+  const smoothing = w.getByLabel("Power shown");
+  assert.ok(await smoothing.evaluate((el) => document.activeElement === el));
   await navigate("right", true);
-  assert.equal(await w.getByLabel("Power display").inputValue(), "3");
+  assert.equal(await smoothing.inputValue(), "3");
+  await navigate("down", true);
+  const sounds = w.getByLabel("Countdown sounds");
+  assert.ok(await sounds.evaluate((el) => document.activeElement === el));
+  await navigate("a", true);
+  assert.equal(await sounds.isChecked(), false);
   await navigate("b", true);
-  await clickWait(w, "PLAY");
+  await clickWait(w, "Resume");
   assert.equal(calls.at(-1), null);
   await key("Q");
   await w.getByRole("dialog").waitFor();
@@ -772,27 +875,33 @@ try {
     state.devices.belt = "Spare strap";
     return r.fulfill({ json: state });
   });
-  await click("Scan Bluetooth");
+  await click("Add a sensor");
   await waitText("Spare strap");
   assert.ok(!(await body()).includes("Nearby TV"));
   await click("Replace Heart rate with Spare strap");
-  await waitText("Live · Spare strap");
+  await w.locator(".list li", { hasText: "Spare strap" }).getByText("Connected", { exact: true }).waitFor();
   assert.equal(calls.at(-1), null);
   // The scan went on, and hears a sensor that woke up late.
-  await waitText("Scanning Bluetooth…");
+  await waitText("Looking for sensors…");
   state.found.pedals = {name:"Pedals",source:"Live",roles:["power"],rssi:-55};
   await click("Connect Pedals");
   await waitText("197 W");
-  await click("Stop scan");
-  await clickWait(w, "Scan Bluetooth");
+  await click("Stop");
+  await w.getByRole("button", { name: "Add a sensor" }).and(w.locator(":enabled")).waitFor();
+  // B closes the small menu before Quick settings.
+  await click("Options for Heart rate");
+  await waitText("Aero forgets it");
+  await navigate("b", true);
+  await w.getByText("Aero forgets it").waitFor({ state: "detached" });
+  await w.getByRole("dialog", { name: "Quick settings" }).waitFor();
+  await click("Choose sources");
   await w.getByLabel("Power source", {exact:true}).selectOption("powerB");
-  await click("Use this meter for PowerMatch");
-  await w.waitForFunction(() =>
-    document.querySelector('[aria-label="Trainer control"]').value === "match" &&
-    document.querySelector('[aria-label="Power source"]').value === "powerB"
-  );
+  await click("Use PowerMatch");
+  await w.getByLabel("PowerMatch response").waitFor();
+  assert.equal(await w.getByLabel("Mode").inputValue(), "match");
+  assert.equal(await w.getByLabel("Power source", {exact:true}).inputValue(), "powerB");
   await shot("comparison");
-  const response = w.getByLabel("PowerMatch response", { exact: true });
+  const response = w.getByLabel("PowerMatch response");
   assert.equal(await response.inputValue(), "balanced");
   for (const mode of ["smooth", "responsive", "balanced"]) {
     await response.selectOption(mode);
@@ -810,16 +919,16 @@ try {
   await w.getByLabel("Cadence source", { exact: true }).selectOption("power");
   await w.waitForTimeout(400);
   await click("Stay paused");
-  await clickWait(w, "PLAY");
+  await clickWait(w, "Resume");
   const n = calls.length;
   await w.waitForTimeout(1200);
   assert.equal(n, calls.length);
-  await click("PLAY");
+  await click("Resume");
   await w.waitForTimeout(1450);
   state.watts = null;
   await waitText("Power signal lost");
-  await clickWait(w, "PLAY");
-  await waitText("WAITING FOR POWER");
+  await clickWait(w, "Resume");
+  await waitText("Waiting for power");
   assert.equal(calls.at(-1), null);
   assert.equal(starts.length, 2);
   const paused = calls.length;
@@ -833,11 +942,12 @@ try {
   // Reload after a power stop to simulate a renderer restart. Changing the
   // athlete profile must leave the saved ride and its targets untouched.
   await w.reload();
-  await waitText("Interrupted ride");
-  await click("Athlete Profile");
-  await w.locator('input[name="ftp"]').fill("250");
-  await click("Save profile");
-  await waitText("Athlete profile saved");
+  await waitText("Unfinished ride");
+  await settings("Profile");
+  await field("FTP").fill("250");
+  await field("FTP").press("Enter");
+  assert.equal((await savedRider()).ftp, 250);
+  await open("today");
   await click("Resume paused");
   await waitText("Confirm FTP 235 W");
   assert.ok((await body()).includes("105%"));
@@ -845,8 +955,9 @@ try {
   await click("Quick settings");
   await click("End ride");
   await click("Confirm end");
-  await click("Save ride locally");
-  await clickWait(w, "Export FIT");
+  await click("Save ride");
+  await click(/^Export /);
+  await clickWait(w, "Save FIT");
   const recordings = await w.evaluate(async () => {
     const api = async (action, id) =>
       await (
@@ -863,7 +974,8 @@ try {
       count: records.length,
     };
   });
-  await waitText("Sensor CSV");
+  await clickWait(w, "Save sensors (CSV)");
+  await shot("rides");
   assert.equal(recordings.count, 1);
   assert.ok(recordings.ride.samples.some(row => row[7].meters.powerB?.watts === 197 && row[7].meters.power.watts === 183));
 
@@ -877,18 +989,21 @@ try {
     return atob((await res.json()).fit).slice(8, 12);
   }, recordings.ride.log.id);
   assert.equal(fit, ".FIT");
-  await click("Settings");
-  await w
-    .getByLabel("Intervals.icu API key", { exact: true })
-    .fill("fixture-icu");
-  await click("Athlete Profile");
+  const typeKey = async () => {
+    await settings("Connections");
+    await icu.getByLabel("API key").fill("fixture-icu");
+  };
+  await typeKey();
+  await open("calendar");
+  await click("Rides");
   let upload;
   await w.route("**/api/upload", (r) => {
     upload = r.request().postDataJSON();
     return r.fulfill({ json: { duplicate: false } });
   });
+  await click(/^Export /);
   await click("Upload to Intervals.icu");
-  await waitText("Uploaded to Intervals.icu");
+  await waitText("On Intervals.icu");
   assert.equal(upload.key, "fixture-icu");
   assert.match(upload.tcx, /<Watts>177<\/Watts>/);
   assert.match(upload.tcx, /<Watts>183<\/Watts>/);
@@ -935,13 +1050,17 @@ try {
     });
     if (!r.ok) throw Error("Could not prepare recovery checkpoint");
   }, recordings.ride);
+  // A workout that the plan stretched to 60 minutes isn't in the library by that id.
+  const day = await w.evaluate(async () => {
+    const day = new Date().toLocaleDateString("sv");
+    const { plans } = await window.aero.readProfile();
+    await window.aero.savePreference("plans", { ...plans, [day]: "w-z2-flush-45@60" });
+    return day;
+  });
   await w.reload();
-  await waitText("Interrupted ride");
+  await waitText("Unfinished ride");
   assert.equal(await w.getByText("Resume paused").count(), 0);
-  await click("Settings");
-  await w
-    .getByLabel("Intervals.icu API key", { exact: true })
-    .fill("fixture-icu");
+  await typeKey();
   let attempts = 0;
   await w.route("**/api/upload", (r) => {
     assert.equal(r.request().postDataJSON().key, "fixture-icu");
@@ -950,16 +1069,18 @@ try {
       ? r.fulfill({ status: 400, json: { error: "Simulated outage" } })
       : r.fulfill({ json: { duplicate: false } });
   });
-  await click("Today's Coach");
-  await click("Save recorded ride");
-  await click("Save ride & sync to Intervals.icu");
-  await waitText("sync queued");
-  await waitText("2 Sessions Logged");
-  await click("Calendar");
-  await click("Upload previous rides (1)");
-  await waitText("Uploaded to Intervals.icu");
+  await open("today");
+  await click("Save ride");
+  await click("Save and upload");
+  await waitText("Upload to Intervals.icu failed");
+  await waitText("Upload failed");
+  assert.equal(await w.locator(".rides > li").count(), 2);
+  await click("Upload 1 ride");
+  await w.getByText("Upload failed").waitFor({ state: "detached" });
   assert.equal(attempts, 2);
-  assert.equal(await b("Upload previous rides").count(), 0);
+  assert.equal(await b(/^Upload \d/).count(), 0);
+  await click("Month");
+  assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);
   assert.equal(calls.length, paused);
   console.log(
     "Paused recovery, original FTP, completed checkpoint and save without control passed",

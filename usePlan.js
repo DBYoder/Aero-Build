@@ -19,9 +19,11 @@ export function usePlan({
   activePlanMeta,
   plans,
   showToast,
+  guide = !activePlanMeta, // A rider without a plan starts with the setup.
+  fresh, // Starts without the choices of the plan before.
 }) {
-  // A rider without a plan starts with the setup.
-  const [guided, setGuided] = useState(!activePlanMeta);
+  const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
+  const [guided, setGuided] = useState(guide);
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
@@ -34,24 +36,23 @@ export function usePlan({
   const [mastersMode, setMastersMode] = useState(Boolean(profile.mastersMode));
 
   const [disciplineId, setDisciplineId] = useState(
-    activePlanMeta?.config?.disciplineId || "gran_fondo",
+    saved?.disciplineId || "gran_fondo",
   );
   const [baseStyle, setBaseStyle] = useState(
-    activePlanMeta?.config?.baseStyle || "general",
+    saved?.baseStyle || "general",
   );
   const [lengthMode, setLengthMode] = useState(
-    activePlanMeta?.config?.eventDate ? "event" : "weeks",
+    saved?.eventDate ? "event" : "weeks",
   );
   const [totalWeeks, setTotalWeeks] = useState(
-    activePlanMeta?.config?.totalWeeks || 12,
+    saved?.totalWeeks || 12,
   );
   const [eventDate, setEventDate] = useState(
-    activePlanMeta?.config?.eventDate || "",
+    saved?.eventDate || "",
   );
 
   const [startDate, setStartDate] = useState(dayKey());
   // A day that is off keeps its limit for when it is on again.
-  const [saved] = useState(activePlanMeta?.config);
   const [first] = useState(() => saved?.dayMinutes || defaultDayMinutes(saved));
   const [days, setDays] = useState(() => saved?.rideDays || Object.keys(first).map(Number));
   const [limits, setLimits] = useState({ 0: 90, 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 90, ...first });
@@ -120,7 +121,7 @@ export function usePlan({
   async function handleIntervalsPull() {
     if (!intervalsApiKey) {
       showToast(
-        "Add your Intervals.icu API key in Settings or Today's Coach first",
+        "Add your Intervals.icu key in Settings first",
       );
       return;
     }
