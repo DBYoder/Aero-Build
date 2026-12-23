@@ -54,4 +54,4 @@ if [[ -n $missing ]]; then
   exit 1
 fi
 mv -T -- "$player" "$dest/plex-htpc"
-echo "Installed Plex HTPC in $dest/plex-htpc. Select it in Aero under Devices & Plex."
+echo "Installed Plex HTPC in $dest/plex-htpc. Select it in Aero under Profile and settings, Screens and Plex."
