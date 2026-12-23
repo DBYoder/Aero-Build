@@ -460,8 +460,9 @@
   margin-bottom: 6px;
 }
 .desk .today-chart {
-  flex: 1;
-  height: 0;
+  /* Not `flex: 1`. Its 0% is the height of the content here, and the chart is as high as
+     its frame was before. */
+  flex: 1 1 0px;
   min-height: 150px;
   max-height: 44vh;
 }

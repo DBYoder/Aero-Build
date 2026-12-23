@@ -265,6 +265,20 @@ try {
   await w.getByLabel("Use an AI coach").check();
   await open("today");
   await shot("today");
+  // The chart takes what the rest of the page leaves, also after the window got smaller.
+  const resize = (size) =>
+    app.evaluate(({ BrowserWindow }, size) => {
+      const main = BrowserWindow.getAllWindows().find((m) => m.getTitle() === "Aero Trainer");
+      const before = main.getContentSize();
+      main.setContentSize(...size);
+      return before;
+    }, size);
+  const wide = await resize([1280, 1000]);
+  await w.waitForFunction(() => innerHeight === 1000);
+  await resize([1280, 740]);
+  await w.waitForFunction(() => innerHeight === 740 && document.querySelector("main").offsetHeight === 740);
+  await shot("today-smaller");
+  await resize(wide);
   const plex = w.getByLabel("Open Plex", { exact: true });
   await plex.waitFor();
   await navigate("back");
