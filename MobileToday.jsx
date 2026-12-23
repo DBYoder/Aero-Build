@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { onDay } from "./Desk.jsx";
+import { ftpReason } from "./ftp.mjs";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
 import { COLORS } from "./space/colors.js";
@@ -47,14 +48,14 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
     [workout.durationMin, "min"],
     [workout.tss, "TSS"],
     [kcal, "kcal"],
-    [workout.level, "level"],
+    !workout.isRampTest && [workout.level, "level"],
     scale !== 100 && [scale + "%", "power"],
   ].filter(Boolean);
   return (
     <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
       <p style={{ color: zone.color }}>
         {done && <Check size={16} strokeWidth={3} aria-hidden="true" />}
-        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Your choice"} • {zone.name}
+        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Your choice"} • {workout.isRampTest ? "FTP test" : zone.name}
       </p>
       <h2>{workout.name}</h2>
       {space ? (
@@ -67,7 +68,8 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
         </p>
       ) : (
         <p className="menu-note">
-          {workout.durationMin} min • {workout.tss} TSS • {kcal} kcal • Level {workout.level}
+          {workout.durationMin} min • {workout.tss} TSS • {kcal} kcal
+          {!workout.isRampTest && ` • Level ${workout.level}`}
           {scale !== 100 && ` • ${scale}%`}
         </p>
       )}
@@ -179,9 +181,9 @@ export default function MobileToday({
   change,
   onShowChange,
   onKeepPlan,
-  rescue,
-  onRescue,
-  onDismissRescue,
+  newFtp,
+  onNewFtp,
+  onKeepOldFtp,
 }) {
   const ready = readiness[light.state];
   const color = COLORS.ready[light.state];
@@ -248,15 +250,15 @@ export default function MobileToday({
             </div>
           </div>
         )}
-        {rescue && (
+        {newFtp && (
           <div className="menu-rows">
-            <Row label={`Lower FTP to ${rescue.suggestedFtp} W?`} note="Your last rides were too hard" />
+            <Row label={`${newFtp.up ? "Raise" : "Lower"} your FTP?`} note={ftpReason(newFtp)} />
             <div className="menu-row">
-              <button type="button" className="menu-action" onClick={onRescue}>
-                Lower it
+              <button type="button" className="menu-action" onClick={onNewFtp}>
+                Use {newFtp.ftp} W
               </button>
-              <button type="button" className="menu-action" onClick={onDismissRescue}>
-                Not now
+              <button type="button" className="menu-action" onClick={onKeepOldFtp}>
+                Keep {profile.ftp} W
               </button>
             </div>
           </div>

@@ -153,6 +153,14 @@ export function FitnessFields({ plan, profile, importedFtp }) {
         disabled={!plan.rampFits}
         onChange={(on) => plan.setPowerSource(on ? "ramp" : "manual")}
       />
+      {plan.rampFits && (
+        <Switch
+          label="Ramp test in easy weeks"
+          note="Keeps your FTP right"
+          checked={plan.retest}
+          onChange={plan.setRetest}
+        />
+      )}
       <ExperienceField value={plan.experience} onChange={plan.setExperience} />
       {plan.experience !== "beginner" && (
         <Switch

@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { Dialog, Numbers, onDay, shortDay, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
+import { doubtReason } from "./ftp.mjs";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { causes, efforts } from "./MobileDialogs.jsx";
 import { addDaysStr } from "./planner.mjs";
@@ -88,7 +89,7 @@ export function RideCompleteDialog({
           {ramp?.sufficientData ? (
             <Switch
               label={`Use ${ramp.calculatedFtp} W as my FTP`}
-              note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+              note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
               checked={applyFtp}
               onChange={setApplyFtp}
             />

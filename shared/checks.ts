@@ -93,6 +93,7 @@ const readers: Record<string, (value: any) => unknown> = {
       levelsFtp: number(50, 600),
       levelRules: number(0, 1000),
       levelsDay: day, // Of the last ride that counted for the levels
+      ftpKept: day, // When the rider last kept their FTP (ftp.mjs)
       saved: flag,
       imperial: flag,
       audioCues: flag,
@@ -171,7 +172,7 @@ function readLog(source: any): Record<string, any> | null {
     seconds: number(0),
     ...Object.fromEntries(
       ["tss", "avgWatts", "ifVal", "rpe", "ftp", "minIntensityPct", "ergBailoutCount",
-        "decouplingPct", "rampMapWatts", "rampCalculatedFtp"].map((key) => [key, amount]),
+        "decouplingPct", "rampMapWatts", "rampCalculatedFtp", "level"].map((key) => [key, amount]),
     ),
   });
   const { id, name } = log;

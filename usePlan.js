@@ -27,6 +27,7 @@ export function usePlan({
   const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
   const [guided, setGuided] = useState(guide);
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
+  const [retest, setRetest] = useState(saved?.retest ?? true); // A ramp test in easy weeks
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
   const [lthr, setLthr] = useState(
@@ -93,6 +94,7 @@ export function usePlan({
         experience,
         mastersMode,
         includeRampTest: powerSource === "ramp",
+        retest,
         ftp,
         weightKg,
       },
@@ -114,6 +116,7 @@ export function usePlan({
     experience,
     mastersMode,
     powerSource,
+    retest,
     ftp,
     weightKg,
     library,
@@ -192,6 +195,8 @@ export function usePlan({
     replaceFuture,
     guided,
     setPowerSource,
+    retest,
+    setRetest,
     setFtp,
     setWeightKg,
     setLthr,

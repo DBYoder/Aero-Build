@@ -27,6 +27,7 @@ import MobileToday from "./MobileToday.jsx";
 import PlanChange, { planQuestion } from "./PlanChange.jsx";
 import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
+import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
 import { levelsLost } from "./levels.mjs";
 import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
@@ -392,7 +393,6 @@ function AeroTrainerApp({ notice, onRestore }) {
   }, [libraryMissing]);
   const [plans, setPlans] = useSaved("plans");
   const [planMeta, setPlanMeta] = useSaved("planMeta");
-  const [ftpRescueBanner, setFtpRescueBanner] = useSaved("ftpRescueBanner");
   const [logs, setLogs] = useState([]);
   const [pending, setPending] = useState(null);
   const [archiveReady, setArchiveReady] = useState(false);
@@ -526,8 +526,8 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => ({ plans, planMeta, library: CALENDAR_LIBRARY, levels, experience: profile.experience }),
     [plans, planMeta, CALENDAR_LIBRARY, levels, profile],
   );
-  // One question at a time: after a break, first how to come back. And a lower FTP makes
-  // every ride easier already.
+  // One question at a time: after a break, first how to come back. And with another FTP
+  // the plan changes anyway.
   const away = useMemo(
     () => (planReady && !syncing ? daysAway({ plans, planMeta, lastRide: [...rideDays].sort().at(-1), today }) : null),
     [planReady, syncing, plans, planMeta, rideDays, today],
@@ -535,11 +535,14 @@ function AeroTrainerApp({ notice, onRestore }) {
   // The time off that isn't over. A break that the rider rode on after is none.
   const timeOff = planMeta?.timeOff && !planMeta.timeOff.kept && planMeta.timeOff.to >= today ? planMeta.timeOff : null;
   const offToday = !!timeOff && timeOff.from <= today;
-  const lowerFtp = !away && ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null;
+  const newFtp = useMemo(
+    () => (away || !profile.saved || !archiveReady ? null : ftpAdvice({ logs, profile, levels, today })),
+    [away, archiveReady, logs, profile, levels, today],
+  );
   const [showChange, setShowChange] = useState(false);
   const planChange = useMemo(
     () =>
-      away || offToday || lowerFtp || !planReady || profile.levelRules !== LEVEL_RULES
+      away || offToday || newFtp || !planReady || profile.levelRules !== LEVEL_RULES
         ? null
         : adaptPlan({
             ...planParts,
@@ -547,7 +550,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             ridden: recentLogs.some((l) => l.dateLabel === today),
             tired: trafficLight.state !== "GREEN",
           }),
-    [away, offToday, lowerFtp, planReady, planParts, profile, today, recentLogs, trafficLight],
+    [away, offToday, newFtp, planReady, planParts, profile, today, recentLogs, trafficLight],
   );
   const [showTimeOff, setShowTimeOff] = useState(false);
   const awayNote = away && `${daysBetween(away.from, away.to) + 1} days without a ride`;
@@ -721,16 +724,20 @@ function AeroTrainerApp({ notice, onRestore }) {
     setPlanMeta(next.planMeta);
     showToast("Moved to " + shortDay(to));
   }
-  function applyRescue() {
-    setProfile((prev) => ({
-      ...prev,
-      ftp: ftpRescueBanner.suggestedFtp,
-      ftpToMapRatio: ftpRescueBanner.suggestedMapRatio,
-      saved: true,
-    }));
-    setFtpRescueBanner(null);
-    showToast(`FTP calibrated to ${ftpRescueBanner.suggestedFtp}W`);
+  /** With another FTP, the rider's levels and the watts of every ride change. The coming
+   * rides of the plan follow at once, as the rider has already said yes. */
+  function changeFtp(ftp, { ridden = recentLogs.some((l) => l.dateLabel === today), ...more } = {}) {
+    const next = { ...profile, ...more, ftp, saved: true };
+    setProfile((prev) => ({ ...prev, ...more, ftp, saved: true }));
+    if (away || offToday || !planReady || profile.levelRules !== LEVEL_RULES) return;
+    const change = adaptPlan({ ...planParts, levels: riderLevels(next, { lost }), today, ridden });
+    if (change) savePlan(applyChanges(plans, planMeta, change));
   }
+  function takeNewFtp() {
+    changeFtp(newFtp.ftp, { ftpToMapRatio: rampRatio(logs, profile, newFtp.ftp, today) });
+    showToast(`Your FTP is now ${newFtp.ftp} W`);
+  }
+  const keepFtp = () => setProfile((prev) => ({ ...prev, ftpKept: today }));
   function adjustCoach(which, value) {
     setPref((previous) => overrideQuery(previous, which, value));
     setSwap(false);
@@ -820,10 +827,15 @@ function AeroTrainerApp({ notice, onRestore }) {
     (pending?.intervals ?? pending?.workout.intervals)?.reduce((n, b) => n + b.durationSec, 0);
   const resumePending = () =>
     launch({ workout: pending.workout, scale: pending.intensityPct, resume: pending });
+  /** What a ramp test found. */
+  function rampOf(summary) {
+    const found = summary?.workout.isRampTest ? calculateRampTestResult(summary.samples, profile.ftpToMapRatio) : null;
+    return found && { ...found, doubt: doubtTest(found, logs, profile, today) };
+  }
   /** Without a summary, the rider left before the start. */
   function finishRide(summary) {
-    // A rider whose FTP is an estimate did the test to replace it.
-    setApplyRampFtp(!!summary?.workout.isRampTest && !profile.saved);
+    const test = rampOf(summary);
+    setApplyRampFtp(!!test?.sufficientData && !test.doubt);
     setRpeSummary(summary);
   }
   const savePending = () =>
@@ -861,9 +873,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         decouplingPct,
         feeling,
       } = rpeSummary;
-      const rampResult = workout.isRampTest
-        ? calculateRampTestResult(samples, profile.ftpToMapRatio)
-        : null;
+      const rampResult = rampOf(rpeSummary);
       const id = crypto.randomUUID();
       const log = {
         id,
@@ -886,11 +896,13 @@ function AeroTrainerApp({ notice, onRestore }) {
       const adaptation = workout.isTrainerTest || workout.isRampTest || avgWatts == null
         ? null
         : evaluatePostRideAdaptation(
-            log, workout, profile, logs, samples,
+            log, workout, profile, samples,
             levelsLost(rideDays, profile.levelsDay, log.dateLabel),
           );
       if (adaptation) {
         log.uncorroboratedHard = adaptation.uncorroboratedHard;
+        log.kind = adaptation.zoneKey;
+        log.level = adaptation.ridden;
       }
       if (rampResult) {
         log.rampMapWatts = rampResult.mapWatts;
@@ -928,12 +940,9 @@ function AeroTrainerApp({ notice, onRestore }) {
       if (spaceOn) setBanked({ log: savedLog, added: space.bank(savedLog, workout, samples) });
       setLogs((prev) => [savedLog, ...prev]);
       if (rampResult?.sufficientData && applyRampFtp) {
-        setProfile((prev) => ({
-          ...prev,
-          ftp: rampResult.calculatedFtp,
-          saved: true,
-        }));
-        setFtpRescueBanner(null);
+        changeFtp(rampResult.calculatedFtp, { ridden: log.dateLabel === today });
+      } else if (rampResult?.sufficientData && rampResult.doubt === "rides") {
+        setProfile((prev) => ({ ...prev, ftpToMapRatio: learnRatio(prev, prev.ftp, rampResult.mapWatts) }));
       } else if (adaptation) {
         setProfile((prev) => ({
           ...prev,
@@ -941,14 +950,6 @@ function AeroTrainerApp({ notice, onRestore }) {
           levelsFtp: prev.ftp,
           levelsDay: [prev.levelsDay ?? "", log.dateLabel].sort().at(-1),
         }));
-        if (adaptation.ftpRescueSuggested) {
-          setFtpRescueBanner({
-            originalFtp: profile.ftp,
-            suggestedFtp: adaptation.suggestedFtp,
-            suggestedMapRatio: adaptation.suggestedMapRatio,
-            summary: adaptation.summary,
-          });
-        }
       }
       setPending(null);
       setRpeSummary(null);
@@ -960,7 +961,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       const fitNote = android ? "" : savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • The FIT file could not be saved. Use Save FIT in Calendar.";
       const note =
         (rampResult?.sufficientData && applyRampFtp
-          ? `Ramp Test saved • FTP updated to ${rampResult.calculatedFtp}W (MAP ${rampResult.mapWatts}W)`
+          ? `Your FTP is now ${rampResult.calculatedFtp} W`
           : adaptation?.summary || "Saved locally") +
           syncNote +
           fitNote;
@@ -1084,13 +1085,14 @@ function AeroTrainerApp({ notice, onRestore }) {
         return list.find(good) || list[0];
       };
       const seen = new Set([workout.id, replaced?.day === today && replaced.id]);
+      const test = workout.isRampTest;
       return [
         state !== "GREEN" && (planned || !coachRec.recovery) && [`Easier. ${brief}.`, easy],
-        [
+        !test && [
           "Easier",
           pick("Easier", (w) => w.level <= workout.level - 1 && Math.abs(w.durationMin - workout.durationMin) <= 5),
         ],
-        ["Shorter", pick("Shorter", (w) => w.durationMin <= workout.durationMin * 0.75)],
+        !test && ["Shorter", pick("Shorter", (w) => w.durationMin <= workout.durationMin * 0.75)],
       ].filter((row) => row && row[1] && !seen.has(row[1].id) && seen.add(row[1].id));
     }
     const hint = done
@@ -1226,16 +1228,16 @@ function AeroTrainerApp({ notice, onRestore }) {
               <b>{planQuestion(planChange).ask}</b> · {planQuestion(planChange).note}
             </Notice>
           )}
-          {lowerFtp && (
+          {newFtp && (
             <Notice
               actions={
                 <>
-                  {action(`Use ${ftpRescueBanner.suggestedFtp} W`, applyRescue, true)}
-                  {action("Dismiss", () => setFtpRescueBanner(null))}
+                  {action(`Use ${newFtp.ftp} W`, takeNewFtp, true)}
+                  {action(`Keep ${profile.ftp} W`, keepFtp)}
                 </>
               }
             >
-              <b>Lower your FTP?</b> · 3 of your last 5 rides felt very hard
+              <b>{newFtp.up ? "Raise" : "Lower"} your FTP?</b> · {ftpReason(newFtp)}
             </Notice>
           )}
           {libraryMissing && (
@@ -1566,7 +1568,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         {rpeSummary && (
           <RideCompleteDialog
             ride={rpeSummary}
-            ramp={rpeSummary.workout.isRampTest && calculateRampTestResult(rpeSummary.samples, profile.ftpToMapRatio)}
+            ramp={rampOf(rpeSummary)}
             applyFtp={applyRampFtp}
             setApplyFtp={setApplyRampFtp}
             effort={selectedRpe}
@@ -1658,9 +1660,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               change={planChange && planQuestion(planChange)}
               onShowChange={() => setShowChange(true)}
               onKeepPlan={keepPlan}
-              rescue={lowerFtp}
-              onRescue={applyRescue}
-              onDismissRescue={() => setFtpRescueBanner(null)}
+              newFtp={newFtp}
+              onNewFtp={takeNewFtp}
+              onKeepOldFtp={keepFtp}
             />
           )}
           {activeTab === "planner" && (
@@ -1821,7 +1823,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       {rpeSummary && (
         <RideCompleteSheet
           ride={rpeSummary}
-          ramp={rpeSummary.workout.isRampTest && calculateRampTestResult(rpeSummary.samples, profile.ftpToMapRatio)}
+          ramp={rampOf(rpeSummary)}
           applyFtp={applyRampFtp}
           setApplyFtp={setApplyRampFtp}
           effort={selectedRpe}

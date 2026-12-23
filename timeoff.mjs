@@ -80,8 +80,9 @@ export function takeTimeOff({ plans: from0, planMeta: meta0, library, experience
     const easy = workout && workout.isKeyStress && (ill || !meta.isRampTest) && easyRide(workout, library, experience);
     if (easy) {
       const { isRampTest, ...others } = now;
+      const week = Object.values(planMeta.dayMeta).find((m) => m.week === meta.week && !m.isRampTest);
       now = { ...others, id: easy.id, slot: "Endurance", wasId: meta.id, wasSlot: meta.slot, wasRole: meta.weekRole };
-      if (isRampTest) Object.assign(now, { weekRole: "Build", wasTest: true });
+      if (isRampTest) Object.assign(now, { weekRole: week?.weekRole ?? "Build", wasTest: true });
       eased++;
     }
     next[target] = now.id;

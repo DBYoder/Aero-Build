@@ -143,6 +143,8 @@ export function riddenLevel(log, w, samples) {
  * so hard that this is about the limit. Short, hard intervals are meant to hurt. */
 const FEELS = { endurance: [1, 8], tempo: [2, 8], sweet: [4, 8] };
 const [EASY, LIMIT] = [4, 9];
+/** Whether the rider could have done more, from the log of a ride with its kind. */
+export const feltEasy = ({ kind, rpe }) => (Number(rpe) || 6) <= (FEELS[kind]?.[0] ?? EASY);
 /** Reasons that say nothing about a rider's level. */
 const EXCUSES = ["sleep", "nutrition", "illness", "time", "hardware"];
 const MOST = 1; // The most that one ride changes.
@@ -153,7 +155,7 @@ export function levelAfter(level, log, w, { samples, tired } = {}) {
   if (kind === "recovery") return { level, tooHard: false };
   const did = riddenLevel(log, w, samples);
   const rpe = Number(log.rpe) || 6;
-  const [easy, limit] = FEELS[kind] || [EASY, LIMIT];
+  const limit = FEELS[kind]?.[1] ?? LIMIT;
   const excused = tired || EXCUSES.includes(log.failureCauseCode || "");
   // Less than planned, because it was too hard. Leaving early may have other reasons.
   const early = log.seconds < w.durationSec * 0.9;
@@ -166,7 +168,7 @@ export function levelAfter(level, log, w, { samples, tired } = {}) {
     if (change > 0 || !excused) next += change;
   } else {
     // Finished, so at least this level. An easier ride says nothing.
-    next = Math.max(level, Math.min(level + MOST, did + (rpe <= easy ? 0.5 : 0)));
+    next = Math.max(level, Math.min(level + MOST, did + (feltEasy({ kind, rpe }) ? 0.5 : 0)));
   }
   return { level: within(next), did, tooHard: tooHard && !excused };
 }

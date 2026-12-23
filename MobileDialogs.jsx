@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
+import { doubtReason } from "./ftp.mjs";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
@@ -137,7 +138,7 @@ export function RideCompleteSheet({
         {test && ramp?.sufficientData && (
           <Switch
             label={`Use ${ramp.calculatedFtp} W as my FTP`}
-            note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+            note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
             checked={applyFtp}
             onChange={setApplyFtp}
           />

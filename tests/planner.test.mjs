@@ -65,7 +65,7 @@ test("Plan Builder honors the start, the days, their limits and 0 consecutive ke
   // Easy weeks and the taper keep the length too
   assert.ok(allDays.filter((d) => d.dow === 6).every((d) => d.workout.durationMin === 120));
   // Day 1 Ramp Test placed on first open riding day (Tue 2026-12-22)
-  assert.equal(plan.planMap["2026-12-22"], "aero-ramp-test");
+  assert.equal(plan.planMap["2026-12-22"], "aero-ramp-test@60");
   // Zero consecutive key-stress rides across entire 12-week plan
   for (let i = 1; i < allDays.length; i++) {
     if (
@@ -146,7 +146,7 @@ test("Offline normalized ATL/CTL ratio triggers YELLOW/RED on a hard-week spike"
   assert.ok(ready.state === "YELLOW" || ready.state === "RED");
 });
 
-test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rides, freezes on illness", () => {
+test("A ride that was too hard says nothing about a rider who was ill or tired", () => {
   const w = library.find((x) => x.id === "w-ss-3x12");
   const profile = {
     ftp: 250,
@@ -162,7 +162,6 @@ test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rid
     { seconds: 1200, rpe: 9, failureCauseCode: "illness", ergBailoutCount: 1 },
     w,
     profile,
-    [],
   );
   assert.equal(ill.levelDelta, 0);
   assert.equal(ill.uncorroboratedHard, false);
@@ -173,23 +172,10 @@ test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rid
       { seconds: w.durationSec, rpe: 5, feeling: "tired", ...ride },
       w,
       profile,
-      [],
     );
     assert.equal(easier.levelDelta, 0);
     assert.equal(easier.uncorroboratedHard, false);
   }
-
-  // 3 of last 5 uncorroborated RPE 8+ rides trigger -4% FTP rescue (240W)
-  const prior = [{ uncorroboratedHard: true }, { uncorroboratedHard: true }];
-  const rescue = evaluatePostRideAdaptation(
-    { seconds: w.durationSec, rpe: 9, failureCauseCode: null },
-    w,
-    profile,
-    prior,
-  );
-  assert.equal(rescue.ftpRescueSuggested, true);
-  assert.equal(rescue.suggestedFtp, 240);
-  assert.equal(rescue.suggestedMapRatio, 0.72);
 });
 
 test("Aerobic decoupling computes positive Pa:Hr drift when HR rises at constant power", () => {
@@ -221,7 +207,7 @@ test("Limits of each day, hard-day spacing and Masters cap across disciplines", 
     if (days.length > 1) assert.equal(dayMinutes[long], Math.max(...Object.values(dayMinutes)));
     assert.ok(hardDays.length >= 1 && !hardDays.includes(long));
     const longEnough = days.some((d) => dayMinutes[d] >= 38);
-    const ramps = Object.values(plan.planMap).filter((id) => id === "aero-ramp-test").length;
+    const ramps = Object.values(plan.planMap).filter((id) => id.startsWith("aero-ramp-test")).length;
     assert.equal(ramps, config.includeRampTest && longEnough ? 1 : 0);
     let hard = false;
     for (const week of plan.weeks) {
@@ -229,8 +215,7 @@ test("Limits of each day, hard-day spacing and Masters cap across disciplines", 
       assert.ok(week.days.filter((d) => d.workout?.isKeyStress).length <= maxHard);
       for (const day of week.days) {
         assert.equal(!!day.workout, day.dow in dayMinutes);
-        if (day.workout && !day.workout.isRampTest)
-          assert.equal(day.workout.durationMin, dayMinutes[day.dow]);
+        if (day.workout) assert.equal(day.workout.durationMin, dayMinutes[day.dow]);
         assert.ok(!(hard && day.workout?.isKeyStress));
         hard = !!day.workout?.isKeyStress;
       }
@@ -250,16 +235,12 @@ test("A plan by weekly time has that time in every week, and long rides on the c
     const { long, hard, testFits } = plan.shape;
     if (n > 1) assert.deepEqual([...long].sort(), longRideDays, about);
     assert.ok(hard.length >= 1, about);
-    assert.equal(Object.values(plan.planMap).includes("aero-ramp-test"), config.includeRampTest && testFits, about);
+    assert.equal(Object.values(plan.planMap).some((id) => id.startsWith("aero-ramp-test")), config.includeRampTest && testFits, about);
     let before;
     for (const week of plan.weeks) {
       const rides = week.days.filter((d) => d.workout);
       const minutes = Object.fromEntries(rides.map((d) => [d.dow, d.workout.durationMin]));
       assert.deepEqual(rides.map((d) => d.dow).sort(), rideDays, about);
-      if (rides.some((d) => d.workout.isRampTest)) {
-        assert.ok(Math.abs(week.totalMin - Math.min(weeklyHours * 60, 38 + 300 * (n - 1))) <= 5, about);
-        continue;
-      }
       assert.equal(week.totalMin, weeklyHours * 60, about);
       const others = rideDays.filter((d) => !longRideDays.includes(d)).map((d) => minutes[d]);
       if (n > 1) for (const d of longRideDays) assert.ok(minutes[d] >= Math.max(0, ...others), about);

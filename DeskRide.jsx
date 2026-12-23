@@ -1,7 +1,7 @@
 // The desktop's ride screen: four numbers, the workout, and one row of buttons.
 // WorkoutHUD.jsx keeps all ride state.
 import React from "react";
-import { FastForward, Pause, Play, Settings2 } from "lucide-react";
+import { Check, FastForward, Pause, Play, Settings2 } from "lucide-react";
 import { title } from "./Desk.jsx";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
@@ -47,6 +47,7 @@ export default function DeskRide({
   hw,
   profile,
   message,
+  inRamp,
   act,
   wide,
 }) {
@@ -203,8 +204,8 @@ export default function DeskRide({
             {ride.isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
             {ride.isPlaying ? "Pause" : ride.hasPoints ? "Resume" : "Start"}
           </button>
-          <button type="button" className="btn" onClick={() => act("right")}>
-            <FastForward size={18} /> Skip
+          <button type="button" className={inRamp ? "btn main" : "btn"} onClick={() => act("right")}>
+            {inRamp ? <Check size={18} /> : <FastForward size={18} />} {inRamp ? "Done" : "Skip"}
           </button>
           <button type="button" className="btn" onClick={() => act("left")}>
             +1 min

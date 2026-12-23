@@ -60,14 +60,14 @@ export function stats(steps, ftp) {
 /** Calories are an estimate: a rider burns about 1 kcal for each kJ at the pedals, because
  * the body turns only about 24% of its energy into work. */
 const kcal = (joules) => Math.round(joules / 10_000) * 10;
-/** For a workout with this FTP, at `scale` percent of its intensity. A ramp test ends for
- * most riders where FTP is 75% of the last minute, so its later steps don't count. */
+/** A ramp test ends for most riders where FTP is 75% of the last minute, so its later steps
+ * don't count. */
+const usualPart = (w, intervals = w.intervals) => intervals.filter((b) => !w.isRampTest || b.pctFtp <= 100 / 0.75);
+/** The numbers of a workout, for any FTP. */
+export const workoutStats = (w, intervals) => stats(usualPart(w, intervals).map((b) => [b.durationSec, b.pctFtp]), 100);
+/** For a workout with this FTP, at `scale` percent of its intensity. */
 export const workoutKcal = (w, ftp, scale = 100) =>
-  kcal(
-    w.intervals
-      .filter((b) => !w.isRampTest || b.pctFtp <= 100 / 0.75)
-      .reduce((sum, b) => sum + b.durationSec * (b.pctFtp || 0), 0) * (ftp / 100) * (scale / 100),
-  );
+  kcal(usualPart(w).reduce((sum, b) => sum + b.durationSec * (b.pctFtp || 0), 0) * (ftp / 100) * (scale / 100));
 /** For a ride, or null without a power meter. */
 export const rideKcal = (avgWatts, seconds) => (avgWatts == null ? null : kcal(avgWatts * seconds));
 
@@ -163,7 +163,7 @@ export function fitWorkout(w, minutes) {
   const steady = blocks
     .filter((b) => b.pctFtp >= 56 && b.pctFtp <= 75)
     .reduce((best, b) => (b.durationSec > (best?.durationSec || 0) ? b : best), null);
-  const pctFtp = w.zone === 1 ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
+  const pctFtp = w.zone === 1 || w.isRampTest ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
   const intervals = [...blocks];
   if (blocks[end]?.pctFtp === pctFtp) {
     intervals[end] = { ...blocks[end], durationSec: blocks[end].durationSec + extra };
@@ -180,7 +180,8 @@ export function fitWorkout(w, minutes) {
   zones[zone(pctFtp)] += extra;
   const full = {
     ...w,
-    ...stats(intervals.map((b) => [b.durationSec, b.pctFtp]), 100),
+    ...workoutStats(w, intervals),
+    durationMin: minutes,
     id: `${w.id}@${minutes}`,
     name: w.name.replace(/(?<![×x\d/])(\d+)( ?min\b(?!\/)|$)/g, (text, n, unit) =>
       Math.abs(n - w.durationMin) <= 1 ? minutes + unit : text,

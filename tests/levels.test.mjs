@@ -37,7 +37,7 @@ function ride(w, { ftp = 250, scale = () => 100, held = () => 1, stop = Infinity
 const rider = (levels) => ({ ftp: 250, weightKg: 75, progressionLevels: { ...defaultProgressionLevels(250, 75), ...levels }, levelsFtp: 250 });
 const after = (level, options, w = threshold) => {
   const { log, samples } = ride(w, options);
-  const { updatedLevels, uncorroboratedHard, summary } = evaluatePostRideAdaptation(log, w, rider({ [kindOf(w)]: level }), [], samples);
+  const { updatedLevels, uncorroboratedHard, summary } = evaluatePostRideAdaptation(log, w, rider({ [kindOf(w)]: level }), samples);
   return { level: updatedLevels[kindOf(w)], tooHard: uncorroboratedHard, summary };
 };
 
@@ -69,7 +69,7 @@ test("The same ride again doesn't raise the level any further", () => {
   let profile = rider();
   for (let n = 0; n < 30; n++) {
     const { log, workout: w, samples } = ride(threshold);
-    const { updatedLevels } = evaluatePostRideAdaptation(log, w, profile, [], samples);
+    const { updatedLevels } = evaluatePostRideAdaptation(log, w, profile, samples);
     profile = { ...profile, progressionLevels: updatedLevels };
   }
   assert.equal(profile.progressionLevels.threshold, threshold.level);

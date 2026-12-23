@@ -1,5 +1,5 @@
 import { difficulty, intervalEffort, kindOf, levelAfter, lostIn, PROGRESS } from "./levels.mjs";
-import { dayKey, fitWorkout, workout as buildWorkout } from "./training.mjs";
+import { dayKey, fitWorkout, stepAt, workout as buildWorkout, workoutStats } from "./training.mjs";
 
 // ============================================================================
 // 1. DISCIPLINE & PHASE CATALOG (Aligned with Training Plans.docx)
@@ -197,7 +197,7 @@ export function createRampTestWorkout(estimatedFtp = 200) {
     })),
     { name: "Cooldown Spin", durationSec: 300, pctFtp: 42, cadenceTarget: "80-90" },
   ];
-  return {
+  const test = {
     ...buildWorkout({
       id: "aero-ramp-test",
       name: "Aero Ramp Test",
@@ -205,12 +205,35 @@ export function createRampTestWorkout(estimatedFtp = 200) {
       level: 5.0,
       tags: ["Aero", "Ramp Test", "FTP"],
       description:
-        "5-min warmup at 46%, then +6% every minute until you cannot hold cadence. Hold End when finished to calculate FTP (75% of peak 1-min MAP).",
+        "Harder every minute until you can't go on. Then press Done. Your FTP is about 75% of your best minute.",
       intervals: steps,
     }),
     isRampTest: true,
     estimatedFtp,
   };
+  const { tss, ifVal, avgWatts } = workoutStats(test);
+  return { ...test, tss, ifVal, avgWatts };
+}
+
+/** The intervals of a ramp test for a rider who can't go on after `elapsed` seconds, or
+ * null outside its ramp. In a ride that goes on with easy riding, that part gets the time
+ * of the steps that are left, so the ride keeps its length. */
+export function endRamp({ isRampTest }, intervals, elapsed) {
+  const { currentIdx: at } = stepAt(intervals, elapsed);
+  const isStep = (b) => b.name.startsWith("Step ");
+  if (!isRampTest || !isStep(intervals[at])) return null;
+  const after = intervals.findLastIndex(isStep) + 1;
+  const before = intervals.slice(0, at);
+  const seconds = (list) => list.reduce((n, b) => n + b.durationSec, 0);
+  const ridden = elapsed - seconds(before);
+  const left = seconds(intervals.slice(at, after)) - ridden;
+  const [next, ...rest] = intervals.slice(after);
+  return [
+    ...before,
+    ...(ridden ? [{ ...intervals[at], durationSec: ridden }] : []),
+    next.name === "Easy" ? { ...next, durationSec: next.durationSec + left } : next,
+    ...rest,
+  ];
 }
 
 /** Where the ramp test starts for riders who don't know their FTP, and what
@@ -224,7 +247,13 @@ export function guessFtp(weightKg = 75, experience = "intermediate") {
 export function calculateRampTestResult(samples, ftpToMapRatio = 0.75) {
   if (!samples || samples.length < 60) return null;
   const startIdx = samples.length >= 360 ? 300 : 0;
-  const watts = samples.slice(startIdx).map((s) => Number(s[1]) || 0);
+  // The ramp ends where its target goes down, unless the rider changed the intensity.
+  // After it there can be easy riding. The targets are in whole watts.
+  const goesOn = ([, , , , , target, intensity], [, , , , , before, was]) =>
+    !(target > 0 && before > 0) || (intensity === was ? target >= before : target / intensity >= (before / was) * 0.97);
+  let endIdx = startIdx + 1;
+  while (endIdx < samples.length && goesOn(samples[endIdx], samples[endIdx - 1])) endIdx++;
+  const watts = samples.slice(startIdx, endIdx).map((s) => Number(s[1]) || 0);
   if (watts.length < 60) return null;
 
   let windowSum = 0;
@@ -242,15 +271,13 @@ export function calculateRampTestResult(samples, ftpToMapRatio = 0.75) {
   const calculatedFtp = Math.max(50, Math.min(600, Math.round(mapWatts * ratio)));
   const hrs = samples.map((s) => s[2]).filter((h) => h != null && h > 40);
   const peakHr = hrs.length ? Math.max(...hrs) : null;
-  const completedSteps = Math.max(0, Math.floor((samples.length - 300) / 60));
 
   return {
     mapWatts,
     ratio,
     calculatedFtp,
     peakHr,
-    completedSteps,
-    sufficientData: samples.length >= 420 && mapWatts > 0,
+    sufficientData: endIdx >= 420 && mapWatts > 0,
   };
 }
 
@@ -702,6 +729,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     experience: chosen = "intermediate",
     mastersMode = false,
     includeRampTest = false,
+    retest = false, // A ramp test in easy weeks
     ftp = 200,
     weightKg = 75,
   } = config;
@@ -814,23 +842,35 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       const need = 25 + work + (Math.max(1, Math.round(work / minutes)) - 1) * PROGRESS[cat].rest;
       needed[d] = Math.max(dayMinutes[d] * 0.85, Math.min(most, need));
     });
-    // The ramp test is short, so the other rides of that week get its time.
-    const first = new Date(startDate + "T12:00:00").getDay();
-    const test =
-      !wk && includeRampTest
-        ? [0, 1, 2, 3, 4, 5, 6].map((n) => (first + n) % 7).find((d) => dayMinutes[d] >= rampWorkout.durationMin)
-        : undefined;
-    const riding = days.filter((d) => d !== test);
-    const time = Math.min(LONGEST * riding.length, weekMinutes - (test === undefined ? 0 : 40));
     const sum = (list, minutes) => list.reduce((n, d) => n + minutes[d], 0);
-    const others = riding.filter((d) => !needed[d]);
-    const more = (time - sum(riding.filter((d) => needed[d]), needed)) / sum(others, dayMinutes);
-    const wanted = Object.fromEntries(riding.map((d) => [d, needed[d] || dayMinutes[d] * more]));
-    lengths.push({ ...shareTime(time, wanted), ...(test !== undefined && { [test]: 40 }) });
+    const others = days.filter((d) => !needed[d]);
+    const more = (weekMinutes - sum(days.filter((d) => needed[d]), needed)) / sum(others, dayMinutes);
+    lengths.push(shareTime(weekMinutes, Object.fromEntries(days.map((d) => [d, needed[d] || dayMinutes[d] * more]))));
   });
   // On the first day with time for it. Rides before the test are easy.
   const testFits = Object.values(lengths[0]).some((m) => m >= rampWorkout.durationMin);
   let rampDue = includeRampTest && testFits;
+
+  /** The days of later ramp tests: in easy weeks with training after them, four to six weeks
+   * apart. On the shortest day with time for it, at least four days after a hard ride, and
+   * not on the day before one. */
+  const tests = new Set();
+  let tested = includeRampTest ? 1 : 0;
+  const first = new Date(startDate + "T12:00:00").getDay();
+  const inWeek = (d) => (d - first + 7) % 7;
+  const lastHard = Math.max(...shape.hard.map(inWeek));
+  for (const week of retest ? easy : []) {
+    const more = outline.slice(week).filter((w) => w.weekRole === "Build").length;
+    if (week - tested < (tested > 1 ? 4 : 3) || more < 2) continue;
+    const minutes = lengths[week - 1];
+    const [day] = days
+      .filter((d) => minutes[d] >= rampWorkout.durationMin)
+      .filter((d) => inWeek(d) + 7 - lastHard >= 4 && !(inWeek(d) === 6 && shape.hard.includes(first)))
+      .sort((a, b) => minutes[a] - minutes[b] || inWeek(b) - inWeek(a));
+    if (day === undefined) continue;
+    tests.add(addDaysStr(startDate, (week - 1) * 7 + inWeek(day)));
+    tested = week;
+  }
 
   const last = {};
   const usual = {}; // The latest training ride on each day of the week
@@ -856,13 +896,15 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
           : shape.hard.includes(dow)
             ? `KEY_${shape.hard.indexOf(dow) + 1}`
             : "ENDURANCE";
-      if (rampDue && rampWorkout.durationMin <= limit) {
+      if (tests.has(dk) || (rampDue && rampWorkout.durationMin <= limit)) {
         rampDue = false;
         hardDays++;
         prevDayWasKey = true;
-        planMap[dk] = rampWorkout.id;
-        dayMeta[dk] = { id: rampWorkout.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", isRampTest: true };
-        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: rampWorkout, slot: "Ramp Test" });
+        // Easy riding after the ramp fills the day.
+        const test = fitWorkout(rampWorkout, limit);
+        planMap[dk] = test.id;
+        dayMeta[dk] = { id: test.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", isRampTest: true };
+        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: test, slot: "Ramp Test" });
         continue;
       }
 
@@ -954,7 +996,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     },
     phases,
     /** How a normal week looks, for the rider. */
-    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours, byWeek: !!rideDays, testFits },
+    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours, byWeek: !!rideDays, testFits, tests: [...tests] },
     weeks,
     planMap,
     dayMeta,
@@ -964,7 +1006,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
 }
 
 // ============================================================================
-// 6. ADAPTIVE-LITE POST-RIDE PROGRESSION & 3-OF-5 INFLATED-FTP RESCUE
+// 6. ADAPTIVE-LITE POST-RIDE PROGRESSION (ftp.mjs looks after the FTP)
 // ============================================================================
 const EXPERIENCE = ["beginner", "intermediate", "experienced"];
 /** The levels that a rider has now. Levels belong to an FTP: at a higher one every
@@ -1002,31 +1044,25 @@ export const KINDS = {
 
 /** `samples` are the seconds of the ride. Without them, its summary has to do. `lost` is
  * what the rider had lost before it. */
-export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = [], samples, lost = 0) {
+export function evaluatePostRideAdaptation(log, workout, profile, samples, lost = 0) {
   const levels = riderLevels(profile, { lost });
   const kind = kindOf(workout);
   const before = levels[kind];
   // Riding easier on a tired day is the right choice, and says nothing about FTP.
-  const { level, tooHard } = levelAfter(before, log, workout, { samples, tired: isTired(log.feeling) });
+  const { level, tooHard, did } = levelAfter(before, log, workout, { samples, tired: isTired(log.feeling) });
   let note = "Ride saved";
   if (before != null) {
     levels[kind] = level;
     note = KINDS[kind] + (level === before ? ` level stays ${level}` : ` level ${before} → ${level}`);
   }
 
-  const hard = [tooHard, ...priorLogs.slice(0, 4).map((l) => Boolean(l.uncorroboratedHard))];
-  const ftpRescueSuggested = hard.filter(Boolean).length >= 3;
-  const suggestedFtp = ftpRescueSuggested ? Math.max(50, Math.round(profile.ftp * 0.96)) : null;
-  const ratio = profile.ftpToMapRatio || 0.75;
   return {
     zoneKey: kind,
     levelDelta: before == null ? 0 : +(level - before).toFixed(1),
     updatedLevels: levels,
     uncorroboratedHard: tooHard,
-    ftpRescueSuggested,
-    suggestedFtp,
-    suggestedMapRatio: ftpRescueSuggested ? +Math.max(0.7, ratio - 0.03).toFixed(2) : ratio,
-    summary: ftpRescueSuggested ? `${note} • 3 of your last 5 rides were too hard. Try an FTP of ${suggestedFtp} W.` : note,
+    ridden: did ?? null,
+    summary: note,
   };
 }
 
@@ -1044,7 +1080,7 @@ export function recountLevels(profile, rides) {
     // A recording from another device can hold anything.
     if (!workout?.intervals?.length || workout.isTrainerTest || workout.isRampTest || log.avgWatts == null) continue;
     now.ftp = log.ftp || profile.ftp;
-    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, [], samples, lost);
+    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, samples, lost);
     if (!Object.values(updatedLevels).every(Number.isFinite)) continue;
     lost = 0;
     counted = log.dateLabel;
