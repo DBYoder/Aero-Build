@@ -95,18 +95,18 @@ Capacitor's logging is off (`loggingBehavior` in `capacitor.config.json`), becau
 
 ## Build
 
-**From CI:** the Android debug APK workflow (`.github/workflows/android.yml`) builds an APK for pull requests to `main`, and for pushes to `main` and `claude/android-*` branches. Download `aero-android-debug` from the run's artifacts; artifacts are kept for 90 days. The run's Inspect APK step prints the package, SDK levels, permissions and bundled web files, and fails if the web app or the Bluetooth plugin is missing. On a fork, enable workflows first, under the Actions tab.
+**From CI:** the Android app workflow (`.github/workflows/android.yml`) builds `Aero-Android.apk` for every release, for pull requests to `main`, and for pushes to `main` and `claude/android-*` branches. Between releases, download `Aero-android` from the run's artifacts; artifacts are kept for 90 days. The run's Inspect APK step prints the package, SDK levels, permissions and bundled web files, and fails if the web app or the Bluetooth plugin is missing. On a fork, enable workflows first, under the Actions tab.
 
 **Locally:** you need Node 24, JDK 21 and the Android SDK, for example from Android Studio.
 
 ```sh
 npm ci
 npm run android:sync          # build the UI in mobile mode and copy it into android/
-cd android && ./gradlew assembleDebug
-# APK: android/app/build/outputs/apk/debug/app-debug.apk
+cd android && ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
 ```
 
-To install, run `adb install -r app-debug.apk`, or copy the file to the phone and allow installs from that source.
+To install, run `adb install -r app-release.apk`, or copy the file to the phone and allow installs from that source.
 
 ## Hardware test plan
 
