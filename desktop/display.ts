@@ -6,6 +6,11 @@ const run = promisify(execFile);
 const tick = (n: number) => new Promise<void>((r) => setTimeout(r, n));
 const hypr = !!process.env.HYPRLAND_INSTANCE_SIGNATURE;
 const sway = !hypr && !!process.env.SWAYSOCK;
+/** Elsewhere fullscreen is a moment's work. A Mac slides into it, and ignores a move meanwhile. */
+const settled = (win: BrowserWindow, event: "enter-full-screen" | "leave-full-screen", ms: number) =>
+  process.platform === "darwin"
+    ? Promise.race([new Promise<void>((r) => void win.once(event as "enter-full-screen", () => r())), tick(3000)])
+    : tick(ms);
 const pending = new WeakMap<BrowserWindow, number>();
 const edge = (a: number, b: number) => Math.abs(a - b) <= 2;
 const match = (m: any, d: Electron.Display) => {
@@ -168,8 +173,9 @@ export async function position(
   const stale = () => win.isDestroyed() || token !== pending.get(win);
   if (stale()) return;
   if (win.isFullScreen()) {
+    const left = settled(win, "leave-full-screen", 120);
     win.setFullScreen(false);
-    await tick(120);
+    await left;
   }
   if (stale()) return;
   win.setBounds(bounds);
@@ -191,8 +197,11 @@ export async function position(
     await tick(160);
   }
   if (stale()) return;
-  if (fullscreen) win.setFullScreen(true);
-  await tick(300);
+  if (fullscreen) {
+    const entered = settled(win, "enter-full-screen", 300);
+    win.setFullScreen(true);
+    await entered;
+  } else await tick(300);
   if (stale()) return;
   if (!hypr && !sway)
     ok = screen.getDisplayMatching(win.getBounds()).id === dest.id;

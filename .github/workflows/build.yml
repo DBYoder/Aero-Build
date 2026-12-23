@@ -6,6 +6,10 @@ on:
         description: Also package Windows
         type: boolean
         default: false
+      mac:
+        description: Also package for Macs, with an Apple chip and with an Intel chip
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -22,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((inputs.windows || github.ref_type == 'tag') && '["ubuntu-22.04","windows-latest"]' || '["ubuntu-22.04"]') }}
+        os: ${{ fromJSON(format('["ubuntu-22.04"{0}{1}]', (inputs.windows || github.ref_type == 'tag') && ',"windows-latest"' || '', (inputs.mac || github.ref_type == 'tag') && ',"macos-26","macos-26-intel"' || '')) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +47,13 @@ jobs:
       - name: Install, update from inside Aero and remove
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node tests/installer.mjs
         timeout-minutes: 8
+      # Nobody who works on Aero has to own a Mac.
+      - name: Desktop test on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k release/v*/Aero-Mac-*.zip "$RUNNER_TEMP/app"
+          AERO_EXECUTABLE="$RUNNER_TEMP/app/Aero.app/Contents/MacOS/Aero" npm run test:desktop
+        timeout-minutes: 8
       - run: python share.py
       - uses: actions/upload-artifact@v4
         with:
@@ -54,7 +65,7 @@ jobs:
 
   # A version tag makes a draft release. Aero offers the update after someone publishes it.
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !cancelled()
     needs: test-and-package
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -73,6 +84,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: built
+      # GitHub doesn't always have a Mac free. "Re-run failed jobs" adds those files later.
+      - name: Linux and Windows passed
+        run: ls built/Aero-ubuntu-22.04 built/Aero-windows-latest
       - run: |
           mkdir files
           find built -name 'Aero-*' -type f -exec cp {} files/ \;

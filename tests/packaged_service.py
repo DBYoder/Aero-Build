@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import os
+import platform
 import re
 import secrets
 import socket
@@ -45,6 +46,11 @@ def exercise(port, secret):
         assert request(path)
     status = request("/api/status", {})
     assert not status["owner"] and not status["devices"] and not status["ant"]
+    if sys.platform == "darwin":
+        # The libraries for gamepads and ANT+ sticks came along.
+        time.sleep(2)
+        status = request("/api/status", {})
+        assert not status["inputError"] and not status["antError"], status
     denied = request("/api/control", {"owner": "test", "start": True, "watts": 50}, 400)
     assert "No signal" in denied["error"]
     # Makes a certificate and listens, which needs more of the bundled libraries.
@@ -144,4 +150,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     version = json.loads(Path("package.json").read_text(encoding="utf8"))["version"]
     label = "Windows-x64" if args.wine or sys.platform == "win32" else "Linux-x64"
+    if sys.platform == "darwin":
+        label = "Mac-" + ("arm64" if platform.machine() == "arm64" else "x64")
     check(args.directory or Path("release") / ("v" + version) / label, args.wine)

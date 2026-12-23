@@ -16,6 +16,8 @@ import re
 import secrets
 import socket
 import ssl
+import struct
+import sys
 import time
 import zlib
 from contextlib import suppress
@@ -116,6 +118,24 @@ def good_workout(row):
     )
 
 
+def port_addresses():
+    """The addresses of a Mac's Wi-Fi and Ethernet ports.
+
+    Looking up this computer's own name instead can take a Mac 35 seconds, and the
+    trainer would wait too.
+    """
+    import fcntl
+
+    found = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for _, name in socket.if_nameindex():
+            if name.startswith("en"):
+                with suppress(OSError):  # This port has no address
+                    row = fcntl.ioctl(s, 0xC0206921, struct.pack("32s", name.encode()))
+                    found.append(socket.inet_ntoa(row[20:24]))
+    return found
+
+
 def addresses():
     found = []
     with suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -123,10 +143,15 @@ def addresses():
         s.connect(("192.0.2.1", 9))
         found.append(s.getsockname()[0])
     with suppress(OSError):
-        found += [
-            row[4][0]
-            for row in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-        ]
+        if sys.platform == "darwin":
+            found += port_addresses()
+        else:
+            found += [
+                row[4][0]
+                for row in socket.getaddrinfo(
+                    socket.gethostname(), None, socket.AF_INET
+                )
+            ]
     return [a for a in dict.fromkeys(found) if not a.startswith(("127.", "169.254."))]
 
 

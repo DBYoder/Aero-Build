@@ -1,6 +1,6 @@
 # Aero Trainer 0.4.11
 
-Aero is an indoor cycling desktop app for Linux and Windows. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
+Aero is an indoor cycling desktop app for Windows, Mac and Linux. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
 ![Today with a 60-minute endurance workout and the week](docs/coach.png)
 
@@ -56,7 +56,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 - **Plan** previews 4–28 weeks across 15 disciplines. It asks for your goal, the days you can ride, and your fitness, then shows how the plan is built. Set a ride length for each day, and rides keep it for the whole plan. Or set your time per week and the days for long rides: every week has that time, long rides get the most of it, and hard rides get what their intervals need. Hard rides start at your level, then the intervals get longer, and after each easy week a little harder. Easy weeks and the taper have the same ride length at a lower intensity, and the taper starts 7 to 14 days before your event. No hard ride is more than riders of your experience usually do, and a new plan starts a little easier after your FTP has gone up. A new plan replaces the old one from its start date. Workouts that you scheduled yourself stay unless you choose to replace them. Once you have a plan, the page shows how far you are, and **Edit plan** changes it. In the calendar you can move a ride to another day.
 - Your saved FTP stays in effect until you choose a new value. You can enter FTP, accept an Intervals.icu suggestion or opt in to a completed ramp test result.
-- **Profile and settings** lets you turn off the second Plex screen and open the rides folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing.
+- **Profile and settings** lets you turn off the second Plex screen and open the rides folder. Aero saves dated files under `Documents/Aero Rides` or `~/Aero Rides` when Documents is missing and on a Mac.
 - The Xbox left stick follows the D-pad. For Zwift Ride or Play, select **Add a sensor** in Devices, then **Connect both Zwift controllers**. For trainers advertising multiple cadence channels, Aero can use crank readings when the indoor bike channel reports zero.
 
 - Aero looks for a missing sensor for up to 20 minutes. After that, scan again or select **Retry** to bring it back. Disconnect a sensor to forget it. During a ride, a four-second timeout applies to live readings and control messages. After signal loss, press **Play** to resume. A late message cannot restart resistance.
@@ -69,11 +69,12 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 Get the newest version from Releases.
 
 - **Windows** — Open `Aero-Setup-x64.exe`. It installs for your user account and needs no administrator. It isn't signed, so SmartScreen may warn you: select **More info → Run anyway**.
+- **Mac** — For macOS 12 or newer. Open `Aero-Mac-arm64.dmg` on a Mac with an Apple chip (M1 or newer), or `Aero-Mac-x64.dmg` on one with an Intel chip. **About This Mac** in the Apple menu says which you have. Drag Aero into **Applications** and open it there. Apple hasn't checked it, so macOS refuses the first time: select **Done**, then **Open Anyway** in **System Settings → Privacy & Security**. Allow Bluetooth when Aero asks.
 - **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
 - **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
 - **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
 
-Installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. Your rides, plan and profile stay, also when you remove Aero.
+Installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
 
 - **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
@@ -82,7 +83,7 @@ sudo install -m 0644 70-aero-ant.rules /etc/udev/rules.d/70-aero-ant.rules
 sudo udevadm control --reload-rules
 ```
 
-Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other ANT applications are closed. Aero detects Dynastream USB2 and USB-m receivers.
+A Mac needs no driver for ANT+. Windows ANT+ requires a compatible USB driver such as WinUSB. Check that other ANT applications are closed. Aero detects Dynastream USB2 and USB-m receivers.
 
 ## First ride
 
@@ -109,7 +110,7 @@ Bluetooth uses standard FTMS, Cycling Power, Speed and Cadence, and Heart Rate s
 
 ## Displays and controls
 
-For the TV interface, install Plex HTPC for Windows in its default location or run the optional `./install-plex-htpc.sh` on Linux x64. Linux needs X11 or XWayland. Aero manages its own Plex HTPC process. Link it on first use. Automatic prefers HTPC when available. To change players, close Plex and choose Plex Web or Plex HTPC in **Profile and settings → Screens and Plex**. The web controls below differ from HTPC, where the D-pad navigates, A selects, B returns and X toggles playback.
+For the TV interface, install Plex HTPC for Windows in its default location or run the optional `./install-plex-htpc.sh` on Linux x64. Linux needs X11 or XWayland. On a Mac, Aero uses Plex Web. Aero manages its own Plex HTPC process. Link it on first use. Automatic prefers HTPC when available. To change players, close Plex and choose Plex Web or Plex HTPC in **Profile and settings → Screens and Plex**. The web controls below differ from HTPC, where the D-pad navigates, A selects, B returns and X toggles playback.
 
 Extend the desktop, choose each screen in **Screens and Plex** and open Plex. Sign in directly in the isolated Plex window. Start a title there. Plex playback depends on available codecs and server transcoding. Aero supports placement on Hyprland and Sway. Other Wayland compositors may require manual placement. For unnamed displays, Aero can restore a changed ID when the size and scale uniquely identify the screen. After reconnecting identical displays, check the assignments.
 
@@ -142,7 +143,7 @@ With Aero in control, press **View** to open Profile and settings before a worko
 
 ## Development
 
-Use Node 22.12+ and Python 3.12–3.14 with a virtual environment named `.venv` in the project root. Activate it before the following commands. Linux uses SDL3 for gamepads. Windows uses XInput.
+Use Node 22.12+ and Python 3.12–3.14 with a virtual environment named `.venv` in the project root. Activate it before the following commands. Linux and Mac use SDL3 for gamepads. Windows uses XInput.
 
 ```sh
 python -m pip install -r requirements.txt pyinstaller==6.22.3
@@ -157,7 +158,7 @@ npm start
 
 `python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
 
-To release, set the version in `package.json`, then push a tag such as `v0.4.11`, or `v0.4.11-build.2` for a rebuild. GitHub builds and tests both systems and attaches all files to a draft release. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
+To release, set the version in `package.json`, then push a tag such as `v0.4.11`, or `v0.4.11-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 
@@ -178,6 +179,6 @@ The optional last check takes just over 20 minutes. It uses simulated trainer li
 
 Run `python package_app.py` on the target platform after the frontend build. The unpacked app and its archive go under `release/v<version>/`. Run `python tests/packaged_service.py` to verify the packaged service without hardware. Set `AERO_EXECUTABLE` to the absolute path of the packaged Aero binary to repeat the desktop tests against it.
 
-From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows. Personal data, local setup notes and generated builds stay outside the source archive.
+From a clean Git checkout, `python share.py` exports the committed source as `Aero-source.zip` and writes `SHA256SUMS` for the release files present. On Linux, run `sha256sum -c SHA256SUMS` in the release directory. GitHub Actions checks Linux by default. A manual workflow run can include Windows and Mac. GitHub's Macs also run the desktop test, but they have no Bluetooth and one screen. Personal data, local setup notes and generated builds stay outside the source archive.
 
 See [design and protocol notes](RESEARCH.md) for how the workout calculations and integrations work.

@@ -119,7 +119,11 @@ class Controllers:
                         )
                     await asyncio.sleep(0.02)
             else:
-                s = ct.CDLL("libSDL3.so.0")
+                mac = sys.platform == "darwin"
+                s = ct.CDLL("libSDL3.dylib" if mac else "libSDL3.so.0")
+                if mac:
+                    # Apple's own gamepad framework expects an app with a window.
+                    s.SDL_SetHint(b"SDL_JOYSTICK_MFI", b"0")
                 s.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
                 s.SDL_Init.restype = ct.c_bool
                 if not s.SDL_Init(0x2000):

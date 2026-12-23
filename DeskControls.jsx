@@ -63,24 +63,26 @@ export function MediaPanel({ hw }) {
         {on && (
           <>
             <Choice label="Plex screen" value={c.media || ""} options={options("media")} onChange={(key) => choose("media", key)} />
-            <Choice
-              label="Player"
-              note={
-                d.open
-                  ? "Close Plex to change it"
-                  : !d.htpcAvailable && c.player === "htpc"
-                    ? "Install Plex HTPC first"
-                    : ""
-              }
-              value={c.player || "auto"}
-              disabled={d.open}
-              options={[
-                ["auto", "Automatic · " + (d.htpcAvailable ? "Plex HTPC" : "Plex Web")],
-                ["htpc", "Plex HTPC"],
-                ["web", "Plex Web"],
-              ]}
-              onChange={(player) => configure({ player })}
-            />
+            {d.htpcSupported !== false && (
+              <Choice
+                label="Player"
+                note={
+                  d.open
+                    ? "Close Plex to change it"
+                    : !d.htpcAvailable && c.player === "htpc"
+                      ? "Install Plex HTPC first"
+                      : ""
+                }
+                value={c.player || "auto"}
+                disabled={d.open}
+                options={[
+                  ["auto", "Automatic · " + (d.htpcAvailable ? "Plex HTPC" : "Plex Web")],
+                  ["htpc", "Plex HTPC"],
+                  ["web", "Plex Web"],
+                ]}
+                onChange={(player) => configure({ player })}
+              />
+            )}
           </>
         )}
         {d.displays.length > 1 && (

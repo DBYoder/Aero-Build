@@ -38,6 +38,7 @@ def main():
         "Aero-Linux-x64.deb",
         "Aero-Windows-x64.zip",
         "Aero-Setup-x64.exe",
+        *(f"Aero-Mac-{arch}.{kind}" for arch in ("arm64", "x64") for kind in ("dmg", "zip")),
         dest.name,
         f"Aero-v{version}.bundle",
     )
