@@ -21,7 +21,7 @@ Riding pays for a spaceship and flies it to Alpha Centauri. It's off until the r
 | All planned rides of a week | 150 fuel, 40 alloy and 30 crystal |
 | Reaching a stop | Alloy and crystal |
 
-Fuel flies the ship. A ride's fuel burns evenly for seven days, so the ship also flies on rest days. Alloy and crystal build parts. When a ship has all six parts, the next ship opens.
+Fuel flies the ship, past eleven stops: the Moon, Mars, the asteroid belt, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, the Oort cloud and Alpha Centauri. A ride's fuel burns evenly for seven days, so the ship also flies on rest days. Alloy and crystal build parts. When a ship has all six parts, the next ship opens.
 
 The training plan comes first, so the rules follow it:
 
@@ -33,6 +33,8 @@ The training plan comes first, so the rules follow it:
 - Without a plan, three finished workouts are a full week. Finished means 90% of the time.
 
 Two years of simulated plans gave these times: the first part after 5 to 10 days, the first ship after 3 to 6 weeks, and the end of the trip after about a year with 3 to 5 hours a week.
+
+The goal is that nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` has simulated riders who play by the real rules, and the longest wait that each of them has today. A change may only make these numbers better.
 
 ## The parts
 
@@ -53,7 +55,8 @@ Two years of simulated plans gave these times: the first part after 5 to 10 days
 - What a ride paid stays, also when the FTP, the plan or the ship changes later.
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.
-- The drawings are in `space/art`. `Art.jsx` knows where each one is on the sheet.
+- The drawings are in `space/art`. `Art.jsx` knows where each one is on the sheet. `space/art/draw.py` draws the newer stops and adds them to it.
+- A new stop needs a line in `STOPS`, a drawing, and nothing else: the map makes room for it. Riders who are already past it get it with their next visit.
 
 ## The look
 

@@ -7,7 +7,7 @@ import { patches } from "./patches.mjs";
 import { blocked, PARTS, price, shipState, SHIPS, STOPS, weekState } from "./rules.mjs";
 import "./space.css";
 
-export const the = (stop) => (stop.id === "moon" || stop.id === "belt" ? "the " : "") + stop.name;
+export const the = (stop) => (["moon", "belt", "oort"].includes(stop.id) ? "the " : "") + stop.name;
 const shortDate = (at) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export const PAGES = [
@@ -238,29 +238,16 @@ function Yard({ state, onBuild }) {
 
 /** Where the stops are on the map, and on which side the name is. It goes up on a phone,
  * and to the right on a computer. */
-const [MAP_WIDTH, MAP_HEIGHT] = android ? [412, 740] : [1080, 540];
+const [MAP_WIDTH, MAP_HEIGHT] = android ? [412, 1076] : [1080, 540];
 const STOP_SIZE = android ? 0.8 : 1;
-const MAP = android
-  ? {
-      earth: [96, 672, "left"],
-      moon: [300, 590, "right"],
-      mars: [104, 504, "left"],
-      belt: [300, 418, "right"],
-      jupiter: [112, 332, "left"],
-      saturn: [292, 240, "right"],
-      neptune: [104, 156, "left"],
-      centauri: [290, 74, "right"],
-    }
-  : {
-      earth: [90, 390, "below"],
-      moon: [215, 180, "above"],
-      mars: [345, 380, "below"],
-      belt: [485, 180, "above"],
-      jupiter: [625, 385, "below"],
-      saturn: [765, 180, "above"],
-      neptune: [885, 385, "below"],
-      centauri: [990, 170, "above"],
-    };
+const MAP = Object.fromEntries(
+  STOPS.map(({ id }, i) => {
+    const odd = i % 2;
+    // Every other stop is on the other side, a little off, so that the way isn't too straight.
+    if (android) return [id, [odd ? 298 - (i % 4) * 2 : 98 + (i % 4) * 5, MAP_HEIGHT - 68 - i * 84, odd ? "right" : "left"]];
+    return [id, [82 + i * 83, odd ? 180 : 384, odd ? "above" : "below"]];
+  }),
+);
 /** The place of a stop's name: beside its picture, below or above it. */
 function nameAt([left, top, side], [width, height]) {
   const x = (STOP_SIZE * width) / 2 + 14,
@@ -279,8 +266,9 @@ function Trip({ state, book }) {
   const reached = STOPS.slice(0, STOPS.indexOf(last) + 1);
   const [x, y] = MAP[last.id];
   const [toX, toY] = MAP[(next ?? last).id];
-  // Always between the two, and never on top of one.
-  const part = state.far ? 0.3 + 0.45 * progress : 0.3;
+  // Always between the two, and never on top of one or its name.
+  const [from, more] = android ? [0.48, 0.22] : [0.3, 0.45];
+  const part = from + (state.far ? more * progress : 0);
   const here = [x + (toX - x) * part, y + (toY - y) * part];
   const turn = (Math.atan2(toX - x, y - toY) * 180) / Math.PI - 22.6;
   const flying = SHIPS[state.ships.findLastIndex((ship) => ship.open)];

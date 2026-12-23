@@ -51,7 +51,11 @@ export const STOPS = [
   { id: "belt", name: "Asteroid belt", at: 7000, alloy: 120, crystal: 60 },
   { id: "jupiter", name: "Jupiter", at: 13000, alloy: 160, crystal: 80 },
   { id: "saturn", name: "Saturn", at: 21000, alloy: 200, crystal: 100 },
+  { id: "uranus", name: "Uranus", at: 26000, alloy: 100, crystal: 40 },
   { id: "neptune", name: "Neptune", at: 31000, alloy: 240, crystal: 120 },
+  { id: "pluto", name: "Pluto", at: 34000, alloy: 100, crystal: 40 },
+  { id: "voyager", name: "Voyager 1", at: 37000, alloy: 100, crystal: 40 },
+  { id: "oort", name: "Oort cloud", at: 40000, alloy: 100, crystal: 40 },
   { id: "centauri", name: "Alpha Centauri", at: 43000, alloy: 0, crystal: 0 },
 ];
 

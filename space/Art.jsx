@@ -11,7 +11,7 @@ import rocketA from "./art/rocket-a.png";
 import rocketB from "./art/rocket-b.png";
 import sheet from "./art/sheet.png";
 
-const SHEET = [780, 700];
+const SHEET = [780, 826];
 /** [left, top, width, height] on the sheet, and for an animation the number of frames
  * and how far apart they are. */
 const DRAWINGS = {
@@ -41,6 +41,10 @@ const DRAWINGS = {
   saturn: [568, 276, 160, 96],
   neptune: [368, 276, 100, 100],
   centauri: [0, 276, 150, 110],
+  uranus: [0, 702, 104, 124],
+  pluto: [106, 702, 76, 76],
+  voyager: [184, 702, 132, 104],
+  oort: [318, 702, 156, 104],
   "patch-launch": [74, 486, 72, 72],
   "patch-ramp": [148, 486, 72, 72],
   "patch-moon": [370, 486, 72, 72],

@@ -218,6 +218,15 @@ describe("The trip", () => {
     assert.equal(shipState(book, at("2026-11-30")).has.alloy, STOPS[1].alloy);
   });
 
+  test("a stop that is new on the way pays a rider who is already past it", () => {
+    const before = play(start, [ride("2026-11-02", { work: { fuel: 32000, alloy: 0 } })], { now: at("2026-12-01"), today: "2026-12-01" });
+    const { "stop-uranus": uranus, ...book } = before;
+    assert.equal(shipState(book, at("2026-12-01")).next.id, "pluto");
+    const added = settle(book, { rides: [], plans: {}, planMeta: null, now: at("2026-12-02"), today: "2026-12-02" });
+    assert.deepEqual(added, { "stop-uranus": uranus });
+    assert.ok(uranus.at < book["stop-neptune"].at);
+  });
+
   test("ends at Alpha Centauri", () => {
     const book = play(start, [ride("2026-11-02", { work: { fuel: 50000, alloy: 0 } })], { now: at("2026-12-01"), today: "2026-12-01" });
     const state = shipState(book, at("2026-12-01"));
