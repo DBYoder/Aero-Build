@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld("aero", {
   identify: () => call("identify"),
   readProfile: () => call("readProfile"),
   savePreference: (key:string, value:unknown) => call("savePreference",key,value),
-  checkUpdates: () => call("checkUpdates"),
+  checkUpdates: (quietly?:boolean) => call("checkUpdates", quietly),
   downloadUpdate: (tag:string) => call("downloadUpdate", tag),
   installUpdate: (tag:string) => call("installUpdate", tag),
   openReleases: () => call("openReleases"),

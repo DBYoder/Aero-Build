@@ -29,7 +29,7 @@ try {
     if (process.env.AERO_EXPECT_UPDATE) {
       await prev.getByRole("button", { name: "Settings", exact: true }).click();
       await prev.getByRole("button", { name: "Check for updates" }).click();
-      const message = "Available on GitHub • " + process.env.AERO_EXPECT_UPDATE;
+      const message = "New version: " + process.env.AERO_EXPECT_UPDATE;
       await prev
         .getByText(message, { exact: true })
         .waitFor({ timeout: 20000 });

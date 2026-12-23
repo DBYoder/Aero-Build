@@ -35,7 +35,9 @@ def main():
             raise SystemExit(f"Invalid ZIP entry: {damaged}")
     artifacts = (
         "Aero-Linux-x64.tar.gz",
+        "Aero-Linux-x64.deb",
         "Aero-Windows-x64.zip",
+        "Aero-Setup-x64.exe",
         dest.name,
         f"Aero-v{version}.bundle",
     )

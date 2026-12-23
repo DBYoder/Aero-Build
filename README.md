@@ -64,9 +64,16 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 
 ## Install
 
-- **Linux x64** — Extract the tarball. Run `./Aero` in the extracted Aero directory, or run `./install-linux.sh` to install the desktop launcher in your user account. The local package was built on Arch Linux. Build on the target distribution if its glibc is older.
-- **Windows x64** — Extract the entire ZIP into a writable folder. Start `Aero.exe`. Keep the resources folder next to the executable. This test package is unsigned.
-- **Linux ANT+ access** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
+Get the newest version from Releases.
+
+- **Windows** — Open `Aero-Setup-x64.exe`. It installs for your user account and needs no administrator. It isn't signed, so SmartScreen may warn you: select **More info → Run anyway**.
+- **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
+- **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
+- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
+
+Installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. Your rides, plan and profile stay, also when you remove Aero.
+
+- **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
 ```sh
 sudo install -m 0644 70-aero-ant.rules /etc/udev/rules.d/70-aero-ant.rules
@@ -143,6 +150,12 @@ npm test
 python -m unittest discover -s tests
 npm start
 ```
+
+### Installers and releases
+
+`python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
+
+To release, set the version in `package.json`, then push a tag such as `v0.4.11`, or `v0.4.11-build.2` for a rebuild. GitHub builds and tests both systems and attaches all files to a draft release. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 

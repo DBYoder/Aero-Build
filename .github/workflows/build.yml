@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.windows && '["ubuntu-22.04","windows-latest"]' || '["ubuntu-22.04"]') }}
+        os: ${{ fromJSON((inputs.windows || github.ref_type == 'tag') && '["ubuntu-22.04","windows-latest"]' || '["ubuntu-22.04"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,6 +39,10 @@ jobs:
       - run: python -m unittest discover -s tests
       - run: python package_app.py
       - run: python tests/packaged_service.py
+      - run: npm run installer
+      - name: Install, update from inside Aero and remove
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node tests/installer.mjs
+        timeout-minutes: 8
       - run: python share.py
       - uses: actions/upload-artifact@v4
         with:
@@ -47,3 +51,32 @@ jobs:
             release/v*/Aero-*
             release/v*/SHA256SUMS
           if-no-files-found: error
+
+  # A version tag makes a draft release. Aero offers the update after someone publishes it.
+  release:
+    if: github.ref_type == 'tag'
+    needs: test-and-package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is this version
+        run: |
+          version=$(jq -r .version package.json)
+          [[ "$TAG" =~ ^v"$version"(-build\.[0-9]+)?$ ]] || { echo "$TAG isn't version $version"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - run: |
+          mkdir files
+          find built -name 'Aero-*' -type f -exec cp {} files/ \;
+          cd files && sha256sum Aero-* > SHA256SUMS && cat SHA256SUMS
+      - run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "Aero ${TAG#v}" --generate-notes
+          gh release upload "$TAG" files/* --clobber

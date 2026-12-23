@@ -185,6 +185,20 @@ function AeroTrainerApp({ notice, onRestore }) {
     }
   }
 
+  // Installed copies look for an update by themselves. A failed check isn't worth a message.
+  useEffect(() => {
+    if (android || !window.aero) return;
+    const timer = setTimeout(
+      () =>
+        window.aero
+          .checkUpdates(true)
+          .then((found) => found?.latest && setUpdate((old) => old || found))
+          .catch(() => {}),
+      3000,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+
   async function applyUpdate() {
     const { latest, ready } = update;
     setUpdate({ ...update, busy: true, error: "" });
@@ -193,6 +207,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         ? await window.aero.installUpdate(latest)
         : await window.aero.downloadUpdate(latest);
       setUpdate({ ...update, error: "", ...result, busy: !!result.restarting });
+      if (result.error && activeTab !== "settings") showToast(result.error);
     } catch {
       setUpdate({ ...update, busy: false, error: "Update interrupted. Please try again." });
     }
@@ -1144,6 +1159,17 @@ function AeroTrainerApp({ notice, onRestore }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {update?.latest && update.canInstall && (
+              <button
+                onClick={applyUpdate}
+                disabled={update.busy || !!rpeSummary || saving}
+                className="px-3 py-1.5 rounded-full bg-emerald-400 text-slate-950 text-xs font-bold disabled:opacity-60"
+              >
+                {update.ready
+                  ? update.busy ? "Restarting…" : "Restart to update"
+                  : update.busy ? "Downloading update…" : "Update to " + update.latest}
+              </button>
+            )}
             <button
               title={hw.desktop.open ? "Switch controls • " + hw.desktop.config.combo : "Open Plex"}
               onClick={() => {
@@ -2520,7 +2546,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               <AccountPanel />
               <PhonePanel />
               <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
-                <h2 className="font-bold">Aero {version} • Linux beta</h2>
+                <h2 className="font-bold">Aero {version}</h2>
                 {!update?.ready && (
                   <button className="action" disabled={update?.busy} onClick={checkUpdates}>
                     {update?.busy && !update.latest ? "Checking…" : "Check for updates"}
@@ -2530,7 +2556,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                   <div role="status" className="space-y-3">
                     {update.latest ? (
                       <>
-                        <p>{update.ready ? "Verified and ready • " : "Available on GitHub • "}{update.latest}</p>
+                        <p>{update.ready ? "Ready: " : "New version: "}{update.latest}</p>
                         {update.canInstall ? (
                           <button
                             className="action bg-emerald-400/15 text-emerald-300"
@@ -2538,11 +2564,11 @@ function AeroTrainerApp({ notice, onRestore }) {
                             onClick={applyUpdate}
                           >
                             {update.ready
-                              ? (update.busy ? "Restarting…" : "Restart and update")
-                              : (update.busy ? "Downloading and verifying…" : "Download update")}
+                              ? (update.busy ? "Restarting…" : "Restart to update")
+                              : (update.busy ? "Downloading…" : "Download update")}
                           </button>
                         ) : (
-                          <p>For in-app updates, install the Linux x64 package with install-linux.sh and open Aero from its launcher.</p>
+                          <p>This copy can’t update itself. Install the new version from Releases.</p>
                         )}
                       </>
                     ) : !update.error && <p>You’re up to date.</p>}
