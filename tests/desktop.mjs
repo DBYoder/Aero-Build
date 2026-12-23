@@ -651,8 +651,12 @@ try {
   await holds("Name", "Fixture Rider");
   await holds("FTP", "200");
   await open("planner");
-  // Without a plan, the Plan page asks step by step.
-  const planSetup = w.getByRole("dialog", { name: "Make a plan" });
+  // Without a plan, the Plan page asks step by step. The menu stays, so there's a way out.
+  const planSetup = w.getByRole("region", { name: "Make a plan" });
+  await planSetup.waitFor();
+  await open("library");
+  assert.equal(await planSetup.count(), 0);
+  await open("planner");
   const nextStep = () => planSetup.getByRole("button", { name: "Continue" }).click();
   await planSetup.getByLabel("Start", { exact: true }).fill("");
   assert.ok(await planSetup.getByRole("button", { name: "Continue" }).isDisabled());
@@ -668,7 +672,7 @@ try {
   await planSetup.getByRole("button", { name: /Use 235 W/ }).click();
   // The field shows the new value a frame later.
   await w.waitForFunction(() =>
-    [...document.querySelectorAll('[role="dialog"] input, dialog input')].some((e) => e.value === "235"),
+    [...document.querySelectorAll(".welcome input")].some((e) => e.value === "235"),
   );
   await nextStep();
   await shot("plan-review");

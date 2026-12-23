@@ -1111,6 +1111,26 @@
   place-items: safe center;
   background: #0b0d10;
 }
+.desk .welcome[data-in-page] {
+  position: static;
+  place-items: start center;
+  overflow: visible;
+  padding: 0;
+  background: none;
+}
+.desk [data-in-page] .welcome-card {
+  width: min(560px, 100%);
+  padding: 12px 24px 0;
+}
+/* The button stays in view when a step is longer than the window. */
+.desk [data-in-page] .welcome-foot {
+  position: sticky;
+  bottom: 0;
+  margin-inline: -24px;
+  padding: 12px 24px 20px;
+  border-radius: 0 0 18px 18px;
+  background: var(--panel);
+}
 .desk .welcome-card {
   border-color: var(--line);
   border-radius: 18px;

@@ -12,7 +12,13 @@ export default function MobilePlanner(props) {
   const [open, setOpen] = useState(0);
   if (plan.guided)
     return (
-      <PlanSetup plan={plan} profile={props.profile} importedFtp={props.importedFtp} busy={props.pullingIcu} />
+      <PlanSetup
+        plan={plan}
+        profile={props.profile}
+        importedFtp={props.importedFtp}
+        busy={props.pullingIcu}
+        onLeave={props.onLeave}
+      />
     );
   const longest = Math.max(
     1,

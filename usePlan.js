@@ -23,7 +23,12 @@ export function usePlan({
   fresh, // Starts without the choices of the plan before.
 }) {
   const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
-  const [guided, setGuided] = useState(guide);
+  const [guided, showGuide] = useState(guide);
+  const [seen, setSeen] = useState(!guide); // The screen behind the setup
+  const setGuided = (on) => {
+    showGuide(on);
+    if (!on) setSeen(true);
+  };
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
@@ -187,6 +192,7 @@ export function usePlan({
     longDays: longDays.filter((day) => days.includes(day)),
     replaceFuture,
     guided,
+    seen,
     setPowerSource,
     setFtp,
     setWeightKg,
