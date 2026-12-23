@@ -362,6 +362,11 @@ html[data-android] button:not(:disabled):active {
   color: #090b10;
   font-weight: 700;
 }
+.sheet-foot > button.quiet {
+  margin-top: 4px;
+  background: none;
+  color: #cbd5e1;
+}
 html[data-android] .aero-quick {
   width: 100%;
   max-width: none;
@@ -845,6 +850,54 @@ html[data-android] .aero-quick > :last-child {
   color: #6ee7b7;
   font-size: 14px;
   font-weight: 600;
+}
+@media (max-height: 480px) {
+  .sheet-foot:has(> .quiet) {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 8px;
+  }
+  .sheet-foot > button.quiet {
+    margin: 0;
+  }
+}
+/* The rides that change in the plan (PlanChange.jsx) */
+.change-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 14px 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.change-note {
+  color: #a3b0c2;
+  font-size: 14px;
+}
+.change-kind small {
+  color: #a3b0c2;
+  font-size: 14px;
+  font-weight: 400;
+}
+.changes > li {
+  display: grid;
+  grid-template-columns: 6.2em minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #ffffff14;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.changes > li > :not(:nth-child(2)) {
+  color: #a3b0c2;
+  font-variant-numeric: tabular-nums;
+}
+.changes s {
+  display: block;
+  color: #a3b0c2;
+  text-decoration: none;
 }
 .menu-rows {
   overflow: hidden;

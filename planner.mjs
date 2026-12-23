@@ -432,7 +432,7 @@ function workoutMatchesCategory(w, cat) {
 }
 
 /** The most minutes at work that coaches give a rider in one session. */
-const MOST_WORK = {
+export const MOST_WORK = {
   beginner: { tempo: 60, sweet: 45, threshold: 40, vo2: 15, anaerobic: 5, sprint: 3 },
   intermediate: { tempo: 75, sweet: 60, threshold: 50, vo2: 22, anaerobic: 8, sprint: 4 },
   experienced: { tempo: 100, sweet: 75, threshold: 60, vo2: 30, anaerobic: 10, sprint: 5 },
@@ -521,8 +521,9 @@ function workoutsIn(library, category) {
 
 /** `library` has the workouts, `fits` says which are allowed, and
  * `last` has the effort of the latest ride in each category. The intensity of the
- * whole ride stays `below` the given one, if it has intervals. */
-function pickWorkout({ library, fits, category, limit, aim, recent, last, experience, below = 9 }) {
+ * whole ride stays `below` the given one, if it has intervals. `only` looks for nothing
+ * but this category. */
+export function pickWorkout({ library, fits, category, limit, aim, recent, last, experience, below = 9, only = false }) {
   const fallbacks = {
     sprint: ["sprint", "anaerobic", "vo2"],
     anaerobic: ["anaerobic", "vo2", "threshold"],
@@ -534,7 +535,7 @@ function pickWorkout({ library, fits, category, limit, aim, recent, last, experi
     recovery: ["recovery", "endurance"],
   }[category] || [category, "endurance"];
 
-  for (const cat of new Set([...fallbacks, "endurance", "recovery"])) {
+  for (const cat of only ? [category] : new Set([...fallbacks, "endurance", "recovery"])) {
     const goal = aim(cat);
     const goalWork = Math.log(goal.work);
     const goalMinutes = Math.log(goal.minutes);
@@ -558,6 +559,8 @@ function pickWorkout({ library, fits, category, limit, aim, recent, last, experi
           (0.8 * Math.abs(effort.power - goal.power)) / PROGRESS[cat].step;
         if (effort.minutes > PROGRESS[cat].minutes[1] * 1.1) off += 3;
         off += 4 * Math.max(0, 0.7 - core);
+        // A plan that adapts asks for a level (adapt.mjs).
+        if (goal.level) off += 6 * Math.max(0, Math.abs(w.level - goal.level) - 0.2);
         // Not easier than the last one, and no big jump.
         if (before) {
           const step = level - levelBefore;
@@ -955,6 +958,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     weeks,
     planMap,
     dayMeta,
+    levels, // What the plan counts on (adapt.mjs)
     createdAt: Date.now(),
   };
 }
@@ -983,7 +987,7 @@ export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg,
   );
 }
 
-const NAMES = {
+export const KINDS = {
   endurance: "Endurance",
   tempo: "Tempo",
   sweet: "Sweet spot",
@@ -1003,7 +1007,7 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
   let note = "Ride saved";
   if (before != null) {
     levels[kind] = level;
-    note = NAMES[kind] + (level === before ? ` level stays ${level}` : ` level ${before} → ${level}`);
+    note = KINDS[kind] + (level === before ? ` level stays ${level}` : ` level ${before} → ${level}`);
   }
 
   const hard = [tooHard, ...priorLogs.slice(0, 4).map((l) => Boolean(l.uncorroboratedHard))];

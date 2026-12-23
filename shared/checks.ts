@@ -101,7 +101,8 @@ const readers: Record<string, (value: any) => unknown> = {
     const days = list(number(0, 6), 7);
     const number28 = number(0, 28);
     return {
-      ...pick(rest, {}),
+      // The rider's levels that the plan counts on, and since when
+      ...pick(rest, { levels: map(number(0, 20)), levelsFrom: map(day) }),
       phases,
       dayMeta,
       config: pick(config, {

@@ -24,6 +24,8 @@ import MobileProfile from "./MobileProfile.jsx";
 import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
+import PlanChange, { planQuestion } from "./PlanChange.jsx";
+import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
@@ -31,6 +33,7 @@ import { weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
 import { useLevels } from "./useLevels.js";
 import {
+  LEVEL_RULES,
   riderLevels,
   calculateRampTestResult,
   computeLocalLoadState,
@@ -506,6 +509,37 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => (plans[today] ? findWorkout(CALENDAR_LIBRARY, plans[today]) : null),
     [plans, today, CALENDAR_LIBRARY],
   );
+  const lowerFtp = ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null;
+  const levels = useMemo(() => riderLevels(profile), [profile]);
+  const [showChange, setShowChange] = useState(false);
+  // One question at a time: a lower FTP makes every ride easier already.
+  const planChange = useMemo(
+    () =>
+      lowerFtp || !archiveReady || !catalog.rows.length || profile.levelRules !== LEVEL_RULES
+        ? null
+        : adaptPlan({
+            plans,
+            planMeta,
+            library: WORKOUT_LIBRARY,
+            levels,
+            experience: profile.experience,
+            today,
+            ridden: recentLogs.some((l) => l.dateLabel === today),
+            tired: trafficLight.state !== "GREEN",
+          }),
+    [lowerFtp, archiveReady, catalog, plans, planMeta, WORKOUT_LIBRARY, levels, profile, today, recentLogs, trafficLight],
+  );
+  function changePlan() {
+    const next = applyChanges(plans, planMeta, planChange);
+    setPlans(next.plans);
+    setPlanMeta(next.planMeta);
+    setShowChange(false);
+    showToast("Plan changed");
+  }
+  function keepPlan() {
+    setPlanMeta(countOn(planMeta, planChange));
+    setShowChange(false);
+  }
   const swapHint = trafficLight.state !== "GREEN" && !!todayPlannedWorkout?.isKeyStress;
   function applyGeneratedPlan(preview, replaceFuture = false) {
     const { next, dayMeta, added } = mergeSchedule(plans, preview, replaceFuture, planMeta);
@@ -518,6 +552,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       config: preview.config,
       phases: preview.phases,
       dayMeta,
+      levels: preview.levels,
       createdAt: preview.createdAt,
     });
     setReplaced(null);
@@ -1096,7 +1131,19 @@ function AeroTrainerApp({ notice, onRestore }) {
               <b>Find your FTP</b> · Aero uses {profile.ftp} W for now
             </Notice>
           )}
-          {ftpRescueBanner?.originalFtp === profile.ftp && (
+          {planChange && (
+            <Notice
+              actions={
+                <>
+                  {action("Show", () => setShowChange(true), true)}
+                  {action("Keep as is", keepPlan)}
+                </>
+              }
+            >
+              <b>{planQuestion(planChange).ask}</b> · {planQuestion(planChange).note}
+            </Notice>
+          )}
+          {lowerFtp && (
             <Notice
               actions={
                 <>
@@ -1232,6 +1279,16 @@ function AeroTrainerApp({ notice, onRestore }) {
       today={today}
       workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
       onGuide={() => setReading(true)}
+    />
+  );
+  const changeScreen = showChange && planChange && (
+    <PlanChange
+      desk={!android}
+      change={planChange}
+      levels={levels}
+      onApply={changePlan}
+      onKeep={keepPlan}
+      onClose={() => setShowChange(false)}
     />
   );
   const bankedScreen = banked && (
@@ -1436,6 +1493,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           />
         )}
         {bankedScreen}
+        {changeScreen}
         {shared}
       </div>
     );
@@ -1512,7 +1570,10 @@ function AeroTrainerApp({ notice, onRestore }) {
               findFtp={!profile.saved && !todayPlannedWorkout?.isRampTest}
               onRampTest={startRampTest}
               onKeepFtp={() => setProfile((prev) => ({ ...prev, saved: true }))}
-              rescue={ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null}
+              change={planChange && planQuestion(planChange)}
+              onShowChange={() => setShowChange(true)}
+              onKeepPlan={keepPlan}
+              rescue={lowerFtp}
               onRescue={applyRescue}
               onDismissRescue={() => setFtpRescueBanner(null)}
             />
@@ -1650,6 +1711,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
       <NavBar active={activeTab} onSelect={openTab} connected={connectedSensorCount} />
       {bankedScreen}
+      {changeScreen}
       {scheduleModalWorkout && (
         <ScheduleSheet
           workout={scheduleModalWorkout}

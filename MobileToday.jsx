@@ -116,6 +116,9 @@ export default function MobileToday({
   findFtp,
   onRampTest,
   onKeepFtp,
+  change,
+  onShowChange,
+  onKeepPlan,
   rescue,
   onRescue,
   onDismissRescue,
@@ -155,6 +158,19 @@ export default function MobileToday({
               </button>
               <button type="button" className="menu-action" onClick={onKeepFtp}>
                 Keep {profile.ftp} W
+              </button>
+            </div>
+          </div>
+        )}
+        {change && (
+          <div className="menu-rows">
+            <Row label={change.ask} note={change.note} />
+            <div className="menu-row">
+              <button type="button" className="menu-action" onClick={onShowChange}>
+                Show
+              </button>
+              <button type="button" className="menu-action" onClick={onKeepPlan}>
+                Keep as is
               </button>
             </div>
           </div>
