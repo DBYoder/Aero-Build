@@ -55,6 +55,8 @@ else root("apt-get", "install", "--yes", installer);
 await until("the installed app", () => fs.existsSync(exe) && fs.existsSync(shortcut));
 await delay(windows ? 3000 : 0);
 if (!windows) assert.ok(fs.existsSync("/usr/lib/udev/rules.d/70-aero-ant.rules"));
+// desktop/updates.ts knows an installed copy by this file.
+if (windows) assert.deepEqual(fs.readdirSync(dir).filter((x) => /uninstall/i.test(x)), ["Uninstall Aero.exe"]);
 stop();
 console.log("Installed", exe);
 
@@ -137,7 +139,7 @@ try {
   server.close();
 }
 
-if (windows) run(join(dir, "Uninstall Aero Trainer.exe"), "/S");
+if (windows) run(join(dir, "Uninstall Aero.exe"), "/S");
 else root("apt-get", "remove", "--yes", "aero-trainer");
 await until("the removal", () => !fs.existsSync(exe) && !fs.existsSync(shortcut));
 assert.ok(fs.existsSync(join(profile, "rider-v1.json")), "The profile stays");

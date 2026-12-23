@@ -473,7 +473,8 @@ function handlers() {
   const kind = () =>
     process.arch === "x64" && app.isPackaged ? installKind(installDir, process.execPath) : "";
   let offered = "",
-    staged = "";
+    staged = "",
+    installedDeb = false;
   let download: AbortController | undefined;
   const drop = () => {
     download?.abort();
@@ -521,7 +522,10 @@ function handlers() {
     try {
       if (how === "folder") activateRelease(installDir, process.execPath, staged, relaunch);
       else if (how === "deb") {
-        await installDeb(staged);
+        if (!installedDeb) await installDeb(staged);
+        installedDeb = true;
+        // A ride can start while Linux waits for the password.
+        if (riding) return { error: "Aero is updated. Restart it after your ride." };
         relaunch(process.execPath);
       } else {
         await runSetup(staged);

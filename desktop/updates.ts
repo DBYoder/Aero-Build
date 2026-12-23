@@ -49,7 +49,7 @@ export function installKind(
   debList = "/var/lib/dpkg/info/aero-trainer.list",
 ): Kind | "" {
   if (platform === "win32")
-    return fs.existsSync(path.join(path.dirname(exe), "Uninstall Aero Trainer.exe")) ? "windows" : "";
+    return fs.existsSync(path.join(path.dirname(exe), "Uninstall Aero.exe")) ? "windows" : "";
   if (platform !== "linux") return "";
   if (managedInstall(dest, exe)) return "folder";
   try {

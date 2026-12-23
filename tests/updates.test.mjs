@@ -78,7 +78,7 @@ test("Only installed copies update themselves", (t) => {
   fs.writeFileSync(exe, "");
   const kind = (platform) => installKind(join(dir, "none"), exe, platform, list);
   assert.deepEqual(["win32", "linux", "darwin"].map(kind), ["", "", ""]);
-  fs.writeFileSync(join(dir, "Uninstall Aero Trainer.exe"), "");
+  fs.writeFileSync(join(dir, "Uninstall Aero.exe"), "");
   assert.equal(kind("win32"), "windows");
   // A portable copy next to an installed .deb
   fs.writeFileSync(list, "/opt/Aero Trainer/Aero\n");
