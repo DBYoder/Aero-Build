@@ -139,8 +139,10 @@ public class WelcomeTest {
             app.restart("localStorage.removeItem('aero:space'); const p = JSON.parse(localStorage.getItem('aero:profile'));" +
                 " delete p.welcomed; delete p.useSpace; p.saved = true; localStorage.setItem('aero:profile', JSON.stringify(p))");
             app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            // The rider is known, so those two pages only go on.
+            String known = "['About you', 'Do you know your FTP?'].includes(" + TITLE + ")";
             for (int i = 0; i < 6 && !"\"Want the space game?\"".equals(app.run(TITLE)); i++) {
-                app.run(other + ".click()");
+                app.run("(" + known + " ? " + next + " : " + other + ").click()");
                 Thread.sleep(300);
             }
             try {
@@ -156,11 +158,14 @@ public class WelcomeTest {
                     fits(app, title);
                     app.tap(next);
                 }
-                fits(app, "Ready to launch");
+                // It depends on whether another test left a ride.
+                app.waitFor("['Ready to launch', 'You’re on your way'].includes(" + TITLE + ")", "true");
+                String last = app.run(TITLE).replace("\"", "");
+                fits(app, last);
                 app.back();
                 app.waitFor(TITLE, "\"Fill your week\"");
                 app.tap(next);
-                app.waitFor(TITLE, "\"Ready to launch\"");
+                app.waitFor(TITLE, '"' + last + '"');
                 app.tap(next);
                 app.waitFor("document.querySelector('h1')?.textContent", "\"Ship\"");
                 // Only once.
