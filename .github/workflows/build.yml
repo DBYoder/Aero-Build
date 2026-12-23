@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(format('["ubuntu-22.04"{0}{1}]', (inputs.windows || github.ref_type == 'tag') && ',"windows-latest"' || '', (inputs.mac || github.ref_type == 'tag') && ',"macos-26","macos-26-intel"' || '')) }}
+        os: ${{ fromJSON('["ubuntu-22.04","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,22 +65,22 @@ jobs:
 
   # Only one repository has the signing key and offers the Android app.
   android:
-    if: github.ref_type == 'tag' && github.repository == 'DBYoder/Aero-Build'
+    if: github.repository == 'VirgilOvid/Aero-Build'
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
   # A version tag makes a draft release. Aero offers the update after someone publishes it.
   release:
-    if: github.ref_type == 'tag' && !cancelled()
+    if: ${{ !cancelled() }}
     needs: [test-and-package, android]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: v0.4.11-build.99
     steps:
       - uses: actions/checkout@v4
       - name: The tag is this version
@@ -102,6 +102,4 @@ jobs:
           mkdir files
           find built -name 'Aero-*' -type f -exec cp {} files/ \;
           cd files && sha256sum Aero-* > SHA256SUMS && cat SHA256SUMS
-      - run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "Aero ${TAG#v}" --generate-notes
-          gh release upload "$TAG" files/* --clobber
+      - run: find built -maxdepth 2 | sort; ls -l files
