@@ -334,7 +334,17 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   const drivers = [];
   const brief = []; // The same reasons for a small screen.
   let risk = 0;
+  const now = Date.now();
 
+  // First, so that the rider's own answer is the reason shown.
+  const tooHard = recentLogs.some(
+    (l) => l.failureCauseCode === "too_hard" && now >= l.start && now - l.start < 48 * 3600e3,
+  );
+  if (tooHard) {
+    risk += 1.0;
+    drivers.push("A recent workout was marked too hard");
+    brief.push("Last ride was too hard");
+  }
   if (typeof loadState.loadRatio === "number" && loadState.loadRatio > 1.25) {
     const delta = (loadState.loadRatio - 1.25) * 3.5;
     risk += delta;
@@ -351,7 +361,6 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
     drivers.push(`Recorded sleep (${loadState.sleepHrs}h) is under 6 hours`);
     brief.push("Short sleep");
   }
-  const now = Date.now();
   const hard36h = recentLogs.some(
     (l) => now >= l.start && now - l.start < 36 * 3600e3 && (l.rpe >= 8 || l.ifVal >= 0.9),
   );
@@ -1035,6 +1044,20 @@ export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg,
   );
 }
 
+/** How a ride differed from the workout: ended "early", "eased", "paused" in a hard
+ * block, or "" for none of these. Skipped time counts as ending early. */
+export function shortfall(ride, workout) {
+  const planned = workout.durationSec || workout.durationMin * 60 || 1;
+  if (ride.seconds < planned * 0.9) return "early";
+  if ((ride.minIntensityPct ?? 100) <= 94) return "eased";
+  return ride.ergBailoutCount > 0 ? "paused" : "";
+}
+
+/** Reasons that say nothing about the rider's fitness. */
+const OUTSIDE_CAUSES = ["sleep", "nutrition", "illness", "time", "hardware"];
+
+/** What a ride changes. A ride counts against the rider only if they say it was too
+ * hard, or if they finished it and rated it very hard. */
 export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []) {
   const levels = riderLevels(profile);
   const zoneKey = workout.isSweetSpot
@@ -1043,13 +1066,13 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
         workout.zone
       ] || "endurance";
 
-  const prescribedSec = workout.durationSec || workout.durationMin * 60 || 1;
-  const completed = log.seconds >= prescribedSec * 0.9 && !(log.ergBailoutCount > 0);
-  const externalStress = ["sleep", "nutrition", "illness", "time", "hardware"].includes(
-    log.failureCauseCode || "",
-  );
+  const zoneName = zoneKey === "sweet" ? "sweet spot" : zoneKey;
+  const short = shortfall(log, workout);
+  // A pause alone doesn't make a finished ride a failed one. The rider can say so.
+  const finished = short === "" || short === "paused";
+  const cause = log.failureCauseCode || "";
+  const outside = OUTSIDE_CAUSES.includes(cause);
   const rpe = Number(log.rpe) || 6;
-  const biasDropped = (log.minIntensityPct ?? 100) <= 94;
   // Riding easier on a tired day is the right choice, and says nothing about FTP.
   const tired = isTired(log.feeling);
 
@@ -1057,32 +1080,38 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
   let note = "";
   let uncorroboratedHard = false;
 
-  if (!completed && externalStress) {
-    delta = 0;
-    note = `Zone level frozen (${log.failureCauseCode} noted) — FTP protected.`;
-  } else if (tired && (biasDropped || !completed)) {
-    note = `You started tired — ${zoneKey} level unchanged.`;
-  } else if (completed && rpe <= 5 && !biasDropped) {
+  if (tired && (cause === "too_hard" || !finished)) {
+    note = `You started tired — ${zoneName} level unchanged.`;
+  } else if (cause === "too_hard") {
+    delta = finished ? 0 : -0.3;
+    uncorroboratedHard = true;
+    note = `Too hard this time — ${zoneName} level ${finished ? "held" : "−0.3"}. Ride easy next.`;
+  } else if (!finished) {
+    note = outside
+      ? `Zone level frozen (${cause} noted) — FTP protected.`
+      : `${short === "early" ? "Ride cut short" : "Intensity lowered"} — ${zoneName} level and FTP unchanged.`;
+  } else if (rpe <= 5) {
     delta = 0.6;
-    note = `Strong completion (RPE ${rpe}/10): ${zoneKey} level +0.6.`;
-  } else if (completed && rpe <= 7 && !biasDropped) {
+    note = `Strong completion (RPE ${rpe}/10): ${zoneName} level +0.6.`;
+  } else if (rpe <= 7) {
     delta = 0.4;
-    note = `Productive effort (RPE ${rpe}/10): ${zoneKey} level +0.4.`;
+    note = `Productive effort (RPE ${rpe}/10): ${zoneName} level +0.4.`;
   } else {
-    delta = biasDropped || !completed ? -0.3 : 0;
-    uncorroboratedHard = !externalStress && !tired;
-    note = uncorroboratedHard
-      ? `Very hard effort without external stress tag — holding ${zoneKey} level.`
-      : `Very hard effort — holding ${zoneKey} level.`;
+    uncorroboratedHard = !outside && !tired;
+    note = `Very hard effort — holding ${zoneName} level.`;
   }
 
   levels[zoneKey] = +Math.max(1.0, Math.min(10.0, (levels[zoneKey] || 3.0) + delta)).toFixed(1);
 
   const recentFlags = [
     uncorroboratedHard,
-    ...priorLogs.slice(0, 4).map((l) => Boolean(l.uncorroboratedHard)),
+    // Older versions also flagged easy rides that were only cut short.
+    ...priorLogs
+      .slice(0, 4)
+      .map((l) => Boolean(l.uncorroboratedHard) && !(l.rpe <= 7 && l.failureCauseCode !== "too_hard")),
   ];
-  const ftpRescueSuggested = recentFlags.filter(Boolean).length >= 3;
+  // Only a hard ride asks for a lower FTP, never the good one after it.
+  const ftpRescueSuggested = uncorroboratedHard && recentFlags.filter(Boolean).length >= 3;
   const suggestedFtp = ftpRescueSuggested
     ? Math.max(50, Math.round(profile.ftp * 0.96))
     : null;
@@ -1099,7 +1128,7 @@ export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []
     suggestedFtp,
     suggestedMapRatio,
     summary: ftpRescueSuggested
-      ? `${note} 3 of your last 5 rides felt very hard — consider a -4% FTP calibration (${suggestedFtp}W).`
+      ? `${note} 3 of your last 5 rides were very hard — consider a -4% FTP calibration (${suggestedFtp}W).`
       : note,
   };
 }

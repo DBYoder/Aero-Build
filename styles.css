@@ -1567,7 +1567,8 @@ html[data-android] .switch:checked {
   gap: 8px;
   padding: 12px 16px;
 }
-.picks > .menu-label {
+.picks > .menu-label,
+.picks > .menu-note {
   width: 100%;
 }
 .week-picks {

@@ -822,9 +822,20 @@ export function recommend(
       Date.now() - l.start < 36 * 3600e3 &&
       (l.rpe >= 8 || l.ifVal >= 0.9),
   );
+  // What the rider said after a ride of the last two days.
+  const said = logs.find(
+    (l) =>
+      Date.now() >= l.start &&
+      Date.now() - l.start < 48 * 3600e3 &&
+      ["too_hard", "illness", "sleep"].includes(l.failureCauseCode),
+  )?.failureCauseCode;
   const reason = prefs.tired
     ? "You reported fatigue or poor sleep."
-    : load.sleepHrs != null && load.sleepHrs < 6
+    : said
+      ? said === "too_hard"
+        ? "Your last workout was too hard."
+        : "You noted illness or poor sleep after a ride."
+      : load.sleepHrs != null && load.sleepHrs < 6
       ? "Recorded sleep was under six hours."
       : load.tsb != null && load.tsb <= -15
         ? "Recent load is above baseline."

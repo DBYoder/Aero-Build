@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { DateRow, Row, Switch } from "./Menu.jsx";
-import { addDaysStr } from "./planner.mjs";
+import { addDaysStr, shortfall } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
 export const shortDay = (key) =>
@@ -57,12 +57,30 @@ export const efforts = [
   [10, "All out"],
 ];
 export const causes = [
-  ["sleep", "Sleep"],
-  ["nutrition", "Fueling"],
-  ["illness", "Illness"],
+  ["too_hard", "Too hard"],
   ["time", "Short on time"],
   ["hardware", "Equipment"],
+  ["nutrition", "Fueling"],
+  ["sleep", "Sleep"],
+  ["illness", "Illness"],
 ];
+const questions = { early: "Why did it end early?", eased: "Why did you turn it down?", paused: "Why did you pause?" };
+/** What the end of a ride asks. "Too hard" is a choice only if the ride did not go as planned. */
+export function causeQuestion(ride) {
+  const short = ride.workout.isTrainerTest
+    ? ""
+    : shortfall({ ...ride, seconds: ride.elapsedSec }, ride.workout);
+  return {
+    label: questions[short] || "Anything wrong?",
+    options: short ? causes : causes.filter(([id]) => id !== "too_hard"),
+    note: short === "early" || short === "eased" ? "Only “Too hard” can lower your levels or FTP." : "",
+  };
+}
+/** For the ride history. Empty when the rider gave no reason. */
+export const causeText = (log) =>
+  log.failureCauseCode === "too_hard"
+    ? "Too hard"
+    : causes.find(([id]) => id === log.failureCauseCode)?.[1] || "";
 
 export function RideCompleteSheet({
   ride,
@@ -79,6 +97,7 @@ export function RideCompleteSheet({
   onDiscard,
 }) {
   const test = ride.workout.isRampTest;
+  const question = causeQuestion(ride);
   return (
     <Sheet
       label="Ride complete"
@@ -117,9 +136,9 @@ export function RideCompleteSheet({
           ))}
         </div>
         {!test && (
-          <div className="picks" role="group" aria-label="Anything wrong?">
-            <span className="menu-label">Anything wrong?</span>
-            {causes.map(([value, name]) => (
+          <div className="picks" role="group" aria-label={question.label}>
+            <span className="menu-label">{question.label}</span>
+            {question.options.map(([value, name]) => (
               <button
                 key={value}
                 type="button"
@@ -130,6 +149,7 @@ export function RideCompleteSheet({
                 {name}
               </button>
             ))}
+            {question.note && <p className="menu-note">{question.note}</p>}
           </div>
         )}
         {test && !ramp?.sufficientData && <Row label="Test not finished" note="Your FTP stays the same" />}

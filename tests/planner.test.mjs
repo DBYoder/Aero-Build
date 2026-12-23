@@ -19,7 +19,9 @@ import {
   movePlanned,
   riderLevels,
   evaluatePostRideAdaptation,
+  shortfall,
 } from "../planner.mjs";
+import { coachQuery, recommend } from "../search.mjs";
 
 const library = BUILTIN.map(workout);
 
@@ -675,4 +677,66 @@ test("A planned ride moves with what the plan knows about it", () => {
   // The same day changes nothing, and the plan that came in stays as it was.
   assert.deepEqual(movePlanned(plans, planMeta, "2027-03-02", "2027-03-02", "a"), { plans, planMeta });
   assert.deepEqual({ plans, planMeta }, before);
+});
+
+test("A ride counts against the rider only when they say it was too hard", () => {
+  const w = library.find((x) => x.id === "w-ss-3x12");
+  const profile = { ftp: 250, weightKg: 75, experience: "intermediate" };
+  const hardBefore = [
+    { uncorroboratedHard: true, rpe: 9 },
+    { uncorroboratedHard: true, rpe: 9 },
+  ];
+  const full = w.durationSec;
+  const judge = (ride, prior = []) => evaluatePostRideAdaptation({ seconds: full, rpe: 6, ...ride }, w, profile, prior);
+  const unchanged = (ride) => {
+    const result = judge(ride, hardBefore);
+    assert.equal(result.levelDelta, 0, JSON.stringify(ride));
+    assert.equal(result.uncorroboratedHard, false, JSON.stringify(ride));
+    assert.equal(result.ftpRescueSuggested, false, JSON.stringify(ride));
+  };
+
+  // Cut short or turned down without "Too hard": nothing changes, at any effort.
+  for (const rpe of [2, 8, 10]) {
+    unchanged({ seconds: 3, rpe });
+    unchanged({ minIntensityPct: 90, rpe });
+  }
+  for (const failureCauseCode of ["time", "hardware", "nutrition", "sleep", "illness"])
+    unchanged({ seconds: 600, rpe: 9, failureCauseCode });
+  assert.doesNotMatch(judge({ seconds: 3, rpe: 1 }).summary, /very hard/i);
+
+  // "Too hard" lowers the level, and the third in five rides asks about FTP.
+  const failed = judge({ seconds: 600, rpe: 9, failureCauseCode: "too_hard" }, hardBefore);
+  assert.equal(failed.levelDelta, -0.3);
+  assert.equal(failed.uncorroboratedHard, true);
+  assert.equal(failed.suggestedFtp, 240);
+  // A finished ride keeps its level, and a tired rider says nothing about FTP.
+  assert.equal(judge({ failureCauseCode: "too_hard" }).levelDelta, 0);
+  unchanged({ seconds: 600, failureCauseCode: "too_hard", feeling: "tired" });
+
+  // A pause alone doesn't spoil a finished ride.
+  assert.equal(judge({ ergBailoutCount: 1 }).levelDelta, 0.4);
+  // Easy rides that an older version flagged don't count, and a good ride never asks.
+  const old = [
+    { uncorroboratedHard: true, rpe: 2 },
+    { uncorroboratedHard: true, rpe: 3 },
+  ];
+  assert.equal(judge({ seconds: 600, failureCauseCode: "too_hard" }, old).ftpRescueSuggested, false);
+  assert.equal(judge({ rpe: 4 }, [...hardBefore, { uncorroboratedHard: true, rpe: 9 }]).ftpRescueSuggested, false);
+});
+
+test("What a ride lacked decides which question its end asks", () => {
+  const w = library.find((x) => x.id === "w-ss-3x12");
+  assert.equal(shortfall({ seconds: w.durationSec }, w), "");
+  assert.equal(shortfall({ seconds: w.durationSec * 0.8 }, w), "early");
+  assert.equal(shortfall({ seconds: w.durationSec, minIntensityPct: 90 }, w), "eased");
+  assert.equal(shortfall({ seconds: w.durationSec, ergBailoutCount: 1 }, w), "paused");
+});
+
+test("A ride marked too hard asks for an easy one for two days", () => {
+  const rest = computeLocalLoadState([], [], "2026-07-20", null);
+  const ride = (hours) => [{ start: Date.now() - hours * 3600e3, rpe: 6, failureCauseCode: "too_hard" }];
+  assert.equal(evaluateReadiness(rest, ride(40)).state, "YELLOW");
+  assert.equal(evaluateReadiness(rest, ride(50)).state, "GREEN");
+  assert.equal(recommend(library, coachQuery(""), rest, ride(40)).recovery, true);
+  assert.equal(recommend(library, coachQuery(""), rest, ride(50)).recovery, false);
 });

@@ -4,6 +4,7 @@ import { AlertCircle, Check, CloudUpload } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
+import { causeText } from "./MobileDialogs.jsx";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
 import { dayKey, findWorkout, rideKcal } from "./training.mjs";
@@ -24,6 +25,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
       <p className="menu-note">
         {date(log.dateLabel)} • Effort {log.rpe}/10
         {feltText(log) && " • " + feltText(log)}
+        {causeText(log) && " • " + causeText(log)}
       </p>
       {workout.intervals.length > 0 && (
         <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={90} mode="compact" />

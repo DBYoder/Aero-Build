@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Dialog, Numbers, onDay, shortDay, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { DateRow, Row, Switch } from "./Menu.jsx";
-import { causes, efforts } from "./MobileDialogs.jsx";
+import { causeQuestion, efforts } from "./MobileDialogs.jsx";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -59,6 +59,7 @@ export function RideCompleteDialog({
   onDiscard,
 }) {
   const test = ride.workout.isRampTest;
+  const question = causeQuestion(ride);
   const picks = (label, options, value, onPick) => (
     <div className="picks" role="group" aria-label={label}>
       <span>{label}</span>
@@ -82,7 +83,8 @@ export function RideCompleteDialog({
         ]}
       />
       {picks("How hard was it?", efforts, effort, setEffort)}
-      {!test && picks("Anything wrong?", causes, cause, (id) => setCause(cause === id ? "" : id))}
+      {!test && picks(question.label, question.options, cause, (id) => setCause(cause === id ? "" : id))}
+      {!test && question.note && <p className="sub">{question.note}</p>}
       {test && (
         <div className="menu-rows">
           {ramp?.sufficientData ? (

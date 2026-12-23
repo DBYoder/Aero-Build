@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-r
 import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { addDaysStr } from "./planner.mjs";
+import { causeText } from "./MobileDialogs.jsx";
 import { feltText } from "./StartSurvey.jsx";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -252,6 +253,7 @@ export default function DeskCalendar({
                       r.avgWatts != null && r.avgWatts + " W",
                       "Effort " + r.rpe + "/10",
                       feltText(r),
+                      causeText(r),
                       uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
                     ]
                       .filter(Boolean)
