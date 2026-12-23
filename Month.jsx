@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ZONES, formatTime } from "./IntervalProfileChart";
-import { workoutKcal } from "./training.mjs";
+import { findWorkout, workoutKcal } from "./training.mjs";
 
 const dateKey = (d) =>
   [
@@ -32,12 +32,16 @@ export default function Month({
   const first = new Date(year, month, 1, 12);
   const offset = (first.getDay() + 6) % 7;
   const count = new Date(year, month + 1, 0).getDate();
-  const list = useMemo(() => new Map(library.map((w) => [w.id, w])), [library]);
+  // A plan stretches some workouts to the ride length, so their ids aren't in the library.
+  const planned = useMemo(
+    () => new Map(Object.entries(plans).map(([key, id]) => [key, findWorkout(library, id)])),
+    [library, plans],
+  );
   const days = Array.from({ length: count }, (_, n) => {
     const key = dateKey(new Date(year, month, n + 1, 12));
     return {
       key,
-      plan: list.get(plans[key]),
+      plan: planned.get(key),
       meta: planMeta?.dayMeta?.[key] || null,
       rides: logs.filter((l) => l.dateLabel === key),
       external: activities.filter((l) => l.day === key),

@@ -953,6 +953,13 @@ try {
     });
     if (!r.ok) throw Error("Could not prepare recovery checkpoint");
   }, recordings.ride);
+  // A workout that the plan stretched to 60 minutes isn't in the library by that id.
+  const day = await w.evaluate(async () => {
+    const day = new Date().toLocaleDateString("sv");
+    const { plans } = await window.aero.readProfile();
+    await window.aero.savePreference("plans", { ...plans, [day]: "w-z2-flush-45@60" });
+    return day;
+  });
   await w.reload();
   await waitText("Interrupted ride");
   assert.equal(await w.getByText("Resume paused").count(), 0);
@@ -978,6 +985,8 @@ try {
   await waitText("Uploaded to Intervals.icu");
   assert.equal(attempts, 2);
   assert.equal(await b("Upload previous rides").count(), 0);
+  await click("Month & history");
+  assert.match(await w.getByRole("button", { name: day, exact: true }).innerText(), /Aerobic Flush/);
   assert.equal(calls.length, paused);
   console.log(
     "Paused recovery, original FTP, completed checkpoint and save without control passed",
