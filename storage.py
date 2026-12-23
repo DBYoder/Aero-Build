@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 from contextlib import closing
 from pathlib import Path
@@ -13,14 +14,19 @@ DB = BASE / "rides.sqlite3"
 
 
 def fit_dir():
-    """Return an easy-to-find folder for exported FIT files (~/Documents/Aero Rides)."""
+    """Return an easy-to-find folder for exported FIT files (~/Documents/Aero Rides).
+
+    A Mac asks before an app may use Documents, and the end of a ride would wait for
+    the answer. The home folder needs none. desktop/main.ts opens the same folder.
+    """
     override = os.environ.get("AERO_FIT_DIR")
     if override:
         return Path(override)
     if os.environ.get("AERO_TEST"):
         return BASE / "rides"
     docs = Path.home() / "Documents"
-    return (docs / "Aero Rides") if docs.is_dir() else (Path.home() / "Aero Rides")
+    use_docs = docs.is_dir() and sys.platform != "darwin"
+    return (docs if use_docs else Path.home()) / "Aero Rides"
 
 
 def fit_filename(date_label, workout_name):

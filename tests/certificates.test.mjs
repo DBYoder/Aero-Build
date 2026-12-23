@@ -21,6 +21,12 @@ test("Packaged Linux service uses the host CA bundle across distributions", () =
   );
 });
 
+test("A Mac uses the bundle that comes with macOS", () => {
+  const bundle = "/etc/ssl/cert.pem";
+  assert.deepEqual(serviceTrustStore("darwin", {}, (p) => p === bundle), { SSL_CERT_FILE: bundle });
+  if (process.platform === "darwin") assert.deepEqual(serviceTrustStore("darwin", {}), { SSL_CERT_FILE: bundle });
+});
+
 test("Explicit trust settings and native Windows certificate handling stay intact", () => {
   const unexpected = () => assert.fail("should not search for a bundle");
   for (const env of [

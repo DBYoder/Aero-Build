@@ -7,6 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import trainer
+from bleak.exc import (
+    BleakBluetoothNotAvailableError,
+    BleakBluetoothNotAvailableReason,
+)
 from trainer import Trainer
 
 from tests.test_ble_rescan import client, no_cache, snapshot
@@ -37,6 +41,16 @@ async def until(check):
     async with asyncio.timeout(3):
         while not check():
             await asyncio.sleep(0.01)
+
+
+class ScanFailureTests(unittest.TestCase):
+    def test_a_refused_permission_says_where_to_allow_it(self):
+        why = BleakBluetoothNotAvailableReason
+        refused = BleakBluetoothNotAvailableError("Denied", why.DENIED_BY_USER)
+        self.assertIn("System Settings", trainer.scan_failure(refused))
+        off = BleakBluetoothNotAvailableError("Bluetooth is off", why.POWERED_OFF)
+        self.assertEqual(trainer.scan_failure(off), "Bluetooth scan: Bluetooth is off")
+        self.assertEqual(trainer.scan_failure(OSError("x")), "Bluetooth scan: x")
 
 
 class LiveScanTests(unittest.IsolatedAsyncioTestCase):

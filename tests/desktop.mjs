@@ -22,7 +22,7 @@ const app = await electron.launch({
     join(
       process.cwd(),
       "node_modules/electron/dist",
-      process.platform === "win32" ? "electron.exe" : "electron",
+      { win32: "electron.exe", darwin: "Electron.app/Contents/MacOS/Electron" }[process.platform] ?? "electron",
     ),
   args,
   env,

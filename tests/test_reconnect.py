@@ -150,6 +150,25 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
             t.radio.subscribe.assert_awaited_once()
             self.assertIn("trainer", t.clients)
 
+    def test_a_stick_with_a_new_address_after_opening_stays_on_a_mac(self):
+        for system, stays in (("darwin", True), ("linux", False)):
+            radio = Trainer().radio
+            stick = SimpleNamespace(idProduct=0x1008, bus=3, address=10)
+
+            def reset(stick=stick):
+                stick.address += 1
+                return MagicMock(ant_version=1)
+
+            with (
+                patch("ant.libusb_package.find", return_value=stick),
+                patch("ant.os.access", return_value=True),
+                patch("ant.sys.platform", system),
+                patch("openant.easy.node.Node", side_effect=reset),
+            ):
+                self.assertTrue(radio.detect())
+                radio.start()
+                self.assertEqual(radio.detect(), stays)
+
     async def test_usb_reinsert_before_cleanup_reopens_tracking_without_control(self):
         t = Trainer()
         radio = t.radio

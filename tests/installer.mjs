@@ -1,4 +1,4 @@
-// Installs the Setup or .deb in release/, updates it from inside Aero, and removes it.
+// Installs the Setup, .deb or .dmg in release/, updates it from inside Aero, and removes it.
 // Only for a disposable computer. The "new release" comes from this test's own server.
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
@@ -7,22 +7,31 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { noDownloads, skipSetup } from "./first-start.mjs";
 
 assert.ok(process.env.CI || process.env.AERO_DISPOSABLE, "This installs and removes Aero");
 const windows = process.platform === "win32";
+const mac = process.platform === "darwin";
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
-const name = windows ? "Aero-Setup-x64.exe" : "Aero-Linux-x64.deb";
-const installer = fs.realpathSync(join("release", "v" + version, name));
+const file = (name) => fs.realpathSync(join("release", "v" + version, name));
+// What the rider downloads, and what Aero downloads to update itself.
+const installer = file(windows ? "Aero-Setup-x64.exe" : mac ? `Aero-Mac-${process.arch}.dmg` : "Aero-Linux-x64.deb");
+const update = mac ? file(`Aero-Mac-${process.arch}.zip`) : installer;
+const name = basename(update);
 const dir = windows
   ? join(process.env.LOCALAPPDATA, "Programs", "aero-trainer")
-  : "/opt/Aero Trainer";
-const exe = join(dir, windows ? "Aero.exe" : "Aero");
+  : mac
+    ? "/Applications/Aero.app"
+    : "/opt/Aero Trainer";
+const exe = join(dir, windows ? "Aero.exe" : mac ? "Contents/MacOS/Aero" : "Aero");
+const resources = join(dir, mac ? "Contents/Resources/app" : "resources/app");
 const shortcut = windows
   ? join(process.env.APPDATA, "Microsoft/Windows/Start Menu/Programs/Aero Trainer.lnk")
-  : "/usr/share/applications/Aero.desktop";
+  : mac
+    ? exe
+    : "/usr/share/applications/Aero.desktop";
 const run = (file, ...args) => execFileSync(file, args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
 const root = (...args) => (process.getuid() ? run("sudo", ...args) : run(...args));
 const until = async (what, check, seconds = 90) => {
@@ -35,7 +44,9 @@ const until = async (what, check, seconds = 90) => {
 const running = () =>
   windows
     ? run("tasklist", "/FI", "IMAGENAME eq Aero.exe", "/FO", "CSV", "/NH").includes("Aero.exe")
-    : fs.readdirSync("/proc").some((id) => {
+    : mac
+      ? run("ps", "-axo", "comm=").split("\n").includes(exe)
+      : fs.readdirSync("/proc").some((id) => {
         try {
           return /^\d+$/.test(id) && fs.readlinkSync(`/proc/${id}/exe`).startsWith(exe);
         } catch {
@@ -51,19 +62,40 @@ const stop = () => {
 
 // The installed files, before and after.
 if (windows) run(installer, "/S");
-else root("apt-get", "install", "--yes", installer);
+else if (mac) {
+  const disk = fs.mkdtempSync(join(tmpdir(), "aero-disk-"));
+  run("hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", disk, installer);
+  assert.equal(fs.readlinkSync(join(disk, "Applications")), "/Applications");
+  run("ditto", join(disk, basename(dir)), dir);
+  run("hdiutil", "detach", "-quiet", disk);
+  run("codesign", "--verify", "--deep", "--strict", dir);
+  const info = JSON.parse(run("plutil", "-convert", "json", "-o", "-", join(dir, "Contents/Info.plist")));
+  // Without this text macOS closes Aero when it looks for sensors.
+  assert.match(info.NSBluetoothAlwaysUsageDescription, /trainer/);
+  assert.equal(info.CFBundleShortVersionString, version);
+  // Every program and library inside runs on the oldest macOS that the app asks for.
+  const needs = run(
+    "sh",
+    "-c",
+    `find "$1" -type f \\( -name '*.dylib' -o -name '*.so' -o -perm +111 \\) -exec otool -l {} + 2>/dev/null | awk '$1 == "minos" { print $2 }' | sort -u`,
+    "sh",
+    dir,
+  ).split("\n").filter(Boolean);
+  assert.ok(needs.length);
+  for (const v of needs) assert.ok(parseFloat(v) <= parseFloat(info.LSMinimumSystemVersion), "macOS " + v);
+} else root("apt-get", "install", "--yes", installer);
 await until("the installed app", () => fs.existsSync(exe) && fs.existsSync(shortcut));
 await delay(windows ? 3000 : 0);
-if (!windows) assert.ok(fs.existsSync("/usr/lib/udev/rules.d/70-aero-ant.rules"));
+if (!windows && !mac) assert.ok(fs.existsSync("/usr/lib/udev/rules.d/70-aero-ant.rules"));
 // desktop/updates.ts knows an installed copy by this file.
 if (windows) assert.deepEqual(fs.readdirSync(dir).filter((x) => /uninstall/i.test(x)), ["Uninstall Aero.exe"]);
 stop();
 console.log("Installed", exe);
 
 // A newer release, which is the same file.
-const tag = "v99.0.0";
-const repo = JSON.parse(fs.readFileSync(join(dir, "resources/app/package.json"), "utf8")).releases || "VirgilOvid/Aero-Build";
-const bytes = fs.readFileSync(installer);
+const tag = `v${version}-build.99`;
+const repo = JSON.parse(fs.readFileSync(join(resources, "package.json"), "utf8")).releases || "VirgilOvid/Aero-Build";
+const bytes = fs.readFileSync(update);
 const digest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
 let served = bytes;
 const row = { tag_name: tag, assets: [{ name, state: "uploaded", size: bytes.length, digest }] };
@@ -85,14 +117,14 @@ const env = {
   AERO_MEDIA_FIXTURE: "1",
   AERO_RELEASES: "http://127.0.0.1:" + server.address().port,
 };
-if (!windows) {
+if (!windows && !mac) {
   // Nobody can type a password here.
   const bin = join(profile, "bin");
   fs.mkdirSync(bin);
   fs.writeFileSync(join(bin, "pkexec"), '#!/bin/sh\n[ "$(id -u)" = 0 ] && exec "$@"\nexec sudo "$@"\n', { mode: 0o755 });
   env.PATH = bin + delimiter + env.PATH;
 }
-const args = windows ? ["--mute-audio"] : ["--ozone-platform=x11", "--disable-gpu", "--mute-audio"];
+const args = windows || mac ? ["--mute-audio"] : ["--ozone-platform=x11", "--disable-gpu", "--mute-audio"];
 // Only for root in a container
 if (process.env.AERO_NO_SANDBOX) args.push("--no-sandbox");
 const app = await electron.launch({ executablePath: exe, args, env, chromiumSandbox: !process.env.AERO_NO_SANDBOX, timeout: 60000 });
@@ -122,6 +154,8 @@ try {
   await button("Update to " + tag).click();
   await button("Restart to update").waitFor();
   const before = fs.statSync(exe).ctimeMs;
+  // GitHub's Macs can stay on their way into full screen, where macOS closes no window.
+  if (mac) await w.evaluate(() => window.aero.screen("workout"));
   // Without the arguments of this test, as Aero starts again by itself.
   await app.evaluate((_, args) => void process.argv.splice(1, process.argv.length, ...args), args);
   await Promise.all([
@@ -140,6 +174,7 @@ try {
 }
 
 if (windows) run(join(dir, "Uninstall Aero.exe"), "/S");
+else if (mac) fs.rmSync(dir, { recursive: true });
 else root("apt-get", "remove", "--yes", "aero-trainer");
 await until("the removal", () => !fs.existsSync(exe) && !fs.existsSync(shortcut));
 assert.ok(fs.existsSync(join(profile, "rider-v1.json")), "The profile stays");

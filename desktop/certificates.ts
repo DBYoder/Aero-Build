@@ -8,7 +8,7 @@ export function serviceTrustStore(
   exists: (path: string) => boolean = existsSync,
 ): NodeJS.ProcessEnv {
   if (
-    platform !== "linux" ||
+    !["linux", "darwin"].includes(platform) ||
     env.SSL_CERT_FILE !== undefined ||
     env.SSL_CERT_DIR !== undefined
   )
@@ -18,7 +18,7 @@ export function serviceTrustStore(
     "/etc/ssl/certs/ca-certificates.crt",
     "/etc/pki/tls/certs/ca-bundle.crt",
     "/etc/ssl/ca-bundle.pem",
-    "/etc/ssl/cert.pem",
+    "/etc/ssl/cert.pem", // Also on a Mac
   ].find(exists);
   return bundle ? { SSL_CERT_FILE: bundle } : {};
 }

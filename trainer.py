@@ -7,7 +7,7 @@ import time
 from contextlib import suppress
 
 from bleak import BleakClient, BleakScanner
-from bleak.exc import BleakError
+from bleak.exc import BleakBluetoothNotAvailableError, BleakError
 from bleak.uuids import normalize_uuid_16
 
 from ant import AntLink, Radio
@@ -55,6 +55,15 @@ def bike_data(data):
                 values[key] = max(0, round(value / 2) if key == "rpm" else value)
             i += size
     return values
+
+
+def scan_failure(e):
+    """Why nothing was found. A Mac asks the rider once whether Aero may use Bluetooth."""
+    if not isinstance(e, BleakBluetoothNotAvailableError):
+        return f"Bluetooth scan: {e}"
+    if e.reason.name.startswith("DENIED"):
+        return "Bluetooth scan: allow Bluetooth for Aero in System Settings → Privacy & Security"
+    return f"Bluetooth scan: {e.args[0]}"
 
 
 # Holding an assignment while the rider prepares is independent of live sample
@@ -306,7 +315,7 @@ class Trainer:
                     )
             except (BleakError, OSError) as e:
                 if not rows:
-                    raise ValueError(f"Bluetooth scan: {e}") from e
+                    raise ValueError(scan_failure(e)) from e
                 self.alert = f"Showing connected devices only: {e}"
         if not live:
             report(

@@ -7,6 +7,8 @@ import {
   installedRelease,
   installKind,
   releasesUrl,
+  reopenApp,
+  replaceApp,
   runSetup,
   stageRelease,
   updateFailure,
@@ -19,6 +21,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   safeStorage,
   screen,
   session,
@@ -44,6 +47,7 @@ import { serviceTrustStore } from "./certificates";
 import { createPlayer, badge, control } from "./plex";
 
 const testing = !!process.env.AERO_TEST;
+const mac = process.platform === "darwin";
 app.setName("Aero Trainer");
 // As in packaging/installer.mjs, so that the taskbar knows the installed shortcut.
 if (process.platform === "win32") app.setAppUserModelId("app.aero.trainer");
@@ -265,6 +269,8 @@ function snapshot() {
     vault: canSave(),
     open: hasPlayer(),
     playerKind: native ? "htpc" : player ? "web" : "",
+    // Aero can't steer Plex HTPC on a Mac.
+    htpcSupported: !mac,
     htpcAvailable: !!playerPath(testing),
   };
 }
@@ -466,12 +472,13 @@ function handlers() {
   const installed = installedRelease(
     path.dirname(process.execPath),
     app.getVersion(),
+    root,
   );
   const updates = path.join(store, "updates");
   // An update that ran left its Setup or .deb here.
   fs.rm(updates, { recursive: true, force: true }, () => {});
   const kind = () =>
-    process.arch === "x64" && app.isPackaged ? installKind(installDir, process.execPath) : "";
+    (mac || process.arch === "x64") && app.isPackaged ? installKind(installDir, process.execPath) : "";
   let offered = "",
     staged = "",
     installedDeb = false;
@@ -491,7 +498,7 @@ function handlers() {
     if (quietly && !how) return {};
     if (staged || download)
       return { latest: offered, ready: !!staged, canInstall: true };
-    const name = assetNames[how || (process.platform === "win32" ? "windows" : "folder")];
+    const name = assetNames[how || (mac ? "mac" : process.platform === "win32" ? "windows" : "folder")];
     const result = await checkUpdate(installed, name);
     if (!download && !staged) offered = result.latest || "";
     return { ...result, canInstall: !!how };
@@ -527,6 +534,9 @@ function handlers() {
         // A ride can start while Linux waits for the password.
         if (riding) return { error: "Aero is updated. Restart it after your ride." };
         relaunch(process.execPath);
+      } else if (how === "mac") {
+        replaceApp(process.execPath, staged, reopenApp);
+        staged = "";
       } else {
         await runSetup(staged);
         // Setup still runs from there. The next start removes it.
@@ -534,7 +544,12 @@ function handlers() {
       }
     } catch (err) {
       return {
-        error: how === "deb" ? (err as Error).message : "Could not switch versions. Restart Aero and try again.",
+        error:
+          how === "deb"
+            ? (err as Error).message
+            : how === "mac"
+              ? "macOS blocked the update. Install the new version from Releases."
+              : "Could not switch versions. Restart Aero and try again.",
       };
     }
     app.quit();
@@ -570,7 +585,7 @@ function handlers() {
       ? process.env.AERO_FIT_DIR
       : testing
         ? path.join(store, "rides")
-        : fs.existsSync(docs)
+        : fs.existsSync(docs) && !mac // See fit_dir() in storage.py
           ? path.join(docs, "Aero Rides")
           : path.join(home, "Aero Rides");
     fs.mkdirSync(targetDir, { recursive: true });
@@ -726,6 +741,7 @@ async function backend() {
           "Aero",
           "Hardware service stopped. Check trainer resistance. Restart Aero to reconnect.",
         );
+        riding = false;
         app.quit();
       }
     });
@@ -766,6 +782,11 @@ app
       diagnostic.log("suspend");
       if (riding) route("pause");
     });
+    // Without one, Mac apps get no copy and paste.
+    if (mac)
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]),
+      );
     await backend();
     const local = session.defaultSession;
     local.webRequest.onBeforeSendHeaders(
@@ -799,6 +820,7 @@ app
         reason: details.reason,
         code: details.exitCode,
       });
+      riding = false;
       app.quit();
     });
     main.on("unresponsive", () => diagnostic.log("unresponsive"));
@@ -843,16 +865,30 @@ app
   });
 app.on("before-quit", (e) => {
   if (quitting) return;
+  // ⌘Q and the Dock quit without closing the window, which asks to finish the ride first.
+  if (mac && riding) {
+    e.preventDefault();
+    main.close();
+    return;
+  }
   quitting = true;
   diagnostic.log("quit");
   closeMedia();
+  // macOS won't close a window that is still sliding into or out of full screen.
+  const end = () => {
+    if (mac) setTimeout(() => app.exit(), 2000);
+  };
   if (child && child.exitCode === null && child.pid) {
     e.preventDefault();
-    child.once("exit", () => app.quit());
+    const quit = () => {
+      end();
+      app.quit();
+    };
+    child.once("exit", quit);
     child.stdin?.end("\n");
     setTimeout(() => {
       child?.kill();
-      app.quit();
+      quit();
     }, 7500).unref();
-  }
+  } else end();
 });

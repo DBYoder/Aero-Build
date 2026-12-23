@@ -12,7 +12,22 @@ from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import EventType
 
 from catalog import local_files
-from storage import fit_bytes, record
+from storage import fit_bytes, fit_dir, record
+
+
+class RidesFolder(unittest.TestCase):
+    def test_a_mac_keeps_rides_out_of_documents(self):
+        home = Path(self.enterContext(TemporaryDirectory()))
+        (home / "Documents").mkdir()
+        self.enterContext(patch.dict("os.environ", AERO_TEST="", AERO_FIT_DIR=""))
+        self.enterContext(patch("storage.Path.home", return_value=home))
+        for system, folder in {
+            "linux": home / "Documents",
+            "win32": home / "Documents",
+            "darwin": home,
+        }.items():
+            with patch("storage.sys.platform", system):
+                self.assertEqual(fit_dir(), folder / "Aero Rides")
 
 
 class Recordings(unittest.TestCase):

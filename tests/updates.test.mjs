@@ -11,6 +11,7 @@ import {
   installKind,
   newerBuild,
   releaseAsset,
+  replaceApp,
   verify,
   verifyAndExtract,
 } from "../shell/desktop/updates.js";
@@ -70,6 +71,11 @@ test("Setup and the .deb know their release from the package", (t) => {
   // The updater of a folder writes its own note, which counts first.
   fs.writeFileSync(join(dir, ".release-tag"), "v0.4.5-build.3");
   assert.equal(installedRelease(dir, "0.4.5"), "v0.4.5-build.3");
+  // On a Mac the package isn't next to the executable.
+  const mac = join(dir, "Contents/Resources/app");
+  fs.mkdirSync(mac, { recursive: true });
+  fs.writeFileSync(join(mac, "package.json"), JSON.stringify({ release: tag }));
+  assert.equal(installedRelease(join(dir, "Contents/MacOS"), "0.4.5", mac), tag);
 });
 test("Only installed copies update themselves", (t) => {
   const dir = temporary(t);
@@ -85,6 +91,44 @@ test("Only installed copies update themselves", (t) => {
   assert.equal(kind("linux"), "");
   fs.writeFileSync(list, "/.\n" + exe + "\n");
   assert.equal(kind("linux"), "deb");
+});
+/** An app for a Mac, with one file that says which. */
+function macApp(at, text) {
+  const exe = join(at, "Contents/MacOS/Aero Trainer");
+  fs.mkdirSync(join(exe, ".."), { recursive: true });
+  fs.writeFileSync(exe, text);
+  return exe;
+}
+test("A Mac app updates itself in a folder where it may be replaced", (t) => {
+  const dir = temporary(t);
+  const exe = macApp(join(dir, "Aero Trainer.app"), "old");
+  assert.equal(installKind("", exe, "darwin"), "mac");
+  assert.equal(installKind("", macApp(join(dir, "loose"), "old"), "darwin"), "");
+  assert.equal(installKind("", join(dir, "gone/Aero.app/Contents/MacOS/Aero"), "darwin"), "");
+});
+test("A Mac update replaces the whole app, or leaves the old one", (t) => {
+  const dir = temporary(t);
+  // The rider renamed it.
+  const app = join(dir, "My Aero.app");
+  const exe = macApp(app, "old");
+  const folder = join(dir, "download");
+  fs.mkdirSync(folder);
+  assert.throws(() => replaceApp(exe, folder, () => assert.fail()), /ENOENT/);
+  assert.equal(fs.readFileSync(exe, "utf8"), "old");
+  macApp(join(folder, "new/My Aero.app"), "new");
+  assert.throws(
+    () =>
+      replaceApp(exe, folder, () => {
+        throw Error("restart failed");
+      }),
+    /restart failed/,
+  );
+  assert.equal(fs.readFileSync(exe, "utf8"), "old");
+  const opened = [];
+  replaceApp(exe, folder, (x) => opened.push(x));
+  assert.deepEqual(opened, [app]);
+  assert.equal(fs.readFileSync(exe, "utf8"), "new");
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["My Aero.app", "download"]);
 });
 test("An unmanaged copy cannot activate a staged release", (t) => {
   const dir = temporary(t);

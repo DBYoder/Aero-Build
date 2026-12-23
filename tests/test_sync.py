@@ -6,6 +6,7 @@ import shutil
 import socket
 import ssl
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,34 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+@unittest.skipIf(sys.platform == "win32", "Reads the ports as a Mac does")
+class MacAddressTests(unittest.TestCase):
+    def test_no_name_lookup(self):
+        def read(_, request, row):
+            name = row.rstrip(b"\0").decode()
+            if name == "en5":
+                raise OSError("no address")
+            address = {"en0": "192.168.1.20", "en7": "169.254.3.4"}[name]
+            return row[:16] + b"\x10\x02\0\0" + socket.inet_aton(address) + bytes(8)
+
+        ports = list(enumerate(["lo0", "en0", "en5", "en7", "utun3", "bridge100"], 1))
+        with (
+            patch.object(sync.sys, "platform", "darwin"),
+            patch("socket.if_nameindex", return_value=ports),
+            patch("socket.getaddrinfo", side_effect=AssertionError("looked up a name")),
+            patch("socket.socket.connect", side_effect=OSError("offline")),
+            patch("fcntl.ioctl", side_effect=read),
+        ):
+            self.assertEqual(sync.addresses(), ["192.168.1.20"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "Needs a Mac")
+    def test_on_this_mac(self):
+        found = sync.port_addresses()
+        self.assertTrue(found)
+        for address in found:
+            socket.inet_aton(address)
 
 
 class ServerCase(unittest.IsolatedAsyncioTestCase):

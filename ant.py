@@ -137,23 +137,29 @@ class Radio:
         self.lock = asyncio.Lock()
         self.used = time.monotonic()
 
+    @staticmethod
+    def _find():
+        return next(
+            (
+                device
+                for p in (0x1008, 0x1009)
+                if (device := libusb_package.find(idVendor=0x0FCF, idProduct=p))
+                is not None
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _identity(found):
+        return (
+            None if found is None else (found.idProduct, found.bus, found.address)
+        )
+
     def detect(self):
         try:
             self.error = ""
-            found = next(
-                (
-                    device
-                    for p in (0x1008, 0x1009)
-                    if (device := libusb_package.find(idVendor=0x0FCF, idProduct=p))
-                    is not None
-                ),
-                None,
-            )
-            receiver = (
-                (found.idProduct, found.bus, found.address)
-                if found is not None
-                else None
-            )
+            found = self._find()
+            receiver = self._identity(found)
             # A reinserted receiver has no open channels. Keep the old node
             # unavailable until the control loop has paused and closed it.
             if self.node and receiver != self._receiver:
@@ -195,6 +201,9 @@ class Radio:
         except Exception:
             node.stop()
             raise
+        if sys.platform == "darwin":
+            # Opening resets the stick, and a Mac can then give it another address.
+            self._receiver = self._identity(self._find())
         self.node = node
         threading.Thread(target=node.start, daemon=True).start()
 
