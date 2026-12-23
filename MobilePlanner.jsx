@@ -1,4 +1,4 @@
-// The Plan screen of the Android app. Planner.jsx is the desktop's.
+// The Plan screen of the Android app. DeskPlan.jsx is the desktop's.
 import React, { useState } from "react";
 import { ZONES } from "./IntervalProfileChart";
 import { Group } from "./Menu.jsx";

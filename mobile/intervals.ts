@@ -121,7 +121,7 @@ export function createIntervals(http: Http) {
 
   return async function call(op: string, body: Record<string, any>) {
     const key = String(body.key ?? "").trim();
-    if (!key) throw new Refusal("Enter an API key on Today's Coach");
+    if (!key) throw new Refusal("Enter your Intervals.icu API key");
     if (op === "athlete") return athleteProfile(await read(key, ICU));
     if (op === "activities") {
       const range = new URLSearchParams({

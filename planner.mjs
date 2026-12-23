@@ -1127,3 +1127,19 @@ export function mergeSchedule(plans, preview, replace = false, old = null) {
   }
   return { next, dayMeta, added, kept };
 }
+
+/** Moves a planned ride. It stays a ride of the plan, in the week of its new day. */
+export function movePlanned(plans, planMeta, from, to, id) {
+  const next = { ...plans, [from]: null, [to]: id };
+  const meta = planMeta?.dayMeta?.[from];
+  if (!meta || from === to) return { plans: from === to ? { ...plans, [to]: id } : next, planMeta };
+  const { [from]: _, ...dayMeta } = planMeta.dayMeta;
+  const { startDate } = planMeta.config || {};
+  const week = startDate
+    ? Math.floor((Date.parse(to) - Date.parse(startDate)) / 604800000) + 1
+    : meta.week;
+  // The kind of week comes from the other rides in it.
+  const { phase, weekRole } =
+    Object.values(dayMeta).find((m) => m.week === week && m.weekRole !== "Assessment") || meta;
+  return { plans: next, planMeta: { ...planMeta, dayMeta: { ...dayMeta, [to]: { ...meta, id, week, phase, weekRole } } } };
+}

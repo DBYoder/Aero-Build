@@ -16,6 +16,7 @@ import {
   generateTrainingPlan,
   intervalEffort,
   mergeSchedule,
+  movePlanned,
   riderLevels,
   evaluatePostRideAdaptation,
 } from "../planner.mjs";
@@ -643,4 +644,35 @@ test("Missing power and warmup spikes cannot supply a ramp FTP", () => {
   assert.equal(calculateRampTestResult(samples).sufficientData, false);
   for (const sample of samples.slice(-60)) sample[1] = 280;
   assert.equal(calculateRampTestResult(samples).calculatedFtp, 210);
+});
+
+test("A planned ride moves with what the plan knows about it", () => {
+  const plans = { "2027-03-02": "a", "2027-03-04": "b", "2027-03-09": "c" };
+  const build = { week: 1, phase: "Build", weekRole: "Build", role: "key" };
+  const planMeta = {
+    config: { startDate: "2027-03-01" },
+    dayMeta: {
+      "2027-03-02": { ...build, id: "a" },
+      "2027-03-04": { ...build, id: "b", role: "easy" },
+      "2027-03-09": { ...build, id: "c", week: 2, phase: "Peak", weekRole: "Recovery" },
+    },
+  };
+  const before = structuredClone({ plans, planMeta });
+  // Into another week: it takes the phase of that week and keeps its own role.
+  const moved = movePlanned(plans, planMeta, "2027-03-02", "2027-03-10", "a");
+  assert.deepEqual(moved.plans, { "2027-03-02": null, "2027-03-04": "b", "2027-03-09": "c", "2027-03-10": "a" });
+  assert.equal(moved.planMeta.dayMeta["2027-03-02"], undefined);
+  assert.deepEqual(moved.planMeta.dayMeta["2027-03-10"], {
+    id: "a", week: 2, phase: "Peak", weekRole: "Recovery", role: "key",
+  });
+  // Onto a day with a ride: it takes that ride's place.
+  const onto = movePlanned(plans, planMeta, "2027-03-02", "2027-03-04", "a");
+  assert.equal(onto.plans["2027-03-04"], "a");
+  assert.equal(onto.planMeta.dayMeta["2027-03-04"].role, "key");
+  // A ride outside the plan only changes its day.
+  const own = movePlanned({ "2027-03-05": "x" }, null, "2027-03-05", "2027-03-06", "x");
+  assert.deepEqual(own, { plans: { "2027-03-05": null, "2027-03-06": "x" }, planMeta: null });
+  // The same day changes nothing, and the plan that came in stays as it was.
+  assert.deepEqual(movePlanned(plans, planMeta, "2027-03-02", "2027-03-02", "a"), { plans, planMeta });
+  assert.deepEqual({ plans, planMeta }, before);
 });

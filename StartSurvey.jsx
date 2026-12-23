@@ -1,9 +1,9 @@
 // Asks how the rider feels before a workout opens. One tap is enough. Tired
 // riders get easier ways to ride, and the answer is saved with the ride.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, BatteryLow, Frown, Meh, RefreshCw, Smile, X } from "lucide-react";
+import { ArrowUp, BatteryLow, Frown, Meh, RefreshCw, Smile } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { useBack } from "./back.mjs";
+import { Dialog, title } from "./Desk.jsx";
 import { Row } from "./Menu.jsx";
 import { haptic, android } from "./platform.mjs";
 import { coaches } from "./Providers";
@@ -19,41 +19,18 @@ const answers = [
 const lighter = { tired: 90, exhausted: 80 };
 const label = "How do you feel?";
 
-function Frame({ onClose, children }) {
-  const panel = useRef(null);
-  useBack(!android, onClose);
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-    const key = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-  if (android)
-    return (
-      <Sheet label={label} onClose={onClose}>
-        {children}
-      </Sheet>
-    );
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={label}
-      className="modal fixed inset-0 overflow-y-auto z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
-    >
-      <div ref={panel} tabIndex={-1} className="glass-2 rounded-3xl max-w-md w-full p-6 grid gap-3 outline-none">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-extrabold">{label}</h2>
-          <button type="button" className="action" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
+const Frame = ({ onClose, children }) =>
+  android ? (
+    <Sheet label={label} onClose={onClose}>
+      {children}
+    </Sheet>
+  ) : (
+    <Dialog label={label} onClose={onClose}>
+      {children}
+    </Dialog>
   );
-}
 
+const name = (w) => (android ? w.name : title(w));
 const facts = (w) => `${w.durationMin} min • ${w.tss} TSS`;
 
 /** `coach` is the connected AI provider, or nothing. `suggest` finds a workout
@@ -108,7 +85,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
   return (
     <Frame onClose={onClose}>
       <p className="menu-note">
-        {workout.name} • {workout.durationMin} min
+        {name(workout)} • {workout.durationMin} min
       </p>
       <div className="feelings" role="group" aria-label={label}>
         {answers.map(([id, name, Icon]) => (
@@ -122,7 +99,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
         <div className="menu-rows">
           {!test && <Row label={`Ride at ${scaled}%`} note="Same workout, less power" onClick={() => onStart(feeling, { scale: scaled })} />}
           {easier && (
-            <Row label={easier.name} note={"Easier • " + facts(easier)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
+            <Row label={name(easier)} note={"Easier • " + facts(easier)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
           )}
           <Row
             label={test ? "Do the test anyway" : "Ride as planned"}
@@ -161,7 +138,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
           )}
           {idea && (
             <Row
-              label={idea.workout.name}
+              label={name(idea.workout)}
               note={"Suggested • " + facts(idea.workout)}
               onClick={() => onStart(feeling || (idea.tired ? "tired" : ""), { workout: idea.workout, scale: 100 })}
             />

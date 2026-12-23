@@ -3,20 +3,16 @@ import { RideOptions, enableAudio } from "./RideOptions";
 import { motionSignal, observeMotion, requiredMetric, signals } from "./motion.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import { X, Settings2 } from "lucide-react";
-import { useBack } from "./back.mjs";
+import { pressBack, useBack } from "./back.mjs";
 import { cancel, later } from "./clock.mjs";
-import { Choice, Group } from "./Menu.jsx";
+import { Choice, Group, Switch } from "./Menu.jsx";
 import MobileDevices, { ControllerButtons } from "./MobileDevices.jsx";
 import { android } from "./platform.mjs";
 import { usePadNavigation } from "./usePadNavigation";
 import { api, recordings } from "./services.mjs";
-import {
-  readiness,
-  MediaPanel,
-  SensorPanel,
-  InputPanel,
-  Diagnostics,
-} from "./Devices";
+import { InputPanel, MediaPanel } from "./DeskControls.jsx";
+import { SensorPanel } from "./DeskDevices.jsx";
+import { readiness } from "./Devices";
 import { rideSummary, stepAt, targetPower } from "./training.mjs";
 
 // The app never advances ride time by wall-clock catch-up. Each second needs fresh
@@ -303,7 +299,9 @@ export function useRide({
   };
 }
 
-export function QuickSettings({ ride, hw, profile, setProfile }) {
+const pages = android ? ["Sensors", "Workout", "Controls"] : ["Sensors", "Workout", "Plex", "Controls"];
+
+export function QuickSettings({ ride, hw, profile, setProfile, wide, setWide }) {
   const dialog = useRef(null);
   const [page, setPage] = useState("Sensors");
   const [end, setEnd] = useState(false);
@@ -314,8 +312,24 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
     el.querySelector("[aria-current]").focus();
     return () => el.close();
   }, []);
-  usePadNavigation(true, { dialog, onBack: close });
+  usePadNavigation(true, { dialog, onBack: pressBack });
   useBack(true, close);
+  const options = (
+    <>
+      <Choice
+        label="Power shown"
+        value={profile.smoothing || 1}
+        options={[
+          [1, "Live"],
+          [3, "3 s average"],
+          [10, "10 s average"],
+        ]}
+        onChange={(value) => setProfile({ ...profile, smoothing: +value })}
+      />
+      <RideOptions profile={profile} setProfile={setProfile} route={hw.state.route} />
+      {!android && <Switch label="Keep a 16:9 shape" note="For a TV or a recording" checked={wide} onChange={setWide} />}
+    </>
+  );
   return (
     <dialog
       ref={dialog}
@@ -324,7 +338,10 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
         e.preventDefault();
         close();
       }}
-      className="aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl open:flex flex-col overflow-hidden"
+      className={
+        "aero-quick text-white w-[min(94vw,740px)] max-h-[92vh] rounded-3xl bg-[#101720] border border-white/15 shadow-2xl open:flex flex-col overflow-hidden" +
+        (android ? "" : " desk")
+      }
     >
       <div className="quick-head sticky top-0 z-20 bg-[#111923]/95 backdrop-blur-xl px-5 py-4 space-y-3 border-b border-white/10">
         <div className="flex items-center justify-between gap-2">
@@ -336,42 +353,27 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             </span>
           </div>
           <button
-            className={android ? "icon-button -mr-2" : "action"}
+            className={android ? "icon-button -mr-2" : "text-btn"}
             aria-label="Close settings and stay paused"
             onClick={close}
           >
-            <X size={android ? 22 : 16} />
+            <X size={android ? 22 : 19} />
           </button>
         </div>
-        <div className={android ? "segments" : "flex gap-2 flex-wrap"}>
-          {(android
-            ? ["Sensors", "Workout", "Controls"]
-            : ["Sensors", "Workout", "Plex", "Controls", "Diagnostics"]
-          ).map(
-            (name) => (
-              <button
-                key={name}
-                data-pad-page={name}
-                aria-current={page === name ? "page" : undefined}
-                className={
-                  android
-                    ? ""
-                    : "action " +
-                      (page === name ? "!bg-emerald-400 !text-[#090B10]" : "")
-                }
-                onClick={() => setPage(name)}
-              >
-                {name}
-              </button>
-            ),
-          )}
+        <div className="segments">
+          {pages.map((name) => (
+            <button
+              key={name}
+              data-pad-page={name}
+              aria-current={page === name ? "page" : undefined}
+              onClick={() => setPage(name)}
+            >
+              {name}
+            </button>
+          ))}
         </div>
-        {(!android || Object.keys(hw.state.controllers).length > 0) && (
-          <p className="text-xs text-slate-300">
-            {android
-              ? "LB / RB tabs • A selects • B closes"
-              : "LB / RB change tabs • ↑ / ↓ move • ← / → adjust • A selects • B closes and stays paused"}
-          </p>
+        {Object.keys(hw.state.controllers).length > 0 && (
+          <p className="text-xs text-slate-300">LB / RB tabs • A selects • B closes</p>
         )}
         {ride.fault && (
           <div role="status" className="text-amber-300 text-xs">
@@ -389,63 +391,21 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
             )}
           </fieldset>
         )}
-        {android && page === "Workout" && (
-          <div className="menus">
-            <Group>
-              <Choice
-                label="Power shown"
-                value={profile.smoothing || 1}
-                options={[
-                  [1, "Live"],
-                  [3, "3 s average"],
-                  [10, "10 s average"],
-                ]}
-                onChange={(value) => setProfile({ ...profile, smoothing: +value })}
-              />
-              <RideOptions profile={profile} setProfile={setProfile} route={hw.state.route} />
-            </Group>
-          </div>
-        )}
-        {!android && page === "Workout" && (
-          <div className="glass-1 p-5 space-y-4 text-sm rounded-2xl">
-            <label className="flex gap-2 items-center">
-              <input
-                type="checkbox"
-                checked={profile.audioCues !== false}
-                onChange={(e) =>
-                  setProfile({ ...profile, audioCues: e.target.checked })
-                }
-              />{" "}
-              Interval countdown sounds
-            </label>
-            <label className="flex gap-2 items-center">
-              Power display
-              <select
-                className="field"
-                value={profile.smoothing || 1}
-                onChange={(e) =>
-                  setProfile({ ...profile, smoothing: +e.target.value })
-                }
-              >
-                <option value={1}>Instant</option>
-                <option value={3}>3-second average</option>
-                <option value={10}>10-second average</option>
-              </select>
-            </label>
-            <p className="text-xs text-slate-400">
-              Recorded power and trainer control always use the live readings.
-            </p>
-            <RideOptions quick profile={profile} setProfile={setProfile} route={hw.state.route}/>
-          </div>
-        )}
+        {page === "Workout" &&
+          (android ? (
+            <div className="menus">
+              <Group>{options}</Group>
+            </div>
+          ) : (
+            <div className="menu-rows">{options}</div>
+          ))}
         {page === "Plex" && <MediaPanel hw={{ ...hw, quick: true }} />}
         {page === "Controls" &&
-          (android ? <div className="menus"><ControllerButtons hw={hw} /></div> : <InputPanel hw={hw} compact />)}
-        {page === "Diagnostics" && <Diagnostics hw={hw} />}
+          (android ? <div className="menus"><ControllerButtons hw={hw} /></div> : <InputPanel hw={hw} />)}
       </div>
       <div className="quick-foot sticky bottom-0 bg-[#111923]/95 backdrop-blur-xl p-4 border-t border-white/10 flex gap-3 justify-between items-center">
         <button
-          className="action text-rose-300"
+          className={android ? "action text-rose-300" : "btn danger"}
           disabled={ride.releasing}
           onClick={() => (end ? ride.finish() : setEnd(true))}
         >
@@ -453,12 +413,12 @@ export function QuickSettings({ ride, hw, profile, setProfile }) {
         </button>
         <div className="flex gap-2">
           {!android && (
-            <button className="action" onClick={close}>
+            <button className="btn" onClick={close}>
               Stay paused
             </button>
           )}
           <button
-            className="action !bg-emerald-400 !text-slate-950"
+            className={android ? "action !bg-emerald-400 !text-slate-950" : "btn go"}
             disabled={!!hw.busy || !!readiness(hw.state) || ride.releasing}
             onClick={() => ride.begin()}
           >

@@ -1,6 +1,7 @@
 // The settings of a training plan and how it is built, for the setup and for
 // the Plan screens of both builds. Keep the wording short.
 import React from "react";
+import { title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import {
   Choice,
@@ -16,6 +17,7 @@ import {
   WeightField,
 } from "./Menu.jsx";
 import { DAY_NAMES, DISCIPLINES } from "./planner.mjs";
+import { android } from "./platform.mjs";
 
 export const PHASES = [
   ["Base", "base", "#3B82F6", "Endurance"],
@@ -26,7 +28,7 @@ export const PHASES = [
 const goals = {};
 for (const { id, group, name } of DISCIPLINES)
   (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(" (XCO)", "")]);
-const bases = [
+export const bases = [
   ["general", "Mixed"],
   ["traditional", "Steady"],
   ["polarized", "Polarized"],
@@ -188,7 +190,7 @@ export function Phases({ phases, notes }) {
 }
 
 /** "Every 4 weeks", or "Every 3–4 weeks" when the blocks have different lengths. */
-const everyWeeks = (weeks) => {
+export const everyWeeks = (weeks) => {
   const gaps = weeks.map((week, i) => week - (weeks[i - 1] ?? 0));
   const [least, most] = [Math.min(...gaps), Math.max(...gaps)];
   return weeks.length ? `Every ${least === most ? most : least + "–" + most} weeks` : "None";
@@ -218,7 +220,7 @@ export function WeekDays({ week }) {
             </span>
             <span>
               <i style={{ background: ZONES[d.workout.zone]?.color }} />
-              {d.workout.name}
+              {android ? d.workout.name : title(d.workout)}
             </span>
             <span className="menu-note">{span(d.workout.durationMin)}</span>
           </li>

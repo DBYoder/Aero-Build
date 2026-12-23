@@ -39,7 +39,8 @@ try {
   await skipSetup(w);
   const click = (name) =>
     w.getByRole("button", { name, exact: true }).first().click();
-  await click("Settings");
+  await w.locator('[data-pad-page="settings"]').click();
+  await click("About");
   await click("Check for updates");
   await w
     .getByText("New version: " + expected, { exact: true })
