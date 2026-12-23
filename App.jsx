@@ -49,7 +49,7 @@ import { FileSheet } from "./Files.jsx";
 import { pressBack, useBack } from "./back.mjs";
 import { account } from "./account.mjs";
 import { AccountSheet } from "./Account.jsx";
-import { newRider, noteWorkouts, reload, useSaved } from "./saved.mjs";
+import { newRider, noteRides, noteWorkouts, reload, useSaved } from "./saved.mjs";
 import { android } from "./platform.mjs";
 import { withinRanges } from "./filters.mjs";
 import WorkoutHUD from "./WorkoutHUD";
@@ -375,6 +375,8 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [planMeta, setPlanMeta] = useSaved("planMeta");
   const [ftpRescueBanner, setFtpRescueBanner] = useSaved("ftpRescueBanner");
   const [logs, setLogs] = useState([]);
+  const onScreen = useRef(logs);
+  onScreen.current = logs;
   const [pending, setPending] = useState(null);
   const [archiveReady, setArchiveReady] = useState(false);
   useEffect(() => {
@@ -390,11 +392,17 @@ function AeroTrainerApp({ notice, onRestore }) {
   }, [showToast]);
   /** After a sync with the account, or `nearby` with the phone or the computer. */
   const loadSynced = useCallback((nearby) => {
-    recordings("logs")
-      .then((list) =>
-        // A ride that ended meanwhile may not be in the list yet.
-        setLogs((old) => [...old.filter((l) => !list.some((n) => n.id === l.id)), ...list]),
-      )
+    const before = onScreen.current;
+    Promise.all([recordings("logs"), recordings("deleted")])
+      .then(([list, deleted]) => {
+        const there = new Set(list.map((l) => l.id));
+        const gone = new Set(deleted.filter((id) => !there.has(id)));
+        // A ride that ended meanwhile may not be in the list yet, so it stays.
+        setLogs((old) => [...old.filter((l) => !there.has(l.id) && !gone.has(l.id)), ...list]);
+        // Deleted on the phone or the computer. The account needs to know too.
+        const news = before.filter((l) => gone.has(l.id)).map((l) => l.id);
+        if (nearby && news.length) noteRides(...news);
+      })
       .catch(() => {});
     api("import-files")
       .then((result) => showImported(result.rows, nearby))
@@ -875,6 +883,22 @@ function AeroTrainerApp({ notice, onRestore }) {
     }
   }
   const [sending, setSending] = useState("");
+  async function deleteRide(log) {
+    const question = [
+      `Delete “${log.name}” from ${shortDay(log.dateLabel)}? This can’t be undone.`,
+      account.info().on && "It also goes from your account and your other devices.",
+      log.fitFilename && "Its FIT file stays in Aero Rides.",
+      log.uploaded && "The copy on Intervals.icu stays.",
+    ];
+    if (!confirm(question.filter(Boolean).join("\n\n"))) return;
+    try {
+      await recordings("delete", log.id);
+      setLogs((old) => old.filter((l) => l.id !== log.id));
+      showToast("Ride deleted");
+    } catch (e) {
+      showToast("Could not delete the ride • " + e.message);
+    }
+  }
   async function exportRide(log, upload, format = "tcx") {
     if (upload && !intervalsApiKey) {
       openAccount();
@@ -899,6 +923,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         return;
       }
       ride = await recordings("get", log.id);
+      if (!ride) throw Error("This ride was deleted");
       if (format === "erg") {
         const csv = ergReport(ride.samples);
         if (csv.trimEnd().includes("\n")) await download(csv, "Aero-ERG-" + log.start + ".csv");
@@ -1294,6 +1319,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               sending={sending}
               uploads={intervalsOn}
               onUploadAll={uploadUnsyncedRides}
+              onDelete={deleteRide}
             />
           )}
           {activeTab === "planner" && (
@@ -1581,6 +1607,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               library={WORKOUT_LIBRARY}
               sending={sending}
               exportRide={exportRide}
+              onDelete={deleteRide}
             />
           )}
         </div>

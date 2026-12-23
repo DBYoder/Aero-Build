@@ -14,7 +14,7 @@ export const weekOf = (key) => Array.from({ length: 7 }, (_, i) => addDaysStr(mo
 const minutes = (seconds) => span(seconds / 60);
 const sum = (list, value) => list.reduce((n, item) => n + (value(item) || 0), 0);
 
-function RideMenu({ ride, busy, uploads, onExport }) {
+function RideMenu({ ride, busy, uploads, onExport, onDelete }) {
   const save = (label, format, close) => (
     <Item
       label={label}
@@ -26,7 +26,7 @@ function RideMenu({ ride, busy, uploads, onExport }) {
     />
   );
   return (
-    <Popover name={"Export " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
+    <Popover name={"Export or delete " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
       {(close) => (
         <>
           {save("Save FIT", "fit", close)}
@@ -45,6 +45,16 @@ function RideMenu({ ride, busy, uploads, onExport }) {
               />
             </>
           )}
+          <hr />
+          <Item
+            label="Delete ride"
+            className="item danger"
+            disabled={busy}
+            onClick={() => {
+              close();
+              onDelete(ride);
+            }}
+          />
         </>
       )}
     </Popover>
@@ -140,6 +150,7 @@ export default function DeskCalendar({
   sending,
   uploads,
   onUploadAll,
+  onDelete,
 }) {
   const [kept, keep] = useRemembered("calendarView", "month");
   const [view, show] = useState(at?.view || kept);
@@ -161,7 +172,9 @@ export default function DeskCalendar({
     show(next);
     keep(next);
   };
-  const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} />;
+  const menu = (ride) => (
+    <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} onDelete={onDelete} />
+  );
   const [year, month] = selected.split("-").map(Number);
   const first = selected.slice(0, 8) + "01";
   const days = (

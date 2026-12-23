@@ -264,6 +264,20 @@ describe("backup", () => {
     assert.deepEqual(now.storage.values().plans, settings.plans);
   });
 
+  test("brings back a deleted ride, and tells the account", async () => {
+    const old = await phone(["a", "b"]);
+    const backup = await collect(createBackup(old.store, old.storage));
+    const account = { email: "a@example.com", id: "A", on: true, edited: {}, last: null };
+    const now = await phone(["a", "b"], [], { account });
+    await now.record({ action: "delete", id: "a" });
+    assert.deepEqual(await now.store.get("library", "deletedRides"), ["a"]);
+    await restore(now, backup, { settings: false });
+    assert.deepEqual((await now.record({ action: "logs" })).map((log) => log.id), ["b", "a"]);
+    assert.deepEqual(await now.store.get("library", "deletedRides"), []);
+    // Only that one. A ride that the phone never had is new to the account anyway.
+    assert.deepEqual(Object.keys(now.storage.values().account.edited), ["ride/a"]);
+  });
+
   test("a restore that fails changes nothing", async () => {
     const backup = await collect(
       createBackup((await phone(["a", "b", "c"], [workout(1)])).store, memoryStorage(settings)),

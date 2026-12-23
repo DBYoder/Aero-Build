@@ -395,6 +395,9 @@
 .desk .item:not(:disabled):hover {
   background: #2b3038;
 }
+.desk .item.danger {
+  color: #fda4af;
+}
 .desk .item small {
   display: block;
 }

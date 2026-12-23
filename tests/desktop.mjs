@@ -1079,6 +1079,15 @@ try {
   await w.getByText("Upload failed").waitFor({ state: "detached" });
   assert.equal(attempts, 2);
   assert.equal(await b(/^Upload \d/).count(), 0);
+  // A saved ride can be deleted, after a question.
+  await w.evaluate(() => (window.confirm = (question) => !!(window.asked = question)));
+  await click(/^Export or delete /);
+  await shot("delete-ride");
+  await click("Delete ride");
+  await w.waitForFunction(() => document.querySelectorAll(".rides > li").length === 1);
+  assert.match(await w.evaluate(() => window.asked), /^Delete “.+” from .+\? This can’t be undone\./);
+  assert.match(await w.evaluate(() => window.asked), /The copy on Intervals\.icu stays/);
+  await shot("delete-ride-done");
   await click("Month");
   assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);
   assert.equal(calls.length, paused);

@@ -18,7 +18,7 @@ const exports = [
   ["erg", "Interval report", "CSV, target and actual power"],
 ];
 
-function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
+function RideSheet({ log, workout, ftp, busy, uploads, onExport, onDelete, onClose }) {
   const [sharing, setSharing] = useState(false);
   return (
     <Sheet label={workout.name} onClose={onClose}>
@@ -60,6 +60,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
           exports.map(([format, name, note]) => (
             <Row key={format} label={name} note={note} disabled={busy} onClick={() => onExport(log, false, format)} />
           ))}
+        <Row label="Delete ride" tone="danger" disabled={busy} onClick={() => onDelete(log)} />
       </div>
     </Sheet>
   );
@@ -83,6 +84,7 @@ export default function MobileProfile({
   library,
   sending,
   exportRide,
+  onDelete,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
@@ -237,6 +239,7 @@ export default function MobileProfile({
           ftp={profile.ftp}
           busy={!!sending}
           onExport={exportRide}
+          onDelete={onDelete}
           onClose={() => setOpenRide("")}
         />
       )}

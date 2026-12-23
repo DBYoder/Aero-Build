@@ -122,11 +122,12 @@ export function fromItems(items: Items, local: Local): Local {
     plans,
     planMeta: plan && { ...plan, dayMeta },
     workouts: Object.fromEntries(of("workout")),
-    // A ride comes with its recording, through addRide().
+    // A ride comes with its recording, through addRide(). One that was deleted goes.
     rides: Object.fromEntries(
-      Object.entries(local.rides).map(([id, log]) => {
-        const synced = items["ride/" + id] as Data | undefined;
-        return [id, synced ? { ...synced, ...pick(log, HERE) } : log];
+      Object.entries(local.rides).flatMap(([id, log]) => {
+        const synced = items["ride/" + id] as Data | null | undefined;
+        if (synced === null) return [];
+        return [[id, synced ? { ...synced, ...pick(log, HERE) } : log]];
       }),
     ),
   };
@@ -263,8 +264,12 @@ export async function syncAccount(device: Device) {
       if (edited[key] === start.state.edited[key] && same(now[key], sent[key])) delete edited[key];
     // The account's values, except for what the rider changed meanwhile.
     const items = { ...now };
-    for (const [key, { value }] of Object.entries(known)) {
-      const usable = key in edited ? undefined : device.check(key, value);
+    for (const [key, entry] of Object.entries(known)) {
+      // A deleted ride goes when the news arrives. One that a backup brought back
+      // after that stays.
+      if (key.startsWith("ride/") && entry.value === null && entry === start.state.known[key])
+        continue;
+      const usable = key in edited ? undefined : device.check(key, entry.value);
       if (usable !== undefined) items[key] = usable;
     }
     const next = fromItems(items, local);

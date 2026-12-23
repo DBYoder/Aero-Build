@@ -34,6 +34,7 @@ CODE_SECONDS = 300
 LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 MAX_PACKED = 16_000_000
 MAX_TEXT = 64_000_000
+RIDE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 
 
 class Refused(Exception):
@@ -68,11 +69,13 @@ def text(value, longest=1000):
     return isinstance(value, str) and len(value) <= longest
 
 
+def good_id(ride_id):
+    return isinstance(ride_id, str) and bool(RIDE_ID.fullmatch(ride_id)) and ride_id not in ("pending", "custom")
+
+
 def good_ride(ride_id, data):
     """The screens rely on these fields. shared/checks.ts checks the same."""
-    if not isinstance(ride_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", ride_id):
-        return False
-    if ride_id in ("pending", "custom") or not isinstance(data, dict):
+    if not good_id(ride_id) or not isinstance(data, dict):
         return False
     log, samples = data.get("log"), data.get("samples")
     if not isinstance(log, dict) or log.get("id") != ride_id:
@@ -390,8 +393,20 @@ class PhoneSync:
         return {}
 
     def contents(self, body):
+        # What the rider deleted on the phone goes here too.
+        gone = body.get("deleted") or []
+        if not isinstance(gone, list) or not all(good_id(ride_id) for ride_id in gone):
+            raise Refused(400, "Unreadable request")
+        here = set(record({"action": "ids"}))
+        for ride_id in gone:
+            record({"action": "delete", "id": ride_id})
         rows = record({"action": "get", "id": "custom"}) or {}
-        return {"rides": record({"action": "ids"}), "workouts": list(rows)}
+        return {
+            "rides": record({"action": "ids"}),
+            "deleted": record({"action": "deleted"}),
+            "workouts": list(rows),
+            "changed": len(here.intersection(gone)),
+        }
 
     def ride(self, body):
         data = record({"action": "get", "id": str(body.get("id"))})
@@ -405,6 +420,9 @@ class PhoneSync:
     def add_ride(self, body):
         if not good_ride(body.get("id"), body.get("data")):
             raise Refused(422, "This ride can’t be copied")
+        # A phone with an older Aero offers what the rider deleted here.
+        if body["id"] in record({"action": "deleted"}):
+            return {"added": False}
         for key in ("fitFile", "fitFilename"):
             body["data"]["log"].pop(key, None)
         added = record({"action": "add", "id": body["id"], "data": body["data"]})
