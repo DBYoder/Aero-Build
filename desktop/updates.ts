@@ -20,13 +20,19 @@ const local = process.env.AERO_TEST && process.env.AERO_RELEASES;
 const api = (local || "https://api.github.com") + "/repos/" + repo + "/releases";
 const files = (local || "https://github.com") + "/" + repo + "/releases/download/";
 
-/** How Aero was installed: a folder by install-linux.sh, the .deb, or Setup for Windows. */
-export type Kind = "folder" | "deb" | "windows";
+/** How Aero was installed: a folder by install-linux.sh, the .deb, Setup for Windows, or an
+ * app in a folder on a Mac. */
+export type Kind = "folder" | "deb" | "windows" | "mac";
 export const assetNames: Record<Kind, string> = {
   folder: "Aero-Linux-x64.tar.gz",
   deb: "Aero-Linux-x64.deb",
   windows: "Aero-Setup-x64.exe",
+  // The rider downloads the .dmg. This is the same app, easier to unpack.
+  mac: `Aero-Mac-${process.arch}.zip`,
 };
+
+/** The .app that this executable is in. */
+const macApp = (exe: string) => path.resolve(exe, "../../..");
 
 // A portable copy must never silently replace another installation.
 export function managedInstall(dest: string, exe: string) {
@@ -50,6 +56,15 @@ export function installKind(
 ): Kind | "" {
   if (platform === "win32")
     return fs.existsSync(path.join(path.dirname(exe), "Uninstall Aero.exe")) ? "windows" : "";
+  if (platform === "darwin") {
+    // Read-only: still in the .dmg, or macOS runs a fresh download from a hidden place.
+    try {
+      fs.accessSync(path.dirname(macApp(exe)), fs.constants.W_OK);
+      return macApp(exe).endsWith(".app") ? "mac" : "";
+    } catch {
+      return "";
+    }
+  }
   if (platform !== "linux") return "";
   if (managedInstall(dest, exe)) return "folder";
   try {
@@ -127,11 +142,16 @@ export async function checkUpdate(installed: string, name: string) {
   }
 }
 
-/** The tag of this build. A build without one only knows its version. */
-export function installedRelease(dir: string, appVersion: string) {
+/** The tag of this build. A build without one only knows its version. `resources` is the
+ * folder with the app's own package.json. */
+export function installedRelease(
+  dir: string,
+  appVersion: string,
+  resources = path.join(dir, "resources/app"),
+) {
   const tags = [
     () => fs.readFileSync(path.join(dir, ".release-tag"), "utf8").trim(),
-    () => read(path.join(dir, "resources/app/package.json")).release,
+    () => read(path.join(resources, "package.json")).release,
   ];
   for (const tag of tags)
     try {
@@ -164,6 +184,15 @@ export async function verify(file: string, asset: Asset) {
   if ("sha256:" + hash.digest("hex") !== asset.digest) throw Error("Digest mismatch");
 }
 
+function checkPackage(exe: string, resources: string, tag: string) {
+  const meta = read(path.join(resources, "package.json"));
+  if (meta.name !== "aero-trainer" || meta.version !== tag.replace(/^v/, "").split("-")[0])
+    throw Error("Wrong package");
+  fs.accessSync(exe, fs.constants.X_OK);
+  fs.accessSync(path.join(resources, "service/AeroService"), fs.constants.X_OK);
+  fs.accessSync(path.join(resources, "shell/desktop/main.js"), fs.constants.R_OK);
+}
+
 export async function verifyAndExtract(folder: string, tag: string, asset: Asset) {
   const file = path.join(folder, assetNames.folder);
   await verify(file, asset);
@@ -173,14 +202,29 @@ export async function verifyAndExtract(folder: string, tag: string, asset: Asset
     { timeout: 120000, env: { ...process.env, TAR_OPTIONS: "" } },
   );
   const dir = path.join(folder, "Aero");
-  const resources = path.join(dir, "resources/app");
-  const meta = read(path.join(resources, "package.json"));
-  if (meta.name !== "aero-trainer" || meta.version !== tag.replace(/^v/, "").split("-")[0])
-    throw Error("Wrong package");
-  fs.accessSync(path.join(dir, "Aero"), fs.constants.X_OK);
-  fs.accessSync(path.join(resources, "service/AeroService"), fs.constants.X_OK);
-  fs.accessSync(path.join(resources, "shell/desktop/main.js"), fs.constants.R_OK);
+  checkPackage(path.join(dir, "Aero"), path.join(dir, "resources/app"), tag);
   fs.writeFileSync(path.join(dir, ".release-tag"), tag, { flag: "wx" });
+  fs.unlinkSync(file);
+}
+
+/** The new .app in the download folder. */
+const nextApp = (folder: string, exe: string) =>
+  path.join(folder, "new", path.basename(macApp(exe)));
+
+async function verifyAndUnpack(folder: string, tag: string, asset: Asset) {
+  const exe = process.execPath;
+  const file = path.join(folder, assetNames.mac);
+  await verify(file, asset);
+  const out = path.join(folder, "new");
+  await run("ditto", ["-x", "-k", file, out], { timeout: 120000 });
+  // A rider can rename the app. The new one keeps that name.
+  const [name] = fs.readdirSync(out).filter((x) => x.endsWith(".app"));
+  if (!name) throw Error("Wrong package");
+  const next = nextApp(folder, exe);
+  fs.renameSync(path.join(out, name), next);
+  const contents = path.join(next, "Contents");
+  checkPackage(path.join(contents, "MacOS", path.basename(exe)), path.join(contents, "Resources/app"), tag);
+  await run("codesign", ["--verify", "--deep", "--strict", next], { timeout: 120000 });
   fs.unlinkSync(file);
 }
 
@@ -231,6 +275,7 @@ export async function stageRelease(kind: Kind, dest: string, tag: string, signal
   try {
     await download(tag, name, folder, AbortSignal.any([signal, AbortSignal.timeout(1800000)]));
     if (kind === "folder") await verifyAndExtract(folder, tag, asset);
+    else if (kind === "mac") await verifyAndUnpack(folder, tag, asset);
     else await verify(path.join(folder, name), asset);
     signal.throwIfAborted();
     return folder;
@@ -275,6 +320,34 @@ export async function installDeb(folder: string) {
           : "Linux could not install the update. Install the new .deb from Releases.",
     );
   }
+}
+
+/** Puts the new .app where the old one is. The old one waits in the download folder, because
+ * it is still running. The next start removes it. */
+export function replaceApp(exe: string, folder: string, reopen: (app: string) => void) {
+  const app = macApp(exe);
+  const next = nextApp(folder, exe);
+  const old = path.join(folder, "old.app");
+  fs.accessSync(next);
+  fs.renameSync(app, old);
+  try {
+    fs.renameSync(next, app);
+    reopen(app);
+  } catch (err) {
+    if (fs.existsSync(app)) fs.renameSync(app, next);
+    fs.renameSync(old, app);
+    throw err;
+  }
+}
+
+/** Opens Aero as the Finder does, once this one has closed. macOS then ties its permissions
+ * to the new app instead of to the process that started it. */
+export function reopenApp(app: string) {
+  const script = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec open "$1"';
+  spawn("/bin/sh", ["-c", script, String(process.pid), app], {
+    detached: true,
+    stdio: "ignore",
+  }).unref();
 }
 
 export function activateRelease(

@@ -1,9 +1,12 @@
-"""Build a self-contained desktop directory and archive on Linux or Windows."""
+"""Build a self-contained desktop directory and archive on Linux or Windows.
+
+On a Mac this makes the app's own files. packaging/installer.mjs puts them in a .app."""
 
 import argparse
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -14,6 +17,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 PACKAGE = json.loads(Path("package.json").read_text())
 RELEASE = Path("release") / ("v" + PACKAGE["version"])
+# The official build. It has the code for both kinds of Mac.
+SDL_MAC = (
+    "3.4.22",
+    "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+)
+MAC = sys.platform == "darwin"
 MODULES = [
     "account",
     "aero",
@@ -28,6 +37,32 @@ MODULES = [
     "sync",
     "trainer",
 ]
+
+
+def sdl_for_mac():
+    """Gamepads need SDL, which macOS doesn't have."""
+    version, checksum = SDL_MAC
+    out = Path("build/sdl")
+    image, library = out / f"SDL3-{version}.dmg", out / "libSDL3.dylib"
+    out.mkdir(parents=True, exist_ok=True)
+    url = "https://github.com/libsdl-org/SDL/releases/download/"
+    url += f"release-{version}/{image.name}"
+    if not image.is_file():
+        subprocess.run(
+            ["curl", "-fsSL", "--retry", "3", "-o", str(image), url], check=True
+        )
+    with image.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != checksum:
+            raise SystemExit("Unexpected SDL checksum")
+    with TemporaryDirectory() as mount:
+        attach = ["hdiutil", "attach", "-quiet", "-nobrowse", "-readonly"]
+        subprocess.run([*attach, "-mountpoint", mount, str(image)], check=True)
+        try:
+            framework = "SDL3.xcframework/macos-arm64_x86_64/SDL3.framework"
+            shutil.copyfile(Path(mount) / framework / "Versions/A/SDL3", library)
+        finally:
+            subprocess.run(["hdiutil", "detach", "-quiet", mount], check=True)
+    return library
 
 
 def copy_runtime(service, runtime, windows):
@@ -66,9 +101,11 @@ def copy_runtime(service, runtime, windows):
         "--collect-all",
         "libusb_package",
         "--collect-submodules",
-        "winrt" if windows else "dbus_fast",
+        "winrt" if windows else "CoreBluetooth" if MAC else "dbus_fast",
     ]
-    if not windows:
+    if MAC:
+        args.extend(["--add-binary", f"{sdl_for_mac().resolve()}:."])
+    elif not windows:
         args.extend(["--collect-submodules", "Xlib"])
         sdl = next(
             (
@@ -87,6 +124,21 @@ def copy_runtime(service, runtime, windows):
     shutil.copytree("build/service/AeroService", service, symlinks=True)
 
 
+def copy_extras(folder, windows):
+    """What a rider finds beside the program."""
+    for doc in ["README.md", "RESEARCH.md"]:
+        shutil.copy2(doc, folder)
+    (folder / "docs").mkdir()
+    for doc in ["coach.png", "ride.png", "sensor-tests.md"]:
+        shutil.copy2(Path("docs") / doc, folder / "docs")
+    (folder / "workouts").mkdir()
+    for workout in Path("workouts").glob("TEST-ERG-*.zwo"):
+        shutil.copy2(workout, folder / "workouts")
+    if not windows:
+        for f in ["70-aero-ant.rules", "install-linux.sh", "install-plex-htpc.sh"]:
+            shutil.copy2(Path("packaging") / f, folder)
+
+
 def build(options):
     for f in [
         "dist/index.html",
@@ -103,6 +155,8 @@ def build(options):
             "Cross-packaging needs both the embedded Windows runtime and the matching Electron ZIP"
         )
     label = "Windows-x64" if windows else "Linux-x64"
+    if MAC:
+        label = "Mac-" + ("arm64" if platform.machine() == "arm64" else "x64")
     RELEASE.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=RELEASE) as tmp:
         folder = Path(tmp) / "Aero"
@@ -123,10 +177,12 @@ def build(options):
         else:
             # Electron installs its runtime on first use. A clean build never launches it.
             subprocess.run(["node", "node_modules/electron/install.js"], check=True)
-            shutil.copytree("node_modules/electron/dist", folder, symlinks=True)
-        suffix = ".exe" if windows else ""
-        (folder / ("electron" + suffix)).rename(folder / ("Aero" + suffix))
-        (folder / "resources/default_app.asar").unlink(missing_ok=True)
+            if not MAC:
+                shutil.copytree("node_modules/electron/dist", folder, symlinks=True)
+        if not MAC:
+            suffix = ".exe" if windows else ""
+            (folder / ("electron" + suffix)).rename(folder / ("Aero" + suffix))
+            (folder / "resources/default_app.asar").unlink(missing_ok=True)
         app = folder / "resources/app"
         app.mkdir(parents=True, exist_ok=True)
         meta = {key: PACKAGE[key] for key in ("name", "version", "main")}
@@ -141,18 +197,9 @@ def build(options):
         shutil.copytree("shell", app / "shell")
         shutil.copy2("icon.png", app)
         copy_runtime(app / "service", options.windows_runtime, windows)
-        for doc in ["README.md", "RESEARCH.md"]:
-            shutil.copy2(doc, folder)
-        (folder / "docs").mkdir()
-        for doc in ["coach.png", "ride.png", "sensor-tests.md"]:
-            shutil.copy2(Path("docs") / doc, folder / "docs")
-        (folder / "workouts").mkdir()
-        for workout in Path("workouts").glob("TEST-ERG-*.zwo"):
-            shutil.copy2(workout, folder / "workouts")
-        if not windows:
-            for f in ["70-aero-ant.rules", "install-linux.sh", "install-plex-htpc.sh"]:
-                shutil.copy2(Path("packaging") / f, folder)
-        if not options.unpacked:
+        if not MAC:
+            copy_extras(folder, windows)
+        if not options.unpacked and not MAC:
             archive_name = "Aero-" + label + (".zip" if windows else ".tar.gz")
             out = Path(tmp) / archive_name
             if windows:
