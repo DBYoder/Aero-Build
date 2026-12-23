@@ -285,7 +285,7 @@ test("Exact titles work even when the blocks have a different training focus", (
   });
   assert.deepEqual(searchLibrary(phrases, q), [named]);
   assert.deepEqual(searchLibrary(phrases, overrideQuery(q, "time", "30m")), []);
-  assert.deepEqual(recommend(phrases, q, { sleepHrs: 4 }).matches, []);
+  assert.deepEqual(recommend(phrases, q, { shortSleep: true }).matches, []);
   assert.deepEqual(
     searchLibrary([sample("Under 45 min", 60, 70)], parseQuery("under 45 min")),
     [],

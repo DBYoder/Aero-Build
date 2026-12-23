@@ -826,13 +826,17 @@ export function recommend(
   );
   const reason = prefs.tired
     ? "You reported fatigue or poor sleep."
-    : load.sleepHrs != null && load.sleepHrs < 6
-      ? "Recorded sleep was under six hours."
-      : load.tsb != null && load.tsb <= -15
-        ? "Recent load is above baseline."
-        : recent
-          ? "You logged a hard session in the last 36 hours."
-          : "";
+    : load.shortSleep
+      ? "Last night’s sleep was short."
+      : load.lowHrv
+        ? "Your heart rate variability is low."
+        : load.highRhr
+          ? "Your resting heart rate is high."
+          : load.tsb != null && load.tsb <= -15
+            ? "Recent load is above baseline."
+            : recent
+              ? "You logged a hard session in the last 36 hours."
+              : "";
   const query = prefs.branches
     ? structuredClone(prefs)
     : parseQuery("z" + prefs.zone + " up to " + prefs.minutes + "min");

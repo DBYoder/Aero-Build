@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { version } from "./package.json";
 import { usePadNavigation } from "./usePadNavigation";
-import { SideMenu, title, useRemembered } from "./Desk.jsx";
+import { onDay, SideMenu, title, useRemembered } from "./Desk.jsx";
 import DeskCalendar, { weekOf } from "./DeskCalendar.jsx";
 import DeskDevices from "./DeskDevices.jsx";
 import { RideCompleteDialog, ScheduleDialog } from "./DeskDialogs.jsx";
@@ -29,6 +29,7 @@ import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
 import { levelsLost } from "./levels.mjs";
+import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
 import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
@@ -503,7 +504,10 @@ function AeroTrainerApp({ notice, onRestore }) {
   const { time: timeChip, focus: vibeChip } = selectedChips(pref);
   const [swap, setSwap] = useState(false);
   const loadState = useMemo(
-    () => computeLocalLoadState(logs, activities, today, intervalsOn ? wellness : null),
+    () => ({
+      ...computeLocalLoadState(logs, activities, today, intervalsOn ? wellness : null),
+      ...recoverySigns(intervalsOn ? wellness : null, today),
+    }),
     [logs, activities, today, wellness, intervalsOn],
   );
   const trafficLight = useMemo(
@@ -634,7 +638,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     setSyncing(true);
     setSyncMessage("");
     const [daily, past, athlete] = await Promise.allSettled([
-      api("wellness", { key: intervalsApiKey, day: today }, req.signal),
+      api("wellness", { key: intervalsApiKey, from: dayKey(-USUAL_DAYS), day: today }, req.signal),
       api(
         "activities",
         {
@@ -811,7 +815,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     status:
       loadState.tsb <= -15
         ? "High recent load"
-        : loadState.sleepHrs < 6
+        : loadState.shortSleep
           ? "Short sleep"
           : real.length
             ? "Training logged"
@@ -1055,9 +1059,44 @@ function AeroTrainerApp({ notice, onRestore }) {
   /** Another ride for today. A plan keeps it, and what it had can come back. */
   function rideToday(workout) {
     if (!todayPlannedWorkout) return setChosen({ day: today, id: workout.id });
-    const first = replaced?.day === today ? replaced.id : plans[today];
-    setReplaced(first === workout.id ? null : { day: today, id: first });
-    setPlans((old) => ({ ...old, [today]: workout.id }));
+    const before = replaced?.day === today ? replaced : { id: plans[today] };
+    if (before.id !== workout.id) {
+      setReplaced({ ...before, day: today });
+      setPlans((old) => ({ ...old, [today]: workout.id }));
+      return;
+    }
+    // The hard ride that had moved is for today again.
+    const undone = undoMove(plans, planMeta, before.back, today);
+    if (undone) savePlan(undone);
+    else setPlans((old) => ({ ...old, [today]: workout.id }));
+    setReplaced(null);
+  }
+  /** An easy ride for a rider who isn't ready for this one, as long as it, and what
+   * becomes of the hard ride. */
+  function easyDay(workout, worn = trafficLight.state === "RED") {
+    const easy = findWorkout(
+      CALENDAR_LIBRARY,
+      worn || workout.durationMin < 45 ? "w-z1-rec-30" : "w-z2-flush-45@" + workout.durationMin,
+    );
+    const move =
+      easy && workout.id === plans[today] && !recentLogs.some((l) => l.dateLabel === today)
+        ? moveHard({ ...planParts, today, easy })
+        : null;
+    return {
+      easy,
+      moves: !!move,
+      label: !move
+        ? "Ride easy instead"
+        : move.moves.length === 1
+          ? `Ride easy, move this to ${onDay(move.moves[0].day, { weekday: "long" })}`
+          : `Ride easy, move ${move.moves.length} rides later`,
+      run() {
+        if (!move) return rideToday(easy);
+        setReplaced({ day: today, id: plans[today], back: move.back });
+        const days = move.moves.map(({ day }) => onDay(day, { weekday: "long" })).join(" and ");
+        savePlan(move, `${move.test ? "Test" : move.moves.length > 1 ? "Hard rides" : "Hard ride"} moved to ${days}`);
+      },
+    };
   }
   /** The ride of today in both apps: from the plan, the rider's choice, or a suggestion. */
   function rideOfToday() {
@@ -1075,9 +1114,8 @@ function AeroTrainerApp({ notice, onRestore }) {
     const done = !!workout && ridden?.workoutId === workout.id;
     const meta = planned && planMeta?.dayMeta?.[today];
     const { state, brief } = trafficLight;
-    // As long as the ride it replaces.
-    const easy =
-      state === "RED" || workout?.durationMin < 45 ? find("w-z1-rec-30") : workout && find("w-z2-flush-45@" + workout.durationMin);
+    const relief = workout && state !== "GREEN" ? easyDay(workout) : null;
+    const easy = relief?.easy;
     function options() {
       if (!workout) return [];
       const pick = (kind, good) => {
@@ -1098,7 +1136,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     const hint = done
       ? null
       : planned
-        ? swapHint && easy && { text: brief + ".", label: "Ride easy instead", run: () => rideToday(easy) }
+        ? swapHint && easy && { text: brief + ".", label: relief.label, run: relief.run }
         : !own && coachRec.reason
           ? {
               text: coachRec.reason,
@@ -1130,7 +1168,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       next: rest && { key: coming, workout: find(plans[coming]) },
       scale,
       onStart: () => launch({ workout, scale }),
-      onUse: rideToday,
+      onUse: (w) => (swapHint && w.id === easy?.id ? relief.run() : rideToday(w)),
       onLibrary: () => {
         setCalendarAt(null);
         clearFilters();
@@ -1290,6 +1328,9 @@ function AeroTrainerApp({ notice, onRestore }) {
             const { primaryId } = findWorkouts(query);
             return WORKOUT_LIBRARY.find((w) => w.id === primaryId);
           }}
+          relief={(feeling) =>
+            asking.workout.isKeyStress && easyDay(asking.workout, feeling === "exhausted" || trafficLight.state === "RED")
+          }
           // The FTP of a ramp test belongs to that test only.
           onStart={(feeling, changes) =>
             launch({ ...asking, ...(changes?.workout && { ftp: undefined }), ...changes, feeling })
@@ -1398,9 +1439,9 @@ function AeroTrainerApp({ notice, onRestore }) {
         Number.isFinite(loadState.ctl) && "Fitness " + loadState.ctl,
         Number.isFinite(loadState.atl) && "Fatigue " + loadState.atl,
         Number.isFinite(loadState.tsb) && "Form " + (loadState.tsb > 0 ? "+" : "") + loadState.tsb,
-        loadState.hrv != null && `HRV ${loadState.hrv} ms`,
-        loadState.rhr != null && `Resting HR ${loadState.rhr}`,
-        loadState.sleepHrs != null && `Sleep ${loadState.sleepHrs} h`,
+        Number.isFinite(loadState.hrv) && `HRV ${loadState.hrv} ms`,
+        Number.isFinite(loadState.rhr) && `Resting HR ${loadState.rhr}`,
+        Number.isFinite(loadState.sleepHrs) && `Sleep ${loadState.sleepHrs} h`,
       ]
         .filter(Boolean)
         .join(" · ");

@@ -9,7 +9,7 @@ import { findWorkout, fitWorkout } from "./training.mjs";
 export const easyDays = (off, ill) => (ill ? Math.min(7, Math.max(2, off)) : off < 7 ? 0 : off < 14 ? 3 : 7);
 
 /** A ride that is still as the plan made it. Plans from an earlier version have no ids. */
-const untouched = (plans, day, meta) => !!plans[day] && (!meta.id || meta.id === plans[day]);
+export const untouched = (plans, day, meta) => !!plans[day] && (!meta.id || meta.id === plans[day]);
 
 /** What a day was before the time off is in its meta: its date (was), and for a ride that
  * became easy also its workout and its kind. This takes it out again. */
@@ -107,7 +107,7 @@ export function takeTimeOff({ plans: from0, planMeta: meta0, library, experience
 }
 
 /** An easy ride of the same length. */
-function easyRide({ durationMin: limit }, library, experience) {
+export function easyRide({ durationMin: limit }, library, experience) {
   const [found] = pickWorkout({
     library,
     fits: (w) => w.durationMin <= limit && !w.isKeyStress,

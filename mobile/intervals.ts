@@ -148,11 +148,26 @@ export function createIntervals(http: Http) {
       const data = await read(key, `${ICU}/wellness/${isoDay(body.day)}`);
       if (!data || !Object.keys(data).length)
         throw new Refusal("No wellness data for today");
-      return Object.fromEntries(
+      const today = Object.fromEntries(
         ["ctl", "atl", "restingHR", "weight", "hrv", "sleepSecs", "rampRate"].map(
           (k) => [k, data[k] ?? null],
         ),
       );
+      if (!body.from) return today;
+      // What is normal for this rider. Today counts without it too.
+      const range = new URLSearchParams({ oldest: isoDay(body.from), newest: isoDay(body.day) });
+      const past = await read(key, `${ICU}/wellness?${range}`).catch(() => []);
+      return {
+        ...today,
+        past: (Array.isArray(past) ? past : [])
+          .filter((row) => row?.id && row.id !== body.day)
+          .map((row) => ({
+            day: String(row.id),
+            hrv: row.hrv ?? null,
+            restingHR: row.restingHR ?? null,
+            sleepSecs: row.sleepSecs ?? null,
+          })),
+      };
     }
     const about = new URLSearchParams({
       name: body.name,

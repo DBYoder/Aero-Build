@@ -83,7 +83,9 @@ test("Sleep hours do not add to available time", () => {
 test("Recovery always overrides intensity, no longer workout substituted", () => {
   for (const [tired, load, logs] of [
     [true, {}, []],
-    [false, { sleepHrs: 5 }, []],
+    [false, { shortSleep: true }, []],
+    [false, { lowHrv: true }, []],
+    [false, { highRhr: true }, []],
     [false, { tsb: -20 }, []],
     [false, {}, [{ start: Date.now(), rpe: 9 }]],
   ]) {

@@ -34,8 +34,9 @@ const name = (w) => (android ? w.name : title(w));
 const facts = (w) => `${w.durationMin} min • ${w.tss} TSS`;
 
 /** `coach` is the connected AI provider, or nothing. `suggest` finds a workout
- * for a query, and `onStart` gets the feeling and what changes in the session. */
-export default function StartSurvey({ session, coach, suggest, onStart, onClose }) {
+ * for a query, `relief` an easy ride for a day when the hard one can move, and `onStart`
+ * gets the feeling and what changes in the session. */
+export default function StartSurvey({ session, coach, suggest, relief, onStart, onClose }) {
   const { workout } = session;
   const [feeling, setFeeling] = useState("");
   const [note, setNote] = useState("");
@@ -48,6 +49,10 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
     end.current?.scrollIntoView({ block: "nearest" });
   }, [status, idea]);
   const test = workout.isRampTest || isTest(workout);
+  const rest = useMemo(() => {
+    const found = feeling && relief(feeling);
+    return found?.moves ? found : null;
+  }, [feeling]);
   const easier = useMemo(() => {
     const found = feeling && suggest(coachQuery(`tired, up to ${workout.durationMin} min`));
     return found && found.id !== libraryId(workout.id) && found.tss < workout.tss ? found : null;
@@ -98,7 +103,17 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
       {feeling && (
         <div className="menu-rows">
           {!test && <Row label={`Ride at ${scaled}%`} note="Same workout, less power" onClick={() => onStart(feeling, { scale: scaled })} />}
-          {easier && (
+          {rest && (
+            <Row
+              label={rest.label}
+              note={`${name(rest.easy)} • ${rest.easy.durationMin} min`}
+              onClick={() => {
+                rest.run();
+                onStart(feeling, { workout: rest.easy, scale: 100 });
+              }}
+            />
+          )}
+          {!rest && easier && (
             <Row label={name(easier)} note={"Easier • " + facts(easier)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
           )}
           <Row

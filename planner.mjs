@@ -374,10 +374,21 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
     drivers.push(`Form (TSB ${loadState.tsb}) indicates accumulated fatigue`);
     brief.push("Low form");
   }
-  if (typeof loadState.sleepHrs === "number" && loadState.sleepHrs < 6) {
+  // Against the rider's own normal: recoverySigns (recovery.mjs).
+  if (loadState.shortSleep) {
     risk += 1.2;
-    drivers.push(`Recorded sleep (${loadState.sleepHrs}h) is under 6 hours`);
+    drivers.push(`Sleep (${loadState.sleepHrs}h) was short`);
     brief.push("Short sleep");
+  }
+  if (loadState.lowHrv) {
+    risk += 0.9;
+    drivers.push("Heart rate variability is below your normal");
+    brief.push("Low heart rate variability");
+  }
+  if (loadState.highRhr) {
+    risk += 0.9;
+    drivers.push("Resting heart rate is above your normal");
+    brief.push("High resting heart rate");
   }
   const now = Date.now();
   const hard36h = recentLogs.some(

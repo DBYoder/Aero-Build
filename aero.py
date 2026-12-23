@@ -12,7 +12,7 @@ from contextlib import suppress
 from datetime import date
 from pathlib import Path
 
-from aiohttp import ClientSession, ClientTimeout, FormData, encode_basic_auth, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, FormData, encode_basic_auth, web
 
 from account import Account
 from ant import TransferError
@@ -304,20 +304,45 @@ async def api(req):
                     )
                     if not data:
                         raise ValueError("No wellness data for today")
-                    return web.json_response(
-                        {
-                            k: data.get(k)
-                            for k in (
-                                "ctl",
-                                "atl",
-                                "restingHR",
-                                "weight",
-                                "hrv",
-                                "sleepSecs",
-                                "rampRate",
-                            )
+                    today = {
+                        k: data.get(k)
+                        for k in (
+                            "ctl",
+                            "atl",
+                            "restingHR",
+                            "weight",
+                            "hrv",
+                            "sleepSecs",
+                            "rampRate",
+                        )
+                    }
+                    if body.get("from"):
+                        # What is normal for this rider. Today counts without it too.
+                        params = {
+                            "oldest": str(date.fromisoformat(body["from"])),
+                            "newest": str(day),
                         }
-                    )
+                        try:
+                            past = await fetch(
+                                session,
+                                "GET",
+                                ICU + "/wellness",
+                                headers=headers,
+                                params=params,
+                            )
+                        except (ValueError, ClientError, TimeoutError):
+                            past = []
+                        today["past"] = [
+                            {
+                                "day": str(row["id"]),
+                                "hrv": row.get("hrv"),
+                                "restingHR": row.get("restingHR"),
+                                "sleepSecs": row.get("sleepSecs"),
+                            }
+                            for row in (past if isinstance(past, list) else [])
+                            if row.get("id") and row["id"] != str(day)
+                        ]
+                    return web.json_response(today)
                 form = FormData()
                 form.add_field(
                     "file",

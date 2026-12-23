@@ -255,6 +255,47 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                 call.call_args.args[2].endswith("/athlete/0/wellness/2026-12-15")
             )
 
+    async def test_wellness_of_the_days_before(self):
+        req = MagicMock(
+            match_info={"op": "wellness"},
+            json=AsyncMock(
+                return_value={
+                    "key": "sample",
+                    "from": "2026-10-16",
+                    "day": "2026-12-15",
+                }
+            ),
+        )
+        past = [
+            {"id": "2026-12-14", "hrv": 64, "comments": "private"},
+            {"id": "2026-12-15", "hrv": 60},
+        ]
+        with patch("aero.fetch", AsyncMock(side_effect=[{"hrv": 60}, past])) as call:
+            res = await api(req)
+        self.assertEqual(
+            json.loads(res.text)["past"],
+            [
+                {
+                    "day": "2026-12-14",
+                    "hrv": 64,
+                    "restingHR": None,
+                    "sleepSecs": None,
+                }
+            ],
+        )
+        self.assertNotIn("private", res.text)
+        self.assertEqual(
+            call.call_args.kwargs["params"],
+            {"oldest": "2026-10-16", "newest": "2026-12-15"},
+        )
+        # Today counts without the days before.
+        with patch(
+            "aero.fetch", AsyncMock(side_effect=[{"hrv": 60}, ValueError("HTTP 500")])
+        ):
+            res = await api(req)
+        self.assertEqual(json.loads(res.text)["hrv"], 60)
+        self.assertEqual(json.loads(res.text)["past"], [])
+
     async def test_upload(self):
         req = MagicMock(
             match_info={"op": "upload"},

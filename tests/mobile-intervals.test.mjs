@@ -52,6 +52,28 @@ test("wellness", async () => {
   await assert.rejects(client(null).call("wellness", { key: "k", day: "2026-12-15" }), /No wellness/);
 });
 
+test("wellness of the days before, for what is normal", async () => {
+  const sent = [];
+  const answers = [
+    { status: 200, data: { hrv: 60 } },
+    { status: 200, data: [{ id: "2026-12-13", hrv: 64, restingHR: 50, sleepSecs: 27000, comments: "private" }, { id: "2026-12-14" }, { id: "2026-12-15", hrv: 60 }] },
+    { status: 200, data: { hrv: 60 } },
+    { status: 500, data: "" },
+    { status: 200, data: { hrv: 60 } },
+  ];
+  const call = createIntervals(async (options) => (sent.push(options.url), answers[sent.length - 1]));
+  const body = { key: "k", from: "2026-10-16", day: "2026-12-15" };
+  const { past, hrv } = await call("wellness", body);
+  assert.equal(hrv, 60);
+  assert.deepEqual(past, [
+    { day: "2026-12-13", hrv: 64, restingHR: 50, sleepSecs: 27000 },
+    { day: "2026-12-14", hrv: null, restingHR: null, sleepSecs: null },
+  ]);
+  assert.equal(sent[1], ICU + "/wellness?oldest=2026-10-16&newest=2026-12-15");
+  assert.deepEqual((await call("wellness", body)).past, [], "today counts without it");
+  await assert.rejects(call("wellness", { ...body, from: "../x" }), /Invalid date/);
+});
+
 test("activities", async () => {
   const { call, sent } = client([
     { id: 7, start_date_local: "2026-12-14T18:00:00", start_date: "2026-12-14T23:00:00Z", type: "VirtualRide", icu_training_load: 61, moving_time: 3600, icu_rpe: 6, icu_intensity: 74.2, notes: "private" },
