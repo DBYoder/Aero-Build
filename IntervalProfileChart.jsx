@@ -77,7 +77,7 @@ export const IntervalProfileChart = ({
   ftp = 200,
   intensityScale = 100,
   height = 110,
-  mode = "full", // 'live' | 'full' | 'compact'
+  mode = "full", // 'live' | 'full' | 'compact' | 'clean' (no axis)
   elapsedSec = 0,
   currentIdx = 0,
   tracePoints = [],
@@ -92,7 +92,8 @@ export const IntervalProfileChart = ({
   const plotWrapRef = useRef(null);
   const [dims, setDims] = useState({
     w: 600,
-    h: mode === "live" ? 280 : height,
+    // "100%" is measured below.
+    h: mode === "live" ? 280 : Number(height) || 110,
   });
 
   // Measure actual pixel dimensions so SVG viewBox renders at exact 1:1 pixel ratio (never stretched)
@@ -167,6 +168,7 @@ export const IntervalProfileChart = ({
         yPct: Math.max(4, Math.min(96, 100 - (ftp / maxWatts) * 100)),
       },
     ];
+    if (mode === "clean") return items;
 
     uniqueWatts.forEach((w) => {
       if (Math.abs(w - ftp) <= 4) return;
@@ -399,8 +401,8 @@ export const IntervalProfileChart = ({
       </div>
 
       {/* DEDICATED RIGHT-SIDE ACTUAL WATTAGE AXIS GUTTER */}
-      <div
-        className={`relative ${gutterWidth} shrink-0 border-l border-white/10 ml-1.5 tabular`}
+      {mode !== "clean" && <div
+        className={`axis relative ${gutterWidth} shrink-0 border-l border-white/10 ml-1.5 tabular`}
       >
         {rightAxisLabels.map((lbl, idx) => (
           <div
@@ -432,7 +434,7 @@ export const IntervalProfileChart = ({
             {hovered.watts}W
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 };

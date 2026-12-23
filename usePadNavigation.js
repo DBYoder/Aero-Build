@@ -76,10 +76,12 @@ export function usePadNavigation(enabled, { dialog, onBack }) {
     }
     const off = window.aero.listen(({ type, key, quick }) => {
       if (type !== "navigate" || quick !== !!dialog) return;
-      const root =
+      const page =
         dialog?.current ||
         document.querySelector('[aria-modal="true"]') ||
         document;
+      // An open menu keeps the controls until it closes.
+      const root = page.querySelector("[data-pad-root]") || page;
       const list = controls(root);
       const pages = list.filter((el) => el.hasAttribute("data-pad-page"));
       const active = pages.find((el) => el.hasAttribute("aria-current"));

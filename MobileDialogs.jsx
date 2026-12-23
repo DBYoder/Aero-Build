@@ -10,8 +10,8 @@ import { findWorkout, rideKcal } from "./training.mjs";
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-export function ScheduleSheet({ workout, today, first, plans, library, onAdd, onClose }) {
-  const [day, setDay] = useState(first >= today ? first : today);
+export function ScheduleSheet({ workout, today, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(today);
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
@@ -49,14 +49,14 @@ export function ScheduleSheet({ workout, today, first, plans, library, onAdd, on
   );
 }
 
-const efforts = [
+export const efforts = [
   [2, "Easy"],
   [4, "Moderate"],
   [6, "Hard"],
   [8, "Very hard"],
   [10, "All out"],
 ];
-const causes = [
+export const causes = [
   ["sleep", "Sleep"],
   ["nutrition", "Fueling"],
   ["illness", "Illness"],

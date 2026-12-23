@@ -1,0 +1,108 @@
+// The desktop's questions: which day, and how the ride was.
+import React, { useState } from "react";
+import { Dialog, Numbers, onDay, shortDay, title } from "./Desk.jsx";
+import { ZONES } from "./IntervalProfileChart";
+import { DateRow, Row, Switch } from "./Menu.jsx";
+import { causes, efforts } from "./MobileDialogs.jsx";
+import { addDaysStr } from "./planner.mjs";
+import { findWorkout, rideKcal } from "./training.mjs";
+
+/** `from` is the day that a planned ride moves away from. */
+export function ScheduleDialog({ workout, from, today, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(from === today ? addDaysStr(today, 1) : today);
+  const other = findWorkout(library, plans[day]);
+  const replaces = other && day !== from && other.id !== workout.id;
+  return (
+    <Dialog label={from ? "Move ride" : "Schedule workout"} onClose={onClose}>
+      <p className="sub">{title(workout)}</p>
+      <div className="week-picks" role="group" aria-label="Day">
+        {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
+          const planned = findWorkout(library, plans[key]);
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-label={shortDay(key) + (planned ? ", " + title(planned) : "")}
+              aria-pressed={day === key}
+              onClick={() => setDay(key)}
+            >
+              {onDay(key, { weekday: "short" })}
+              <b>{+key.slice(8)}</b>
+              <i style={{ background: planned && ZONES[planned.zone].color }} />
+            </button>
+          );
+        })}
+      </div>
+      <div className="menu-rows">
+        <DateRow label="Date" value={day} min={today} onChange={setDay} />
+      </div>
+      {replaces && <p className="sub">Replaces {title(other)}.</p>}
+      <button type="button" className="btn go" disabled={!day || day < today || day === from} onClick={() => onAdd(day)}>
+        {replaces ? "Replace" : from ? "Move" : "Schedule"}
+      </button>
+    </Dialog>
+  );
+}
+
+export function RideCompleteDialog({
+  ride,
+  ramp,
+  applyFtp,
+  setApplyFtp,
+  effort,
+  setEffort,
+  cause,
+  setCause,
+  saving,
+  uploads,
+  onSave,
+  onDiscard,
+}) {
+  const test = ride.workout.isRampTest;
+  const picks = (label, options, value, onPick) => (
+    <div className="picks" role="group" aria-label={label}>
+      <span>{label}</span>
+      {options.map(([id, name]) => (
+        <button key={id} type="button" className="btn" aria-pressed={value === id} onClick={() => onPick(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <Dialog label="Ride complete">
+      <p className="sub">{title(ride.workout)}</p>
+      <Numbers
+        large
+        rows={[
+          [Math.round(ride.elapsedSec / 60), "min"],
+          [ride.avgWatts, "W"],
+          [ride.earnedTss, "TSS"],
+          [rideKcal(ride.avgWatts, ride.elapsedSec), "kcal"],
+        ]}
+      />
+      {picks("How hard was it?", efforts, effort, setEffort)}
+      {!test && picks("Anything wrong?", causes, cause, (id) => setCause(cause === id ? "" : id))}
+      {test && (
+        <div className="menu-rows">
+          {ramp?.sufficientData ? (
+            <Switch
+              label={`Use ${ramp.calculatedFtp} W as my FTP`}
+              note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+              checked={applyFtp}
+              onChange={setApplyFtp}
+            />
+          ) : (
+            <Row label="Test not finished" note="Your FTP stays the same" />
+          )}
+        </div>
+      )}
+      <button type="button" className="btn go big" disabled={saving} onClick={onSave}>
+        {uploads ? "Save and upload" : "Save ride"}
+      </button>
+      <button type="button" className="text-btn" disabled={saving} onClick={onDiscard}>
+        Discard ride
+      </button>
+    </Dialog>
+  );
+}

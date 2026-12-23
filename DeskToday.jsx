@@ -1,0 +1,160 @@
+// Today on the desktop: one workout, and a menu to change it.
+import React from "react";
+import { Check, ChevronDown, ChevronRight, Play } from "lucide-react";
+import { Connected, Facts, Head, Item, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
+import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
+
+/** One line above the workout that needs an answer. */
+export const Notice = ({ children, actions }) => (
+  <div className="notice" role="status">
+    <span className="grow">{children}</span>
+    {actions}
+  </div>
+);
+
+export default function DeskToday({
+  today,
+  workout,
+  rest,
+  kicker,
+  planned,
+  original,
+  done,
+  options,
+  hint,
+  next,
+  ftp,
+  plex,
+  onPlex,
+  week,
+  hasPlan,
+  connected,
+  issue,
+  notices,
+  onStart,
+  onUse,
+  onLibrary,
+  onMove,
+  onSkip,
+  onSchedule,
+  onRideAnyway,
+  onPlan,
+  open,
+}) {
+  const change = (
+    <Popover label={workout ? "Change workout" : "Choose a ride"} icon={<ChevronDown size={16} />}>
+      {(close) => {
+        const pick = (work) => () => {
+          close();
+          work();
+        };
+        const others = options();
+        return (
+          <>
+            {original && <Item label={title(original)} note="Planned" value={span(original.durationMin)} onClick={pick(() => onUse(original))} />}
+            {others.map(([note, w]) => (
+              <Item key={w.id} label={title(w)} note={note} value={span(w.durationMin)} onClick={pick(() => onUse(w))} />
+            ))}
+            {(original || others.length > 0) && <hr />}
+            <Item label="Choose from Library" onClick={pick(onLibrary)} />
+            {planned ? (
+              <>
+                <Item label="Move to another day" onClick={pick(onMove)} />
+                <Item label="Skip today" onClick={pick(onSkip)} />
+              </>
+            ) : (
+              workout && <Item label="Add to calendar" onClick={pick(onSchedule)} />
+            )}
+          </>
+        );
+      }}
+    </Popover>
+  );
+  return (
+    <>
+      <Head title="Today">
+        <Connected count={connected} issue={issue} onClick={() => open("devices")} />
+      </Head>
+      {notices}
+      <div className="line today-top">
+        <div className="grow">
+          <p className="sub">
+            {onDay(today, { weekday: "long" })} · {kicker}
+          </p>
+          <h2 className="hero-name">{workout ? title(workout) : rest ? "Rest day" : "Choose a ride"}</h2>
+        </div>
+        {change}
+      </div>
+      {workout ? (
+        <>
+          <Facts workout={workout} ftp={ftp} large />
+          <div className="today-chart">
+            <IntervalProfileChart intervals={workout.intervals} ftp={ftp} height="100%" mode="clean" />
+          </div>
+          <div className="line">
+            <button type="button" className="btn go big" onClick={onStart}>
+              <Play size={19} fill="currentColor" /> {done ? "Ride again" : "Start ride"}
+            </button>
+            {plex != null && <Toggle label="Open Plex" on={plex} onChange={onPlex} title="Opens Plex when the ride starts" />}
+            {hint && (
+              <span className="hint">
+                {hint.text}{" "}
+                <button type="button" className="link" onClick={hint.run}>
+                  {hint.label}
+                </button>
+              </span>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="line">
+          {next && (
+            <p className="sub">
+              Next: {onDay(next.key, { weekday: "long" })} · {title(next.workout)}, {span(next.workout.durationMin)}
+            </p>
+          )}
+          {rest && (
+            <button type="button" className="btn" onClick={onRideAnyway}>
+              Ride anyway
+            </button>
+          )}
+        </div>
+      )}
+      <section className="this-week">
+        <div className="line">
+          <h2 className="grow">This week</h2>
+          {!hasPlan && (
+            <button type="button" className="btn" onClick={onPlan}>
+              Make a plan
+            </button>
+          )}
+          <button type="button" className="text-btn" onClick={() => open("calendar")}>
+            Calendar <ChevronRight size={16} />
+          </button>
+        </div>
+        <ol className="week-strip">
+          {week.map(({ key, workout: w, name, minutes, done }) => (
+            <li
+              key={key}
+              aria-current={key === today ? "date" : undefined}
+              style={{ borderColor: w ? ZONES[w.zone].color : undefined }}
+            >
+              <small>
+                {onDay(key, { weekday: "short" })} {+key.slice(8)}
+                {done && <Check size={14} strokeWidth={3} aria-label="done" />}
+              </small>
+              {w || name ? (
+                <>
+                  <span title={w ? w.name : name}>{w ? title(w) : name}</span>
+                  <small>{span(minutes)}</small>
+                </>
+              ) : (
+                <span className="sub">{hasPlan ? "Rest" : "–"}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
+  );
+}

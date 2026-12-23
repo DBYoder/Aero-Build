@@ -30,11 +30,12 @@ function weekText({ days, preview }) {
   return parts.filter(Boolean).join(" • ");
 }
 
-export default function PlanSetup({ plan, profile, importedFtp, busy }) {
+/** `onLeave` goes back from the first step to the plan that the rider has. */
+export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave }) {
   const [step, setStep] = useState(0);
   const { preview } = plan;
   const close = () => plan.setGuided(false);
-  const back = () => (step ? setStep(step - 1) : close());
+  const back = () => (step ? setStep(step - 1) : onLeave ? onLeave() : close());
   useBack(true, back);
   const next = (disabled) => ({ label: "Continue", run: () => setStep(step + 1), disabled });
   const view = [

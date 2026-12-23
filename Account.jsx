@@ -1,11 +1,10 @@
 // Signing in, and the rider's account: a sheet on Android, a panel on the desktop,
 // and a step of the first start.
 import React, { useEffect, useState } from "react";
-import { CloudUpload } from "lucide-react";
 import { account, useAccount } from "./account.mjs";
 import { Sheet } from "./AndroidShell";
 import { useBack } from "./back.mjs";
-import { Row, Segments, Status, TextField } from "./Menu.jsx";
+import { Group, Row, Segments, Status, TextField } from "./Menu.jsx";
 import { android } from "./platform.mjs";
 
 const here = android ? "phone" : "computer";
@@ -340,21 +339,19 @@ function Back({ run }) {
 export function AccountPanel() {
   const { title, body, status, main, back } = useAccountPage();
   return (
-    <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm" aria-label="Aero account">
-      <h2 className="flex items-center gap-2 font-bold">
-        <CloudUpload size={18} className="text-emerald-300" />
-        {title}
-      </h2>
-      <div className="menu-rows">{body}</div>
+    <section aria-label="Aero account">
+      <Group title={title}>{body}</Group>
       <Status text={status} />
-      <button className="action bg-emerald-400/15 text-emerald-300" disabled={main.disabled} onClick={main.run}>
-        {main.label}
-      </button>
-      {back && (
-        <button className="action ml-2" onClick={back}>
-          Back
+      <div className="line">
+        <button type="button" className="btn go" disabled={main.disabled} onClick={main.run}>
+          {main.label}
         </button>
-      )}
+        {back && (
+          <button type="button" className="btn" onClick={back}>
+            Back
+          </button>
+        )}
+      </div>
     </section>
   );
 }

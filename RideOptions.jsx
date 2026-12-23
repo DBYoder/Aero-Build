@@ -30,7 +30,7 @@ export async function beep(second, volume) {
   osc.stop(start + duration);
 }
 
-export function RideOptions({ profile, setProfile, route, quick = false }) {
+export function RideOptions({ profile, setProfile, route }) {
   const [error, setError] = useState("");
   const timers = useRef([]);
   function cancel() {
@@ -57,123 +57,48 @@ export function RideOptions({ profile, setProfile, route, quick = false }) {
     setProfile((prev) => ({ ...prev, ...values }));
   }
   const metric = requiredMetric(route);
-  if (android) {
-    const volume = profile.cueVolume ?? 65;
-    return (
-      <>
-        {!quick && (
-          <Switch
-            label="Countdown sounds"
-            checked={profile.audioCues !== false}
-            onChange={(on) => patch({ audioCues: on })}
-          />
-        )}
-        <Slide
-          label="Volume"
-          text={volume + "%"}
-          value={volume}
-          min={5}
-          max={100}
-          step={5}
-          onChange={(value) => patch({ cueVolume: value })}
-        >
-          <button type="button" className="menu-action" onClick={preview}>
-            Test
-          </button>
-        </Slide>
-        {error && <p role="alert" className="menu-status">{error}</p>}
-        <Switch
-          label="Auto-start"
-          note="After 10 s of riding"
-          checked={profile.autoStart}
-          onChange={(on) => patch({ autoStart: on })}
-        />
-        <Switch
-          label="Auto-resume"
-          note="After 5 s of riding"
-          checked={profile.autoResume}
-          onChange={(on) => patch({ autoResume: on })}
-        />
-        {(profile.autoStart || profile.autoResume) && metric === "watts" && (
-          <Choice
-            label="Detect riding by"
-            value={profile.motionSignal || "watts"}
-            options={Object.entries(signals)}
-            onChange={(value) => patch({ motionSignal: value })}
-          />
-        )}
-      </>
-    );
-  }
+  const volume = profile.cueVolume ?? 65;
   return (
-    <div className="space-y-3">
-      {!quick && (
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={profile.audioCues !== false}
-            onChange={(e) => patch({ audioCues: e.target.checked })}
-          />
-          Interval countdown sounds
-        </label>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex gap-2 items-center">
-          Cue volume
-          <input
-            type="range"
-            min="5"
-            max="100"
-            step="5"
-            aria-label="Cue volume"
-            value={profile.cueVolume ?? 65}
-            onChange={(e) => patch({ cueVolume: +e.target.value })}
-          />
-          {profile.cueVolume ?? 65}%
-        </label>
-        <button className="action" type="button" onClick={preview}>
-          Preview three beeps
+    <>
+      <Switch
+        label="Countdown sounds"
+        checked={profile.audioCues !== false}
+        onChange={(on) => patch({ audioCues: on })}
+      />
+      <Slide
+        label="Volume"
+        text={volume + "%"}
+        value={volume}
+        min={5}
+        max={100}
+        step={5}
+        onChange={(value) => patch({ cueVolume: value })}
+      >
+        <button type="button" className="menu-action" onClick={preview}>
+          Test
         </button>
-        {error && <span role="alert">{error}</span>}
-      </div>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={!!profile.autoStart}
-          onChange={(e) => patch({ autoStart: e.target.checked })}
+      </Slide>
+      {error && <p role="alert" className="menu-status">{error}</p>}
+      <Switch
+        label={android ? "Auto-start" : "Start when I pedal"}
+        note="After 10 s of riding"
+        checked={profile.autoStart}
+        onChange={(on) => patch({ autoStart: on })}
+      />
+      <Switch
+        label={android ? "Auto-resume" : "Resume when I pedal"}
+        note="After 5 s of riding"
+        checked={profile.autoResume}
+        onChange={(on) => patch({ autoResume: on })}
+      />
+      {(profile.autoStart || profile.autoResume) && metric === "watts" && (
+        <Choice
+          label="Detect riding by"
+          value={profile.motionSignal || "watts"}
+          options={Object.entries(signals)}
+          onChange={(value) => patch({ motionSignal: value })}
         />
-        Auto-start after 10 seconds of riding
-      </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={!!profile.autoResume}
-          onChange={(e) => patch({ autoResume: e.target.checked })}
-        />
-        Auto-resume after 5 seconds of riding
-      </label>
-      <label className="flex gap-3 items-center">
-        Start and resume signal
-        <select
-          className="field"
-          aria-label="Start and resume signal"
-          value={metric === "watts" ? profile.motionSignal || "watts" : metric}
-          disabled={metric !== "watts"}
-          onChange={(e) => patch({ motionSignal: e.target.value })}
-        >
-          {Object.entries(signals).map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="text-xs text-slate-400">
-        Only runs on the workout screen. Pausing while still pedaling can resume
-        the workout after 5 seconds. After signal loss or Quick settings, press
-        Play. For a classic trainer choose Free ride and your power meter or a
-        sensor-only option in Connections.
-      </p>
-    </div>
+      )}
+    </>
   );
 }

@@ -14,7 +14,7 @@ Draft, December 2026. Based on Aero 0.4.8 (`e1a5f30`).
 
 | Layer | Files | Lines | On Android |
 | --- | --- | ---: | --- |
-| React UI | `App.jsx`, `Devices.jsx`, `WorkoutHUD.jsx`, `Planner.jsx`, `Ride.jsx`, charts, filters | ~7,700 | Reuse. Needs a tablet layout pass and a phone ride screen. |
+| React UI | `App.jsx`, `Devices.jsx`, `WorkoutHUD.jsx`, `Ride.jsx`, charts, filters | ~7,700 | Reuse. Needs a tablet layout pass and a phone ride screen. |
 | Workout and training logic | `builtin.mjs`, `search.mjs`, `planner.mjs`, `training.mjs`, `meters.mjs`, `filters.mjs`, `motion.mjs` | ~3,600 | Reuse as-is, including their `node --test` suites. |
 | Hardware and recording service | `trainer.py`, `sensors.py`, `storage.py`, `catalog.py`, `coaching.py`, `aero.py`, `diagnostics.py` | ~2,400 | Port to TypeScript. This is most of the work. |
 | ANT+ and controllers | `ant.py`, `inputs.py` | ~850 | Defer. |

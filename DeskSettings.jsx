@@ -1,0 +1,264 @@
+// The desktop's profile and settings, one group at a time. Changes save by themselves.
+import React, { useState } from "react";
+import { AccountPanel } from "./Account.jsx";
+import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
+import { Head } from "./Desk.jsx";
+import { Diagnostics, InputPanel, MediaPanel } from "./DeskControls.jsx";
+import { ZONES } from "./IntervalProfileChart";
+import { ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
+import { PhonePanel } from "./PhoneSync.jsx";
+import { RideOptions } from "./RideOptions";
+
+function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, intervals, onImport, onRampTest }) {
+  const change = (values) => setProfile((prev) => ({ ...prev, ...values }));
+  const number = (key, label, min, max, unit = "bpm") => (
+    <Field
+      label={label}
+      unit={unit}
+      min={min}
+      max={max}
+      value={profile[key]}
+      disabled={syncing}
+      onChange={(value) => change({ [key]: value })}
+    />
+  );
+  return (
+    <>
+      <div className="menu-rows">
+        <Field label="Name" type="text" value={profile.name} disabled={syncing} onChange={(name) => change({ name })} />
+        <div className="with-button">
+          <Field
+            label="FTP"
+            note={
+              profile.saved
+                ? (profile.ftp / profile.weightKg).toFixed(2) + " W/kg"
+                : "An estimate. Enter yours, or take the test."
+            }
+            unit="W"
+            min={50}
+            max={600}
+            value={profile.ftp}
+            disabled={syncing}
+            onChange={(ftp) => change({ ftp, saved: true })}
+          />
+          <button type="button" className="btn" onClick={onRampTest}>
+            Take the ramp test
+          </button>
+        </div>
+        {importedFtp && importedFtp !== profile.ftp && (
+          <Row
+            label={`Use ${importedFtp} W`}
+            note="Your FTP on Intervals.icu"
+            disabled={syncing}
+            onClick={() => change({ ftp: importedFtp, saved: true })}
+          />
+        )}
+        <WeightField
+          value={profile.weightKg}
+          imperial={profile.imperial}
+          disabled={syncing}
+          onChange={(weightKg) => change({ weightKg })}
+        />
+        {number("maxHr", "Max heart rate", 90, 240)}
+        {number("restingHr", "Resting heart rate", 25, 160)}
+        <ExperienceField value={profile.experience} onChange={(experience) => change({ experience })} />
+        <UnitsField imperial={profile.imperial} onChange={(imperial) => change({ imperial })} />
+        {intervals && (
+          <Row
+            label={syncing ? "Importing…" : "Import from Intervals.icu"}
+            note="Name, weight and heart rate"
+            disabled={syncing}
+            onClick={onImport}
+          />
+        )}
+      </div>
+      <Status text={syncMessage} />
+      <h2>Your power zones (W)</h2>
+      <ol className="zones">
+        {Object.values(ZONES).map((z) => (
+          <li key={z.id} style={{ borderColor: z.color }} title={z.name}>
+            {z.short}
+            <small>
+              {Math.round((profile.ftp * z.pctMin) / 100)}
+              {z.id === 7 ? "+" : "–" + Math.round((profile.ftp * z.pctMax) / 100)}
+            </small>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function Rides({ profile, setProfile, route, fitDir, notify }) {
+  return (
+    <div className="menu-rows">
+      <RideOptions profile={profile} setProfile={setProfile} route={route} />
+      <Row
+        label="Rides folder"
+        note={fitDir || "Documents/Aero Rides"}
+        value="Open"
+        onClick={() =>
+          window.aero?.openRidesFolder?.().catch((e) => notify("Could not open the folder: " + e.message))
+        }
+      />
+    </div>
+  );
+}
+
+function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, sync, syncing, syncMessage, fitness }) {
+  const { provider, data, settings } = p;
+  const includeProfile = data.includeProfile !== false;
+  const key = data.intervals?.trim();
+  // Keys are saved when the rider leaves the field, and never while they type.
+  return (
+    <div className="stack" onBlur={(e) => e.target.matches("input, select") && p.keep()}>
+      <Group title="Intervals.icu">
+        <Switch
+          label="Use Intervals.icu"
+          note="Fitness, and uploads of your rides"
+          checked={intervalsOn}
+          onChange={onSwitch("useIntervals")}
+        />
+        {intervalsOn && (
+          <>
+            <IntervalsFields p={p} />
+            <Switch
+              label="Upload my rides"
+              checked={profile.autoUploadIntervals !== false}
+              onChange={(autoUploadIntervals) => setProfile((prev) => ({ ...prev, autoUploadIntervals }))}
+            />
+            <Switch
+              label="Update my profile"
+              note="Name, weight and heart rate"
+              checked={includeProfile}
+              disabled={syncing}
+              onChange={(value) => p.keep({ ...data, includeProfile: value })}
+            />
+            <Row
+              label={syncing ? "Importing…" : p.saved && key ? "Import now" : "Connect"}
+              note={fitness}
+              disabled={!key || syncing}
+              onClick={async () => {
+                await p.keep();
+                sync(includeProfile);
+              }}
+            />
+            {key && <Row label="Disconnect" tone="danger" onClick={() => p.keep({ ...data, intervals: "" })} />}
+          </>
+        )}
+      </Group>
+      {intervalsOn && <Status text={syncMessage} />}
+      <Group title="AI coach">
+        <Switch
+          label="Use an AI coach"
+          note="Suggests a ride from what you tell it"
+          checked={aiOn}
+          onChange={onSwitch("useAi")}
+        />
+        {aiOn && (
+          <>
+            <CoachFields p={p} />
+            {provider !== "Local" && (
+              <Row
+                label={p.testing ? "Testing…" : p.ready ? "Test the connection" : "Connect"}
+                disabled={p.testing}
+                onClick={p.test}
+              />
+            )}
+            {settings.key && (
+              <Row
+                label="Remove key"
+                tone="danger"
+                onClick={() =>
+                  p.keep({
+                    ...data,
+                    provider: "Local",
+                    providers: { ...data.providers, [provider]: { ...settings, key: "" } },
+                  })
+                }
+              />
+            )}
+          </>
+        )}
+      </Group>
+      {aiOn && <Status text={p.result || coachPrivacy(p)} />}
+      {(aiOn || intervalsOn) && hw.desktop.vault === false && (
+        <p className="sub">Unlock your system keyring and restart Aero, so that it remembers your keys.</p>
+      )}
+    </div>
+  );
+}
+
+function About({ hw, version, update, onCheck, onUpdate, locked }) {
+  const found = update?.latest;
+  return (
+    <div className="stack">
+      <div className="menu-rows">
+        <div className="menu-row">
+          <span className="menu-text">
+            <span className="menu-label">Aero {version}</span>
+            <span className="menu-note" role="status">
+              {update?.error ||
+                (found
+                  ? (update.ready ? "Ready: " : "New version: ") +
+                    found +
+                    (update.canInstall ? "" : ". This copy can’t update itself. Install it from Releases.")
+                  : update && !update.busy && "You’re up to date.")}
+            </span>
+          </span>
+          {found && update.canInstall ? (
+            <button type="button" className="btn go" disabled={update.busy || locked} onClick={onUpdate}>
+              {update.ready
+                ? update.busy ? "Restarting…" : "Restart to update"
+                : update.busy ? "Downloading…" : "Download update"}
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled={update?.busy} onClick={onCheck}>
+              {update?.busy ? "Checking…" : "Check for updates"}
+            </button>
+          )}
+        </div>
+        <Row label="All versions" note="On GitHub" onClick={() => window.aero.openReleases()} />
+      </div>
+      <Diagnostics hw={hw} />
+    </div>
+  );
+}
+
+const groups = [
+  ["profile", "Profile", Profile],
+  ["account", "Account and sync", () => <div className="stack"><AccountPanel /><PhonePanel /></div>],
+  ["ride", "Ride", Rides],
+  ["controls", "Controls", InputPanel],
+  ["screens", "Screens and Plex", MediaPanel],
+  ["connections", "Connections", Connections],
+  ["about", "About", About],
+];
+
+export default function DeskSettings({ at, ...props }) {
+  const [group, setGroup] = useState(at || "profile");
+  const [, name, Body] = groups.find(([id]) => id === group);
+  return (
+    <>
+      <Head title="Profile and settings" />
+      <div className="settings">
+        <div className="groups" role="group" aria-label="Settings">
+          {groups.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="nav-item"
+              aria-current={id === group ? "true" : undefined}
+              onClick={() => setGroup(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <section aria-label={name}>
+          <Body {...props} />
+        </section>
+      </div>
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 # Aero 0.4.10 sensor and trainer checks
 
-Use **Workout Library → Workout source → Trainer tests**. Start with Trainer Check 15. The 30 and 45 minute versions extend the same first 13 minutes. Each has a two-minute cooldown. These are repeatable equipment checks, with no all-out sprints or FTP recalculation. The files in [workouts](../workouts) are for importing elsewhere. Aero already includes them.
+Use **Library → More → Source → Trainer tests**. Start with Trainer Check 15. The 30 and 45 minute versions extend the same first 13 minutes. Each has a two-minute cooldown. These are repeatable equipment checks, with no all-out sprints or FTP recalculation. The files in [workouts](../workouts) are for importing elsewhere. Aero already includes them.
 
 | Workout | Additional work | Peak | Estimated IF | Estimated TSS |
 |---|---|---:|---:|---:|
@@ -14,7 +14,7 @@ Percentages are relative to rider FTP. Stay seated at a comfortable cadence, use
 
 Assign the trainer to Trainer, the crank to Power meter A and the pedals to Power meter B. Check both names before each test, especially after connecting in a different order. Each active second records the latest readings and power sample ages. Connect each physical meter once, even if the same device appears over both Bluetooth and ANT+. Use separate slots for separate meters.
 
-For the baseline, choose ERG and trainer power. For a second pass, keep ERG and choose the crank for power. This changes the main recording, while the same workout targets still go directly to the trainer. For feedback, select the intended meter and choose **Use this meter for PowerMatch**. Keep cadence pinned. Start with **Balanced**. The display average resets after a pause or target change.
+For the baseline, choose ERG and trainer power. For a second pass, keep ERG and choose the crank for power. This changes the main recording, while the same workout targets still go directly to the trainer. For feedback, select the intended meter and choose **Use PowerMatch**. Keep cadence pinned. Start with **Balanced**. The display average resets after a pause or target change.
 
 ### Comparing PowerMatch responses
 
@@ -102,7 +102,7 @@ The [Wahoo ERG smoothing setting](https://support.wahoofitness.com/hc/en-us/arti
 
 ## Pairing and replacement
 
-1. Wake the crank, trainer and strap. Scan in **Devices & Plex**. Connect the trainer, power meter and heart rate roles. Select the meter for cadence. Confirm the source names and live readings. An explicit source should leave a gap if it disappears. Only Automatic is allowed to change providers.
+1. Wake the crank, trainer and strap. Select **Add a sensor** in **Devices**. Connect the trainer, power meter and heart rate roles. Select the meter for cadence. Confirm the source names and live readings. An explicit source should leave a gap if it disappears. Only Automatic is allowed to change providers.
 2. Repeat with a head unit recording by ANT+ and no second resistance controller. [4iiii pairing guidance](https://4iiii.zendesk.com/hc/en-us/articles/5230176563348-TROUBLESHOOTING-I-am-having-trouble-connecting-pairing-my-power-meter-through-ANT-or-Bluetooth) identifies a single Bluetooth client limit. Its [PRECISION 3+ guide](https://4iiii.com/blog/precision-3-plus-complete-guide/) describes multi-receiver ANT+. Check the strap model separately. [Bleak](https://bleak.readthedocs.io/en/latest/api/client.html) notes that concurrent scanning and radio capacity vary by adapter.
 3. Open Quick settings with Q or View. Check that the timer stops and trainer control releases. Scan, replace the strap and confirm a fresh reading. Try an unavailable BLE replacement and confirm the previous working assignment remains. Stay paused until Play. Check that removing required power pauses control and reconnecting does not restart it.
 4. Repeat with BLE trainer and ANT+ sensors. Compare with BLE-only. Record adapter model, OS, firmware, link type, role, wake order, time to first data and failures. Avoid real identifiers in shared bug reports.

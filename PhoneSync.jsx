@@ -1,9 +1,8 @@
 // Sync between the phone and the computer: the desktop's panel, and the sheet on
 // Android. Each build drops the other one.
 import React, { useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { Row, TextField } from "./Menu.jsx";
+import { Group, Row, Switch, TextField } from "./Menu.jsx";
 import { haptic } from "./platform.mjs";
 import { api } from "./services.mjs";
 
@@ -40,70 +39,53 @@ export function PhonePanel() {
   }, [waiting]);
   const problem = error || state?.error;
   return (
-    <section className="glass-1 p-5 rounded-3xl space-y-3 text-sm">
-      <h2 className="flex items-center gap-2 font-bold">
-        <Smartphone size={18} className="text-emerald-300" />
-        Phone sync
-      </h2>
-      <label className="flex items-center justify-between gap-3">
-        <span>
-          Sync with Aero on Android
-          <span className="block text-xs text-slate-400">
-            Rides and imported workouts, over your home network
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          checked={!!state?.on}
+    <section>
+      <Group title="Phone sync">
+        <Switch
+          label="Sync with Aero on Android"
+          note="Rides and imported workouts, over your home network"
+          checked={state?.on}
           disabled={!state || busy}
-          onChange={(e) => send({ action: e.target.checked ? "on" : "off" })}
+          onChange={(on) => send({ action: on ? "on" : "off" })}
         />
-      </label>
-      {problem && (
-        <p role="alert" className="text-amber-300">
-          {problem}
-        </p>
-      )}
-      {state?.on && (
-        <>
-          {state.phones.map((phone) => (
-            <div key={phone.id} className="flex items-center justify-between gap-3">
-              <span>
-                {phone.name}
-                <span className="block text-xs text-slate-400">Last sync: {when(phone.last)}</span>
+        {state?.on &&
+          state.phones.map((phone) => (
+            <div key={phone.id} className="menu-row">
+              <span className="menu-text">
+                <span className="menu-label">{phone.name}</span>
+                <span className="menu-note">Last sync: {when(phone.last)}</span>
               </span>
-              <button
-                className="action"
-                disabled={busy}
-                onClick={() => send({ action: "forget", id: phone.id })}
-              >
+              <button type="button" className="btn" disabled={busy} onClick={() => send({ action: "forget", id: phone.id })}>
                 Remove
               </button>
             </div>
           ))}
-          {waiting ? (
-            <div role="group" aria-label="Pair a phone" className="space-y-2">
-              <p>On your phone, open Settings, then Computer. Enter:</p>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 items-baseline">
-                <dt className="text-slate-400">Address</dt>
-                <dd className="tabular font-bold select-text">
-                  {state.addresses.join(" or ") || "Connect this computer to your network"}
-                </dd>
-                <dt className="text-slate-400">Code</dt>
-                <dd className="tabular font-bold text-xl select-text">{state.code}</dd>
-              </dl>
-              <p className="text-xs text-slate-400">
-                Works once, for {Math.ceil(state.seconds / 60)} min. If the phone can’t connect, allow
-                port 18733 in this computer’s firewall.
-              </p>
-            </div>
-          ) : (
-            <button className="action" disabled={busy} onClick={() => send({ action: "code" })}>
-              Pair a phone
-            </button>
-          )}
-        </>
+      </Group>
+      {problem && (
+        <p role="alert" className="warn">
+          {problem}
+        </p>
       )}
+      {state?.on &&
+        (waiting ? (
+          <div role="group" aria-label="Pair a phone" className="pair">
+            <p>On your phone, open Settings, then Computer. Enter:</p>
+            <dl>
+              <dt>Address</dt>
+              <dd>{state.addresses.join(" or ") || "Connect this computer to your network"}</dd>
+              <dt>Code</dt>
+              <dd>{state.code}</dd>
+            </dl>
+            <p className="sub">
+              Works once, for {Math.ceil(state.seconds / 60)} min. If the phone can’t connect, allow port 18733 in this
+              computer’s firewall.
+            </p>
+          </div>
+        ) : (
+          <button type="button" className="btn" disabled={busy} onClick={() => send({ action: "code" })}>
+            Pair a phone
+          </button>
+        ))}
     </section>
   );
 }
