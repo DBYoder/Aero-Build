@@ -213,8 +213,9 @@ export function useRide({
             powerSnapshot(data, previous, samples.length === s.segmentStart),
           ]);
           const t = s.latest.elapsedSec + 1;
+          // The whole ride, so that the chart shows all of it.
           const trace = [
-            ...s.latest.tracePoints.slice(-1199),
+            ...s.latest.tracePoints,
             {
               t,
               watts,
