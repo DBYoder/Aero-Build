@@ -99,6 +99,8 @@ public class WelcomeTest {
             app.tap(other);
             app.waitFor(TITLE, "\"Want an AI coach?\"");
             app.tap(other);
+            app.waitFor(TITLE, "\"Want the space game?\"");
+            app.tap(other);
             app.waitFor(TITLE, "\"Find your FTP\"");
             for (boolean landscape : new boolean[] { true, false }) {
                 app.turn(landscape);
@@ -126,6 +128,66 @@ public class WelcomeTest {
         return "(() => { const input = " + field(label) + ";" +
             " Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '" + text + "');" +
             " input.dispatchEvent(new Event('input', { bubbles: true })); })()";
+    }
+
+    @Test
+    public void theSpaceGameExplainsItself() throws Exception {
+        String next = "document.querySelector('.welcome .big-button')";
+        String other = "document.querySelector('.welcome .quiet-button')";
+        String inSpace = "document.documentElement.hasAttribute('data-space')";
+        try (AppScreen app = new AppScreen()) {
+            app.restart("localStorage.removeItem('aero:space'); const p = JSON.parse(localStorage.getItem('aero:profile'));" +
+                " delete p.welcomed; delete p.useSpace; p.saved = true; localStorage.setItem('aero:profile', JSON.stringify(p))");
+            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            // The rider is known, so those two pages only go on.
+            String known = "['About you', 'Do you know your FTP?'].includes(" + TITLE + ")";
+            for (int i = 0; i < 6 && !"\"Want the space game?\"".equals(app.run(TITLE)); i++) {
+                app.run("(" + known + " ? " + next + " : " + other + ").click()");
+                Thread.sleep(300);
+            }
+            try {
+                fits(app, "Want the space game?");
+                assertEquals("false", app.run(inSpace));
+                app.tap(next);
+                app.waitFor(TITLE, "\"The game is on\"");
+                assertEquals("true", app.run(inSpace));
+                app.tap(next);
+                app.waitFor(TITLE, "\"You’re all set\"");
+                app.tap(next);
+                for (String title : new String[] { "This is your ship", "Every ride pays", "Fill your week" }) {
+                    fits(app, title);
+                    app.tap(next);
+                }
+                // It depends on whether another test left a ride.
+                app.waitFor("['Ready to launch', 'You’re on your way'].includes(" + TITLE + ")", "true");
+                String last = app.run(TITLE).replace("\"", "");
+                fits(app, last);
+                app.back();
+                app.waitFor(TITLE, "\"Fill your week\"");
+                app.tap(next);
+                app.waitFor(TITLE, '"' + last + '"');
+                app.tap(next);
+                app.waitFor("document.querySelector('h1')?.textContent", "\"Ship\"");
+                // Only once.
+                app.restart("null");
+                app.waitFor("Boolean(document.querySelector('.nav-bar'))", "true");
+                Thread.sleep(1500);
+                assertEquals("0", app.run("document.querySelectorAll('.welcome').length"));
+            } finally {
+                app.space(false);
+                app.run("localStorage.removeItem('aero:space')");
+            }
+        }
+    }
+
+    /** This page has all its buttons in view, both ways. */
+    private static void fits(AppScreen app, String title) throws Exception {
+        app.waitFor(TITLE, '"' + title + '"');
+        for (boolean landscape : new boolean[] { true, false }) {
+            app.turn(landscape);
+            app.picture(title.replace("?", "") + (landscape ? " landscape" : " portrait"));
+            assertEquals(title, "\"\"", app.run(CUT_OFF));
+        }
     }
 
     @Test

@@ -20,6 +20,7 @@ const allowed = new Set([
   "planMeta",
   "ftpRescueBanner",
   "route",
+  "space",
   "last",
   // Which account, and what it doesn't have yet. Its key is in account.py's own file.
   "account",

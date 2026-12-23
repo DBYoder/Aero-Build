@@ -1284,6 +1284,9 @@ html[data-android] .switch:checked {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.zone-mark {
+  color: var(--zone);
+}
 .today-hero {
   display: grid;
   gap: 6px;

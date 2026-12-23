@@ -15,6 +15,7 @@ import { useBack } from "./back.mjs";
 import MobileRide from "./MobileRide";
 import { android, haptic } from "./platform.mjs";
 import { formatTime, ZONES } from "./IntervalProfileChart";
+import { COLORS } from "./space/colors.js";
 export default function WorkoutHUD({
   workout,
   initialScale,
@@ -197,12 +198,12 @@ export default function WorkoutHUD({
   const diffPct = targetWatts > 0 ? Math.abs(diffW) / targetWatts : 0;
   const lockColor =
     currentWatts == null
-      ? "#94a3b8"
+      ? COLORS.lock.none
       : diffPct <= 0.03
-        ? "#22C55E"
+        ? COLORS.lock.on
         : diffPct <= 0.08
-          ? "#F59E0B"
-          : "#EF4444";
+          ? COLORS.lock.near
+          : COLORS.lock.off;
   const lockPos =
     currentWatts == null
       ? 50

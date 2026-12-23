@@ -8,6 +8,7 @@ import { ZONES } from "./IntervalProfileChart";
 import { ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
 import { PhonePanel } from "./PhoneSync.jsx";
 import { RideOptions } from "./RideOptions";
+import { SpaceSwitch } from "./space/on.jsx";
 
 function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, intervals, onImport, onRampTest }) {
   const change = (values) => setProfile((prev) => ({ ...prev, ...values }));
@@ -93,6 +94,7 @@ function Rides({ profile, setProfile, route, fitDir, notify }) {
   return (
     <div className="menu-rows">
       <RideOptions profile={profile} setProfile={setProfile} route={route} />
+      <SpaceSwitch profile={profile} setProfile={setProfile} />
       <Row
         label="Rides folder"
         note={fitDir || "Documents/Aero Rides"}

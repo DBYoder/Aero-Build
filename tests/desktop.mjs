@@ -194,11 +194,25 @@ try {
   await setup.getByLabel("API key").fill("");
   await setup.getByLabel("Service").selectOption("Gemini");
   await next("Later");
+  // The space game: the question comes in Aero's look, and "on" shows the other one.
+  const inSpace = () => w.locator("html[data-space]").count();
+  const shipPage = w.locator('[data-pad-page="ship"]');
+  await setup.getByRole("heading", { name: "Want the space game?" }).waitFor();
+  assert.equal(await inSpace(), 0);
+  await shot("setup-space");
+  await next("Turn it on");
+  await setup.getByRole("heading", { name: "The game is on" }).waitFor();
+  assert.equal(await inSpace(), 1);
+  await shot("setup-space-on");
+  await next("Turn off");
+  assert.match(await setup.innerText(), /Space game\s+Off/);
   assert.match(await setup.innerText(), /Intervals\.icu\s+Off\s+AI coach\s+Not set up/);
   await next("Let’s ride");
   await setup.waitFor({ state: "detached" });
   const seen = async () => await w.locator("main").innerText();
   assert.doesNotMatch(await seen(), /HRV|Sleep/);
+  // The space game waits for its switch.
+  assert.deepEqual([await inSpace(), await shipPage.count()], [0, 0]);
   await settings("Account and sync");
   const own = w.getByRole("region", { name: "Aero account" });
   await own.getByLabel("Email").fill(" Ada@Example.com ");
@@ -941,8 +955,22 @@ try {
   );
   // Reload after a power stop to simulate a renderer restart. Changing the
   // athlete profile must leave the saved ride and its targets untouched.
+  // The ship already has enough for a part.
+  await w.evaluate(async () => {
+    const space = { "week-gift": { at: Date.now(), alloy: 100, crystal: 200 } };
+    localStorage.setItem("aero:space", JSON.stringify(space));
+    await window.aero.savePreference("space", space);
+  });
   await w.reload();
   await waitText("Unfinished ride");
+  await settings("Ride");
+  await w.getByLabel("Space game").check();
+  await shipPage.waitFor();
+  assert.equal(await inSpace(), 1);
+  // The game explains itself, but the unfinished ride goes first.
+  const guide = w.getByRole("dialog", { name: "Space game" });
+  assert.equal(await guide.count(), 0);
+  await shot("space-on");
   await settings("Profile");
   await field("FTP").fill("250");
   await field("FTP").press("Enter");
@@ -955,7 +983,46 @@ try {
   await click("Quick settings");
   await click("End ride");
   await click("Confirm end");
+  await shot("space-ride-complete");
   await click("Save ride");
+  await w.getByRole("dialog", { name: "Ride banked" }).waitFor();
+  await shot("space-banked");
+  await click("Go to ship");
+  for (const title of ["This is your ship", "Every ride pays", "Fill your week"]) {
+    await guide.getByRole("heading", { name: title, exact: true }).waitFor();
+    await shot("space-" + title.toLowerCase().replaceAll(" ", "-"));
+    await guide.getByRole("button", { name: "Continue", exact: true }).click();
+  }
+  await guide.getByRole("heading", { name: "You’re on your way" }).waitFor();
+  await shot("space-on-your-way");
+  await guide.getByRole("button", { name: "Go to ship" }).click();
+  // Once is enough, but it can be read again.
+  await w.reload();
+  await shipPage.click();
+  await click("Stores");
+  assert.equal(await guide.count(), 0);
+  await click("How it works");
+  await guide.getByRole("button", { name: "Skip" }).click();
+  await guide.waitFor({ state: "detached" });
+  await w.locator(".sp-tabs").getByRole("button", { name: "Ship", exact: true }).click();
+  const stores = () => w.locator(".sp-has .sp-num").allInnerTexts();
+  const [, alloy, crystal] = (await stores()).map(Number);
+  assert.ok(alloy >= 100 && crystal >= 200);
+  // The service only lets the page load files, so no picture may be in the styles.
+  const sky = await w.evaluate(() => getComputedStyle(document.querySelector(".sp-stage")).backgroundImage);
+  assert.match(sky, /^url\("http/);
+  await shot("space-ship");
+  await click("Build");
+  await w.waitForFunction((n) => +document.querySelectorAll(".sp-has .sp-num")[1].textContent === n, alloy - 100);
+  await waitText("Built");
+  // Off, Aero is as before. The ship keeps its part.
+  await settings("Ride");
+  await w.getByLabel("Space game").uncheck();
+  await shipPage.waitFor({ state: "detached" });
+  assert.equal(await inSpace(), 0);
+  assert.ok(await w.evaluate(() => "part-plane-engine" in JSON.parse(localStorage.getItem("aero:space"))));
+  await open("calendar");
+  await click("Rides");
   await click(/^Export /);
   await clickWait(w, "Save FIT");
   const recordings = await w.evaluate(async () => {

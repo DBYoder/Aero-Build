@@ -1,0 +1,296 @@
+// The rules of the space game. Nothing here knows about screens or storage.
+//
+// Everything that happens is one entry in a log book: a ride that was paid, a full
+// week, a supply crate, a stop that was reached, a part that was built. Entries are
+// only ever added, and what the rider has is their sum. So two devices can both add
+// some while they are offline, and nothing is lost or counted twice.
+//
+// Training comes first. Harder riding never pays more, more rides than the plan has pay
+// no crystal, and an easy week pays as much as any other. docs/space-game.md has more.
+import { dayKey, zone } from "../training.mjs";
+
+const DAY = 86400000;
+
+export const RESOURCES = ["fuel", "alloy", "crystal"];
+
+/** In the order in which they are drawn: part 0 is bit 1 of a ship's picture. */
+export const PARTS = [
+  { id: "engine", name: "Engine", perk: "Fly 10% further per ride" },
+  { id: "tanks", name: "Tanks", perk: "10% more fuel from rides" },
+  { id: "power", name: "Power", perk: "10% more alloy from rides" },
+  { id: "habitat", name: "Habitat", perk: "Full weeks pay 15% more" },
+  { id: "shield", name: "Shield", perk: "Miss one ride, keep 25% of the week bonus" },
+  { id: "comms", name: "Comms", perk: "A supply crate every week you ride" },
+];
+
+/** What the parts of the first ship cost, as [alloy, crystal]. */
+const PRICES = [
+  [100, 90],
+  [80, 60],
+  [90, 50],
+  [110, 70],
+  [130, 60],
+  [70, 70],
+];
+export const SHIPS = [
+  { id: "plane", name: "Spaceplane", times: 1, parts: ["Wing boosters", "Wing tanks", "Solar wings", "Open cargo bay", "Heat shield", "Long-range dish"] },
+  { id: "rocket", name: "Heavy rocket", times: 2.2, parts: ["Strap-on boosters", "Tank ring", "Solar wings", "Wide crew deck", "Dust shield", "Long-range dish"] },
+  { id: "hauler", name: "Cargo hauler", times: 3.4, parts: ["Quad drive", "Side tanks", "Solar wings", "Crew cabins", "Front plate", "Dish and beacon"] },
+  { id: "ring", name: "Ring ship", times: 4.6, parts: ["Fusion drive", "Six-pack tanks", "Solar cross", "Second ring", "Dust shield", "Long-range dish"] },
+];
+export const price = (ship, part) => {
+  const [alloy, crystal] = PRICES[part].map((n) => Math.round((n * SHIPS[ship].times) / 10) * 10);
+  return { fuel: 0, alloy, crystal };
+};
+
+/** How far each stop is from Earth, and what waits there. */
+export const STOPS = [
+  { id: "earth", name: "Earth", at: 0 },
+  { id: "moon", name: "Moon", at: 300, alloy: 40, crystal: 20 },
+  { id: "mars", name: "Mars", at: 3000, alloy: 80, crystal: 40 },
+  { id: "belt", name: "Asteroid belt", at: 7000, alloy: 120, crystal: 60 },
+  { id: "jupiter", name: "Jupiter", at: 13000, alloy: 160, crystal: 80 },
+  { id: "saturn", name: "Saturn", at: 21000, alloy: 200, crystal: 100 },
+  { id: "neptune", name: "Neptune", at: 31000, alloy: 240, crystal: 120 },
+  { id: "centauri", name: "Alpha Centauri", at: 43000, alloy: 0, crystal: 0 },
+];
+
+/** A ride's fuel burns evenly over a week, so the ship keeps flying on rest days. */
+export const BURN = 7 * DAY;
+/** Rides from the two weeks before the first launch are on board already. */
+export const HEAD_START = 13;
+
+/** What a second pays. Zones belong to the rider's FTP, so the same workout pays every
+ * rider the same. Within a zone and above zone 3, more power pays nothing extra. */
+export const RATE = { fuel: 2 / 60, alloy: 3 / 60 };
+/** Below this part of FTP nobody is really pedaling. */
+const IDLE = 0.2;
+/** Without a plan, three finished workouts are a full week. */
+const USUAL = 3;
+/** For the finished rides of a week together, and for a week that is full. */
+const RIDES = { crystal: 70 };
+const WEEK = { fuel: 150, alloy: 40, crystal: 30 };
+const CRATE = { alloy: 15, crystal: 5 };
+
+/** Zones 1 and 2 give fuel, everything harder gives alloy. */
+export const resourceFor = (pct) => (zone(pct) <= 2 ? "fuel" : "alloy");
+
+/** Counts what riding alone pays, second by second. A ride without power counts as easy.
+ * The power of ten seconds is taken together, as one push of the pedals isn't an effort. */
+export function rideMeter(ftp) {
+  const work = { fuel: 0, alloy: 0 };
+  const recent = [];
+  let sum = 0;
+  return {
+    work,
+    /** What this second paid for, or null while nobody pedals. */
+    add(watts) {
+      const power = Number.isFinite(watts) ? watts : ftp * 0.6;
+      recent.push(power);
+      sum += power;
+      if (recent.length > 10) sum -= recent.shift();
+      const part = sum / recent.length / ftp;
+      if (part < IDLE) return null;
+      const resource = resourceFor(100 * part);
+      work[resource] += RATE[resource];
+      return resource;
+    },
+  };
+}
+/** The same for a recording, with one row per second. */
+export function rideWork(samples, ftp) {
+  const meter = rideMeter(ftp);
+  for (const [, watts] of samples) meter.add(watts);
+  return meter.work;
+}
+
+/** The Monday of the week with this day. */
+export function weekStart(day) {
+  const date = new Date(day + "T12:00:00");
+  return dayKey(-((date.getDay() + 6) % 7), date.getTime());
+}
+const later = (day, days) => dayKey(days, new Date(day + "T12:00:00").getTime());
+
+const entries = (book, kind) =>
+  Object.entries(book)
+    .filter(([id]) => id.startsWith(kind + "-"))
+    .map(([id, entry]) => ({ ...entry, id: id.slice(kind.length + 1) }));
+
+/** How many ships have this part. */
+const level = (book, part) => SHIPS.filter((s) => book[`part-${s.id}-${PARTS[part].id}`]).length;
+
+/** The rides that a week asks for. Only a training plan can ask for more or fewer. */
+export function weekGoal(monday, plans, planMeta) {
+  const days = Array.from({ length: 7 }, (_, i) => later(monday, i));
+  const planned = days.filter((day) => plans?.[day]);
+  const byPlan = planned.some((day) => planMeta?.dayMeta?.[day]);
+  return {
+    goal: byPlan ? planned.length : USUAL,
+    byPlan,
+    easy: byPlan && planned.some((day) => planMeta.dayMeta[day]?.weekRole === "Deload"),
+  };
+}
+
+/** Finished means nearly all of the workout. A test ends when the rider can't go on, so
+ * it has no minutes to reach. */
+export const isFinished = (seconds, minutes) => seconds >= 0.9 * minutes * 60;
+
+/** The entry of a rider who has seen the guide (Guide.jsx). It pays nothing. */
+export const GUIDE = "guide-seen";
+
+/** The day on which the game counts from. Two devices can each have started it. */
+export const firstDay = (book) => entries(book, "start").map((s) => s.id).sort()[0] ?? null;
+
+/** The entries that are missing from the book. `rides` are all rides, each with its day,
+ * start, seconds, minutes of its workout and work (rideWork). Paid entries never
+ * change, so a plan or an upgrade from today has no effect on last week. */
+export function settle(book, { rides, plans, planMeta, now = Date.now(), today = dayKey(0, now) }) {
+  const added = {};
+  const all = { ...book };
+  const add = (id, entry) => {
+    if (all[id]) return;
+    all[id] = added[id] = entry;
+  };
+
+  if (!firstDay(book)) add("start-" + later(today, -HEAD_START), { at: now });
+  const from = firstDay(all);
+
+  const waiting = rides.filter((r) => r.day >= from).sort((a, b) => a.start - b.start);
+  for (const ride of waiting) {
+    if (all["ride-" + ride.id] || !ride.work) continue;
+    const week = weekStart(ride.day);
+    const { goal } = weekGoal(week, plans, planMeta);
+    const before = entries(all, "ride").filter((r) => r.week === week && r.crystal).length;
+    const counts = isFinished(ride.seconds, ride.minutes) && before < goal;
+    const fuel = Math.round(ride.work.fuel * (1 + 0.1 * level(all, 1)));
+    add("ride-" + ride.id, {
+      at: ride.start + ride.seconds * 1000,
+      week,
+      fuel,
+      alloy: Math.round(ride.work.alloy * (1 + 0.1 * level(all, 2))),
+      crystal: counts ? Math.round(RIDES.crystal / Math.max(goal, USUAL)) : 0,
+      far: Math.round(fuel * (1 + 0.1 * level(all, 0))),
+    });
+  }
+
+  const weeks = new Map();
+  for (const ride of entries(all, "ride")) {
+    const week = weeks.get(ride.week) ?? { done: 0, last: 0 };
+    week.done += ride.crystal ? 1 : 0;
+    week.last = Math.max(week.last, ride.at);
+    weeks.set(ride.week, week);
+  }
+  for (const [monday, { done, last }] of weeks) {
+    const radio = level(all, 5);
+    if (radio) add("crate-" + monday, { at: last, alloy: CRATE.alloy * radio, crystal: CRATE.crystal * radio });
+    const { goal, easy } = weekGoal(monday, plans, planMeta);
+    const over = later(monday, 7) <= today;
+    // Whoever is ill misses a ride, and the shield helps. Not before the week is over.
+    const share = done >= goal ? 1 : over && done && done === goal - 1 ? 0.25 * level(all, 4) : 0;
+    if (!share) continue;
+    const pay = (n) => Math.round(n * share * (1 + 0.15 * level(all, 3)));
+    const fuel = pay(WEEK.fuel);
+    add("week-" + monday, {
+      at: last,
+      fuel,
+      alloy: pay(WEEK.alloy),
+      crystal: pay(WEEK.crystal),
+      far: Math.round(fuel * (1 + 0.1 * level(all, 0))),
+      ...(share === 1 && { full: true }),
+      ...(share === 1 && easy && { easy: true }),
+    });
+  }
+
+  for (const stop of STOPS.slice(1)) {
+    if (all["stop-" + stop.id]) continue;
+    const at = arrival(all, stop.at, now);
+    if (!at) break;
+    add("stop-" + stop.id, { at, alloy: stop.alloy, crystal: stop.crystal });
+  }
+  return added;
+}
+
+const burns = (book) => [...entries(book, "ride"), ...entries(book, "week")].filter((e) => e.far);
+const burnt = (entry, now) => Math.min(1, Math.max(0, (now - entry.at) / BURN));
+
+/** How far the ship is at a moment. */
+export const distance = (book, now) => burns(book).reduce((sum, e) => sum + e.far * burnt(e, now), 0);
+
+/** When the ship is that far with what it has on board now, or null. */
+function arrival(book, at, now = Infinity) {
+  // The speed only changes when a fire starts or ends.
+  const changes = burns(book)
+    .flatMap((e) => [[e.at, e.far / BURN], [e.at + BURN, -e.far / BURN]])
+    .sort((a, b) => a[0] - b[0]);
+  let far = 0;
+  let speed = 0;
+  let from = 0;
+  for (const [to, change] of changes) {
+    const next = far + speed * (to - from);
+    if (next >= at - 1e-6) {
+      const when = Math.ceil(from + (at - far) / speed);
+      return when <= now ? when : null;
+    }
+    far = next;
+    speed += change;
+    from = to;
+  }
+  return null;
+}
+
+/** What the screens show. */
+export function shipState(book, now = Date.now()) {
+  const has = { fuel: 0, alloy: 0, crystal: 0 };
+  for (const entry of Object.values(book))
+    for (const name of ["alloy", "crystal"]) has[name] += (entry[name] ?? 0) - (entry.paid?.[name] ?? 0);
+  // Fuel is what still burns.
+  for (const e of burns(book)) has.fuel += e.fuel * (1 - burnt(e, now));
+  for (const name of RESOURCES) has[name] = Math.max(0, Math.round(has[name]));
+
+  const ships = SHIPS.map((ship, i) => {
+    const built = PARTS.reduce((bits, part, p) => bits | (book[`part-${ship.id}-${part.id}`] ? 1 << p : 0), 0);
+    return { ...ship, index: i, built, count: [...PARTS.keys()].filter((p) => built & (1 << p)).length };
+  });
+  ships.forEach((ship, i) => (ship.open = i === 0 || ships[i - 1].count === PARTS.length));
+
+  const far = distance(book, now);
+  const next = STOPS.find((stop) => stop.at > far && !book["stop-" + stop.id]) ?? null;
+  const last = next ? STOPS[STOPS.indexOf(next) - 1] : STOPS.at(-1);
+  const recent = burns(book).filter((e) => e.at > now - 14 * DAY && e.at <= now);
+  const pace = recent.reduce((sum, e) => sum + e.far, 0) / 14;
+  const sure = next && arrival(book, next.at);
+  return {
+    has,
+    ships,
+    level: 1 + ships.reduce((n, ship) => n + ship.count, 0),
+    far,
+    last,
+    next,
+    progress: next ? Math.max(0, (far - last.at) / (next.at - last.at)) : 1,
+    /** Days to the next stop at the pace of the last two weeks. Null: it waits for a ride. */
+    days: !next ? 0 : sure ? Math.max(1, Math.ceil((sure - now) / DAY)) : pace > 0 ? Math.max(1, Math.ceil((next.at - far) / pace)) : null,
+    flying: burns(book).some((e) => e.at <= now && burnt(e, now) < 1),
+  };
+}
+
+/** What stands between the rider and a part: "" if nothing does. */
+export function blocked(state, ship, part) {
+  if (state.ships[ship].built & (1 << part)) return "built";
+  if (!state.ships[ship].open) return "locked";
+  const cost = price(ship, part);
+  return RESOURCES.some((name) => cost[name] > state.has[name]) ? "short" : "";
+}
+
+/** The entry for a new part. */
+export function build(book, ship, part, now = Date.now()) {
+  if (blocked(shipState(book, now), ship, part)) return {};
+  return { [`part-${SHIPS[ship].id}-${PARTS[part].id}`]: { at: now, paid: price(ship, part) } };
+}
+
+/** How the rider's week is going. */
+export function weekState(book, plans, planMeta, today) {
+  const monday = weekStart(today);
+  const { goal, byPlan, easy } = weekGoal(monday, plans, planMeta);
+  const done = entries(book, "ride").filter((r) => r.week === monday && r.crystal).length;
+  return { goal, byPlan, easy, done: Math.min(done, goal), full: !!book["week-" + monday]?.full };
+}

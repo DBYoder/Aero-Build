@@ -1,0 +1,129 @@
+// The drawings: one sheet for everything small, and two pictures of each ship. In the
+// second one the flames are different, and they take turns.
+import React from "react";
+import haulerA from "./art/hauler-a.png";
+import haulerB from "./art/hauler-b.png";
+import planeA from "./art/plane-a.png";
+import planeB from "./art/plane-b.png";
+import ringA from "./art/ring-a.png";
+import ringB from "./art/ring-b.png";
+import rocketA from "./art/rocket-a.png";
+import rocketB from "./art/rocket-b.png";
+import sheet from "./art/sheet.png";
+
+const SHEET = [780, 700];
+/** [left, top, width, height] on the sheet, and for an animation the number of frames
+ * and how far apart they are. */
+const DRAWINGS = {
+  fuel: [568, 618, 32, 32],
+  alloy: [466, 618, 32, 32],
+  crystal: [500, 618, 32, 32],
+  engine: [636, 618, 32, 32],
+  tanks: [0, 668, 32, 32],
+  power: [704, 618, 32, 32],
+  habitat: [670, 618, 32, 32],
+  shield: [738, 618, 32, 32],
+  comms: [602, 618, 32, 32],
+  crate: [182, 618, 40, 40],
+  waving: [664, 560, 48, 56],
+  cheering: [0, 560, 48, 56],
+  repairing: [564, 560, 48, 56],
+  pedaling: [100, 560, 56, 56, 8, 58],
+  plane: [164, 668, 28, 28],
+  rocket: [194, 668, 28, 28],
+  hauler: [224, 668, 28, 28],
+  ring: [254, 668, 28, 28],
+  earth: [152, 276, 108, 108],
+  moon: [578, 388, 84, 84],
+  mars: [470, 276, 96, 96],
+  belt: [592, 486, 150, 70],
+  jupiter: [162, 0, 128, 128],
+  saturn: [568, 276, 160, 96],
+  neptune: [368, 276, 100, 100],
+  centauri: [0, 276, 150, 110],
+  "patch-launch": [74, 486, 72, 72],
+  "patch-ramp": [148, 486, 72, 72],
+  "patch-moon": [370, 486, 72, 72],
+  "patch-rest": [444, 486, 72, 72],
+  "patch-mars": [296, 486, 72, 72],
+  "patch-hours": [222, 486, 72, 72],
+  "patch-saturn": [518, 486, 72, 72],
+  "patch-centauri": [0, 486, 72, 72],
+  build: [224, 618, 40, 40, 6, 40],
+  pickup: [34, 668, 32, 32, 4, 32],
+  levelup: [0, 388, 96, 96, 6, 96],
+};
+
+/** `size` is how many CSS pixels one pixel of the drawing gets. */
+export function Art({ name, size = 1, label, className = "", style }) {
+  const [left, top, width, height, frames, step] = DRAWINGS[name];
+  return (
+    <span
+      className={"sp-art " + (frames ? "sp-frames " : "") + className}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      style={{
+        width: width * size,
+        height: height * size,
+        backgroundImage: `url(${sheet})`,
+        backgroundSize: `${SHEET[0] * size}px ${SHEET[1] * size}px`,
+        backgroundPosition: `${-left * size}px ${-top * size}px`,
+        ...(frames && {
+          "--from": -left * size + "px",
+          "--to": -(left + step * frames) * size + "px",
+          "--top": -top * size + "px",
+          animationTimingFunction: `steps(${frames})`,
+        }),
+        ...style,
+      }}
+    />
+  );
+}
+export const artSize = (name) => DRAWINGS[name].slice(2, 4);
+
+const SHIPS = {
+  plane: [planeA, planeB],
+  rocket: [rocketA, rocketB],
+  hauler: [haulerA, haulerB],
+  ring: [ringA, ringB],
+};
+/** The size of one picture of a ship. There are 8 in a row, one for every set of parts. */
+export const SHIP_SIZE = [206, 252];
+
+/** A ship with the parts in `built`. `ghost` shows it with these parts, on and off. */
+export function ShipArt({ ship, built, ghost, size, label }) {
+  const [width, height] = SHIP_SIZE;
+  const layer = (image, parts, className) => (
+    <span
+      className={"sp-art sp-layer " + className}
+      style={{
+        backgroundImage: `url(${image})`,
+        backgroundSize: `${width * 8 * size}px ${height * 8 * size}px`,
+        backgroundPosition: `${-(parts % 8) * width * size}px ${-Math.floor(parts / 8) * height * size}px`,
+      }}
+    />
+  );
+  const [still, flame] = SHIPS[ship];
+  return (
+    <span className="sp-ship" role="img" aria-label={label} style={{ width: width * size, height: height * size }}>
+      {layer(still, built, "")}
+      {layer(flame, built, "sp-flame")}
+      {ghost != null && layer(still, ghost, "sp-ghost")}
+    </span>
+  );
+}
+
+/** A bar of small blocks. */
+export function Blocks({ part, of = 20, tone = "fuel", label }) {
+  const full = Math.min(of, Math.max(part > 0 ? 1 : 0, Math.floor(part * of + 1e-9)));
+  return (
+    <span className={"sp-blocks sp-" + tone} role={label ? "img" : undefined} aria-label={label}>
+      {Array.from({ length: of }, (_, i) => (
+        <i key={i} className={i < full ? "sp-full" : ""} />
+      ))}
+    </span>
+  );
+}
+
+export const count = (n) => Math.round(n).toLocaleString("en-US");
