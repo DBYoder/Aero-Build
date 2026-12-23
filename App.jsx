@@ -1710,6 +1710,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           {activeTab === "planner" && (
             <MobilePlanner
               today={today}
+              onLeave={goUp}
               profile={profile}
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}

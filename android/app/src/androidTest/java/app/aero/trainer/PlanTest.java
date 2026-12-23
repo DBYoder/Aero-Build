@@ -30,6 +30,13 @@ public class PlanTest {
             app.tap(tab);
             app.waitFor(TITLE + ".endsWith('your goal?')", "true");
             app.picture("Plan goal");
+            // The X leaves from any step, to where the rider was before.
+            app.tap(NEXT);
+            app.waitFor(TITLE, "\"When can you ride?\"");
+            app.tap("document.querySelector('.welcome [aria-label=Close]')");
+            app.waitFor("Boolean(document.querySelector('.welcome'))", "false");
+            app.tap(tab);
+            app.waitFor(TITLE + ".endsWith('your goal?')", "true");
             app.tap(NEXT);
             app.waitFor(TITLE, "\"When can you ride?\"");
             // Back goes one step, and does not leave the tab.

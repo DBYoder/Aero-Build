@@ -1717,6 +1717,9 @@ html[data-android]:has(.sheet) .app-toast {
 .welcome-head .icon-button {
   margin-left: -12px;
 }
+.welcome-head .close {
+  margin: 0 -12px 0 auto;
+}
 .welcome-page {
   display: grid;
   flex: 1;

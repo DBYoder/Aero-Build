@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Bars, Head, onDay, Popover, span, title } from "./Desk.jsx";
 import { Choice, Field, Row, WeightField } from "./Menu.jsx";
 import { bases, everyWeeks, PHASES, ReplaceField, shortDate, weekLabel } from "./PlanFields.jsx";
-import PlanSetup from "./PlanSetup.jsx";
+import PlanSetup, { leaveSetup } from "./PlanSetup.jsx";
 import { DISCIPLINES } from "./planner.mjs";
 import { findWorkout } from "./training.mjs";
 import { COLORS } from "./space/colors.js";
@@ -171,15 +171,38 @@ function Current({ meta, plans, library, today, timeOff, onTimeOff, onEdit, onNe
   );
 }
 
-/** The steps, and behind them every week of the plan that they make. */
+/** The steps, and then every week of the plan that they make. */
 function Editor({ onLeave, ...props }) {
   const plan = usePlan(props);
   const { preview } = plan;
   const { easyWeeks, weeklyHours } = preview.shape;
   const name = DISCIPLINES.find((d) => d.id === plan.disciplineId)?.name;
+  const cancel = (run) =>
+    run && (
+      <button type="button" className="text-btn" onClick={run}>
+        Cancel
+      </button>
+    );
+  if (plan.guided)
+    return (
+      <>
+        <Head title={!onLeave ? "Make a plan" : props.fresh ? "New plan" : "Edit plan"}>
+          {cancel(leaveSetup(plan, onLeave))}
+        </Head>
+        <PlanSetup
+          plan={plan}
+          profile={props.profile}
+          importedFtp={props.importedFtp}
+          busy={props.pullingIcu}
+          onLeave={onLeave}
+          inPage
+        />
+      </>
+    );
   return (
     <>
       <Head title={name || "New plan"}>
+        {cancel(onLeave)}
         <Popover label="More settings">
           <div className="fields">
             <Choice label="Base training" value={plan.baseStyle} options={bases} onChange={plan.setBaseStyle} />
@@ -230,15 +253,6 @@ function Editor({ onLeave, ...props }) {
         </div>
       )}
       <Overview weeks={preview.weeks} />
-      {plan.guided && (
-        <PlanSetup
-          plan={plan}
-          profile={props.profile}
-          importedFtp={props.importedFtp}
-          busy={props.pullingIcu}
-          onLeave={onLeave}
-        />
-      )}
     </>
   );
 }
