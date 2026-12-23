@@ -2,7 +2,6 @@
 
 import asyncio
 import base64
-import json
 import os
 import secrets
 import sys
@@ -16,7 +15,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, FormData, encode_
 
 from account import Account
 from ant import TransferError
-from catalog import SOURCES, local_files, read_archive
+from catalog import local_files
 from coaching import coach
 from diagnostics import elapsed, report
 from storage import BASE, fit_bytes, fit_dir, fit_filename, record, save_fit_file
@@ -24,7 +23,6 @@ from sync import PhoneSync
 from trainer import Trainer
 
 ROOT = Path(__file__).resolve().parent / "dist"
-CACHE = BASE / "library.json"
 SECRET = os.environ.pop("AERO_SECRET", "")
 PORT = int(os.environ.get("AERO_PORT", "18732"))
 HOST = f"127.0.0.1:{PORT}"
@@ -124,26 +122,6 @@ def athlete_profile(data):
     return profile
 
 
-async def import_library(session, source):
-    async with session.get(SOURCES[source]) as response:
-        response.raise_for_status()
-        buf = bytearray()
-        async for chunk in response.content.iter_chunked(65536):
-            buf.extend(chunk)
-            if len(buf) > 100_000_000:
-                raise ValueError("Archive too large")
-
-    def save():
-        result = read_archive(buf, source)
-        CACHE.parent.mkdir(exist_ok=True)
-        temp = CACHE.with_suffix(".tmp")
-        temp.write_text(json.dumps(result), encoding="utf8")
-        temp.replace(CACHE)
-
-    # A ride may be going on.
-    await asyncio.to_thread(save)
-
-
 async def api(req):
     op = req.match_info["op"]
     start = time.monotonic()
@@ -161,8 +139,6 @@ async def api(req):
         "wellness",
         "upload",
         "activities",
-        "library",
-        "import",
         "import-files",
         "sync",
         "account",
@@ -170,15 +146,6 @@ async def api(req):
         raise web.HTTPNotFound()
     try:
         body = await req.json()
-        if op in ("library", "import"):
-            if op == "import":
-                # A slow connection may take long, as long as something arrives.
-                limits = ClientTimeout(total=1200, connect=30, sock_read=30)
-                async with ClientSession(timeout=limits) as session:
-                    await import_library(session, body["source"])
-            if CACHE.exists():
-                return web.FileResponse(CACHE)
-            return web.json_response({"rows": []})
         if op == "sync":
             return web.json_response(await phones.command(body))
         if op == "account":
@@ -397,6 +364,9 @@ async def lifecycle(app):
         trainer.remember(BASE / "sensors.json")
     tasks = [asyncio.create_task(fn()) for fn in workers]
     await phones.resume()
+    # The workouts come with Aero now. Older versions kept a download here.
+    with suppress(OSError):
+        (BASE / "library.json").unlink()
     yield
     await phones.stop()
     await account.stop()

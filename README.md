@@ -133,7 +133,7 @@ With Aero in control, press **View** to open Profile and settings before a worko
 
 ## Library and providers
 
-- Aero downloads the free Domestique library, about 4,000 workouts, on its first start. **Library → More → Update free workouts** updates it. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
+- The free Domestique library, about 4,000 workouts, comes with Aero. Nothing is downloaded, and a new version of Aero brings new workouts. Local ZWO, MRC and ERG imports stay separate. ERG watts convert to relative intensity using your FTP at import. Unsupported or unstructured workouts are skipped. Schedule rides in the calendar and compare plans with recorded rides and imported activity summaries.
 - The setup on first start asks for your rider profile and your FTP. An estimate is fine. If you don't know it, Aero guesses low from your weight and experience, and reminds you on Today until you do the ramp test, which replaces the guess. The setup also asks whether you use Intervals.icu and an AI coach, and helps you connect them. Intervals.icu fills in your profile. What you turn off stays out of every screen. **Profile and settings → Connections** turns it on again, with the keys you had.
 - Before each ride Aero asks how you feel. If you're tired you can ride the same workout at 90 or 80 percent, take an easy ride and move the hard one to a better day of the same week, or go on as planned. Today offers the same when your recent load is high, or when Intervals.icu shows short sleep, a low heart rate variability or a high resting heart rate. These are compared with your own normal of the last 60 days. The answer is saved with the ride.
 - You have a level for each kind of ride: endurance, tempo, sweet spot, threshold, VO₂ max, anaerobic and sprint. It's on the same scale as the workouts, so a rider with threshold level 5 can finish threshold workouts of level 5. After a ride at or above it, your level goes up to what you rode, one level at most. An easier ride leaves it alone. When a ride was too hard, your level drops by half of what was missing. Leaving early, a tired day, or a reason that you give after the ride doesn't lower it.
@@ -168,7 +168,7 @@ To release, set the version in `package.json`, then push a tag such as `v0.4.11`
 
 ### Desktop checks
 
-Run `npm run test:desktop` on a disposable desktop. The test uses a temporary profile, a local media fixture, simulated sensors and provider responses. Set `AERO_CATALOG` to a cached library JSON file to exercise a larger catalog. The separate HTPC test needs a Linux installation of Plex HTPC and uses an unlinked profile. It tests key routing and window placement at the linking screen. Playback with a signed-in account and actual controllers needs separate testing.
+Run `npm run test:desktop` on a disposable desktop. The test uses a temporary profile, a local media fixture, simulated sensors and provider responses. The separate HTPC test needs a Linux installation of Plex HTPC and uses an unlinked profile. It tests key routing and window placement at the linking screen. Playback with a signed-in account and actual controllers needs separate testing.
 
 With Sway and XWayland installed, run the following from a Linux desktop. The wrapper creates two private virtual displays. Only these test displays are disconnected and reconnected.
 

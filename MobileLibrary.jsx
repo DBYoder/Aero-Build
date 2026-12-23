@@ -66,7 +66,7 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
 
 const counted = (n) => n + (n === 1 ? " workout" : " workouts");
 
-function Filters({ f, count, onClose, importing, adding, hasDomestique, onDomestique, onFiles }) {
+function Filters({ f, count, onClose, importing, onFiles }) {
   const picker = useRef(null);
   return (
     <Sheet label="Filters" onClose={onClose} footer={<button onClick={onClose}>Show {counted(count)}</button>}>
@@ -112,15 +112,6 @@ function Filters({ f, count, onClose, importing, adding, hasDomestique, onDomest
       </div>
       <Group title="Add workouts">
         <Row
-          label={hasDomestique ? "Update Domestique" : "Add Domestique"}
-          note={adding ? "Loading…" : hasDomestique ? "" : "4,000 free workouts"}
-          disabled={adding}
-          onClick={() => {
-            onDomestique();
-            onClose();
-          }}
-        />
-        <Row
           label="Import your files"
           note="ZWO, ERG or MRC"
           disabled={importing}
@@ -160,9 +151,6 @@ export default function MobileLibrary({
   onAlternatives,
   onCloseAlternatives,
   importing,
-  adding,
-  hasDomestique,
-  onDomestique,
   onFiles,
   onRemove,
   favorites,
@@ -229,7 +217,6 @@ export default function MobileLibrary({
           </div>
           <p className="menu-status" role="status">
             {importing ? "Loading workouts…" : counted(list.length)}
-            {adding && !hasDomestique && " • Adding 4,000 more…"}
             {summary && " • " + summary}
           </p>
           {message && (
@@ -241,15 +228,6 @@ export default function MobileLibrary({
             <p role="alert" className="menu-alert">
               {problem}
             </p>
-          )}
-          {problem && !hasDomestique && !addTo && (
-            <div className="menu-rows">
-              <Row label="4,000 workouts are missing">
-                <button type="button" className="menu-action" onClick={onDomestique}>
-                  Try again
-                </button>
-              </Row>
-            </div>
           )}
         </>
       )}
@@ -286,9 +264,6 @@ export default function MobileLibrary({
           count={list.length}
           onClose={() => setOpen(false)}
           importing={importing}
-          adding={adding}
-          hasDomestique={hasDomestique}
-          onDomestique={onDomestique}
           onFiles={onFiles}
         />
       )}

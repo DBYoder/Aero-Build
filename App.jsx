@@ -72,6 +72,8 @@ import WorkoutHUD from "./WorkoutHUD";
 import { formatTime } from "./IntervalProfileChart";
 import { BUILTIN } from "./builtin.mjs";
 import { trainerTests } from "./workouts/trainer-tests.mjs";
+import packed from "./workouts/library.dat?url";
+import { readLibrary } from "./library.mjs";
 import { api, recordings, download } from "./services.mjs";
 import { modes, readiness, useHardware } from "./Devices";
 import { useProviders } from "./Providers";
@@ -279,11 +281,9 @@ function AeroTrainerApp({ notice, onRestore }) {
   const aiOn = profile.useAi !== false;
   const intervalsApiKey = (intervalsOn && provider.data.intervals?.trim()) || "";
   const switchConnection = (name) => (on) => setProfile((prev) => ({ ...prev, [name]: on }));
-  const [catalog, setCatalog] = useState({ rows: [] });
+  const [catalog, setCatalog] = useState([]);
   const [importing, setImporting] = useState(false);
   const [catalogError, setCatalogError] = useState("");
-  const [adding, setAdding] = useState(false);
-  const retries = useRef(0);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [custom, setCustom] = useState([]);
   const imported = useRef(null); // Until they are loaded, nothing is known to have changed.
@@ -299,7 +299,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [source, setSource] = useState("");
   const [page, setPage] = useState(0);
   const WORKOUT_LIBRARY = useMemo(
-    () => [...BUILTIN, ...trainerTests, ...catalog.rows, ...custom].map(buildWorkout),
+    () => [...BUILTIN, ...trainerTests, ...catalog, ...custom].map(buildWorkout),
     [catalog, custom],
   );
   const CALENDAR_LIBRARY = useMemo(
@@ -348,50 +348,15 @@ function AeroTrainerApp({ notice, onRestore }) {
       setImporting(false);
     }
   }
-  /** Downloads the free Domestique library, and keeps the saved one if that fails. */
-  async function addLibrary() {
-    setAdding(true);
-    setCatalogError("");
-    try {
-      setCatalog(await api("import", { source: "Domestique" }));
-    } catch (e) {
-      setCatalogError(
-        android
-          ? e.message.replace(/^Import • /, "")
-          : e.message + " • Check the local Aero server and network.",
-      );
-    } finally {
-      setAdding(false);
-    }
-  }
   useEffect(() => {
-    api("library", { source: "Domestique" })
-      .then((saved) => {
-        setCatalog(saved);
-        // A new install gets the library by itself.
-        if (!saved.rows.length) return addLibrary();
-      })
+    fetch(packed)
+      .then(readLibrary)
+      .then(setCatalog)
       .catch((e) => setCatalogError(e.message));
     api("import-files")
       .then((result) => showImported(result.rows))
       .catch((e) => setCustomMessage(e.message));
   }, []);
-  const libraryMissing =
-    !!catalogError && !adding && !catalog.rows.length && !activeWorkoutSession;
-  useEffect(() => {
-    if (!libraryMissing) return;
-    const again = () => document.visibilityState === "visible" && addLibrary();
-    // After half a minute, then less often. Coming back to Aero also tries again.
-    const timer =
-      retries.current < 4 && setTimeout(again, 30000 * 3 ** retries.current++);
-    document.addEventListener("visibilitychange", again);
-    window.addEventListener("online", again);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", again);
-      window.removeEventListener("online", again);
-    };
-  }, [libraryMissing]);
   const [plans, setPlans] = useSaved("plans");
   const [planMeta, setPlanMeta] = useSaved("planMeta");
   const [logs, setLogs] = useState([]);
@@ -525,7 +490,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   const lost = useMemo(() => levelsLost(rideDays, profile.levelsDay, today), [rideDays, profile, today]);
   const levels = useMemo(() => riderLevels(profile, { lost }), [profile, lost]);
-  const planReady = archiveReady && catalog.rows.length > 0;
+  const planReady = archiveReady && catalog.length > 0;
   const planParts = useMemo(
     () => ({ plans, planMeta, library: CALENDAR_LIBRARY, levels, experience: profile.experience }),
     [plans, planMeta, CALENDAR_LIBRARY, levels, profile],
@@ -1278,11 +1243,6 @@ function AeroTrainerApp({ notice, onRestore }) {
               <b>{newFtp.up ? "Raise" : "Lower"} your FTP?</b> · {ftpReason(newFtp)}
             </Notice>
           )}
-          {libraryMissing && (
-            <Notice actions={action("Try again", addLibrary, true)}>
-              <b>Workouts missing</b> · {catalogError}
-            </Notice>
-          )}
         </>
       ),
       onRideAnyway: () => setRideAnyway(today),
@@ -1349,7 +1309,6 @@ function AeroTrainerApp({ notice, onRestore }) {
           connect={async () => ((await sync(true)) ? "" : refused.current || "Could not connect. Try again.")}
           importedFtp={importedFtp}
           workouts={WORKOUT_LIBRARY.length}
-          adding={adding}
           onDone={(test) => {
             setProfile((prev) => ({
               ...prev,
@@ -1476,7 +1435,6 @@ function AeroTrainerApp({ notice, onRestore }) {
             <DeskLibrary
               {...connected}
               list={filteredLibrary}
-              total={catalog.rows.length}
               ftp={profile.ftp}
               search={libSearch}
               setSearch={setLibSearch}
@@ -1502,8 +1460,6 @@ function AeroTrainerApp({ notice, onRestore }) {
               importing={importing}
               onFiles={importFiles}
               onRemove={(id) => importFiles([], id)}
-              adding={adding}
-              onUpdate={addLibrary}
               addTo={addTo}
               onAdd={(workout) => {
                 if (addTo === today) rideToday(workout);
@@ -1753,9 +1709,6 @@ function AeroTrainerApp({ notice, onRestore }) {
               onAlternatives={findAlternatives}
               onCloseAlternatives={() => setAlternativeView(null)}
               importing={importing}
-              hasDomestique={catalog.rows.length > 0}
-              adding={adding}
-              onDomestique={addLibrary}
               onFiles={(files) => importFiles(files)}
               onRemove={(id) => importFiles([], id)}
               favorites={favorites}

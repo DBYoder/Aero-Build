@@ -1,13 +1,10 @@
 import { _electron as electron } from "playwright-core";
-import { mkdtempSync, copyFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { noDownloads } from "./first-start.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "aero-test-"));
-if (process.env.AERO_CATALOG)
-  copyFileSync(process.env.AERO_CATALOG, join(dir, "library.json"));
 const env = { ...process.env, AERO_TEST: dir, AERO_MEDIA_FIXTURE: "1" };
 const exe = process.env.AERO_EXECUTABLE;
 const args = [
@@ -29,7 +26,6 @@ const app = await electron.launch({
   chromiumSandbox: true,
   timeout: 20000,
 });
-const downloads = await noDownloads(app);
 /** Stands in for the account server, behind account.py. */
 const account = { email: null, asked: [] };
 await app.context().route("**/api/account", (route) => {
@@ -140,11 +136,10 @@ try {
         ]),
       ),
     );
-  // The first start asks which connections to use, and gets the workout library.
+  // The first start asks which connections to use.
   const setup = w.getByRole("dialog", { name: "Set up Aero" });
   const next = (name) => setup.getByRole("button", { name, exact: true }).click();
   await setup.waitFor();
-  assert.equal(downloads.imports, process.env.AERO_CATALOG ? 0 : 1);
   await shot("setup");
   await next("Sign in or create");
   assert.ok(await setup.getByRole("button", { name: "Sign in", exact: true }).isDisabled());
@@ -393,35 +388,33 @@ try {
   await waitText("Longer first");
   await shot("library");
   await click("Clear filters");
-  if (process.env.AERO_CATALOG) {
-    await click("Length");
-    await changeRange(duration, 105);
-    await shut();
-    const rideCards = w.locator("[data-workout-seconds]");
-    await rideCards.first().waitFor();
-    for (const card of await rideCards.all())
-      assert.equal(await card.getAttribute("data-workout-seconds"), "6300");
-    await click("Clear filters");
-    await w
-      .getByLabel("Search workouts")
-      .fill("an hour thirty threshold effort");
-    await waitText("Target 90 min · Threshold");
-    await rideCards.first().click();
-    await waitText("min in Threshold");
-    await click("Similar");
-    for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
-      await click(kind);
-      assert.equal(
-        await w
-          .getByRole("button", { name: kind, exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
-    }
-    await click("Back to results");
-    await waitText("Target 90 min · Threshold");
-    await click("Clear filters");
+  await click("Length");
+  await changeRange(duration, 105);
+  await shut();
+  const rideCards = w.locator("[data-workout-seconds]");
+  await rideCards.first().waitFor();
+  for (const card of await rideCards.all())
+    assert.equal(await card.getAttribute("data-workout-seconds"), "6300");
+  await click("Clear filters");
+  await w
+    .getByLabel("Search workouts")
+    .fill("an hour thirty threshold effort");
+  await waitText("Target 90 min · Threshold");
+  await rideCards.first().click();
+  await waitText("min in Threshold");
+  await click("Similar");
+  for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
+    await click(kind);
+    assert.equal(
+      await w
+        .getByRole("button", { name: kind, exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
   }
+  await click("Back to results");
+  await waitText("Target 90 min · Threshold");
+  await click("Clear filters");
   await open("today");
   // The question before a ride. An easier ride is one tap away.
   const survey = w.getByRole("dialog", { name: "How do you feel?" });

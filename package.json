@@ -20,7 +20,6 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.0",
     "autoprefixer": "^10.7.1",
-    "fflate": "^0.8.4",
     "lucide-react": "^0.545.0",
     "playwright-core": "^1.66.0",
     "postcss": "^8.5.35",

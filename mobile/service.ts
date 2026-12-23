@@ -22,7 +22,7 @@ export function createService(
   }: {
     record: (body: Record<string, any>) => Promise<unknown>;
     intervals: (op: string, body: Record<string, any>) => Promise<unknown>;
-    catalog: (op: string, body: Record<string, any>) => Promise<unknown>;
+    catalog: (body: Record<string, any>) => Promise<unknown>;
     coach: (body: Record<string, any>) => Promise<unknown>;
     account: (body: Record<string, any>) => Promise<unknown>;
     pairing: (fix?: Blocker) => Promise<{ blocker: Blocker }>;
@@ -72,10 +72,8 @@ export function createService(
       }
       case "record":
         return record(body);
-      case "library":
-      case "import":
       case "import-files":
-        return catalog(op, body);
+        return catalog(body);
       case "athlete":
       case "wellness":
       case "upload":

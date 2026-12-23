@@ -157,7 +157,6 @@ function Details({ workout: w, query, ftp, day, favorite, onFavorite, onRide, on
 
 export default function DeskLibrary({
   list,
-  total,
   ftp,
   search,
   setSearch,
@@ -175,8 +174,6 @@ export default function DeskLibrary({
   importing,
   onFiles,
   onRemove,
-  adding,
-  onUpdate,
   addTo,
   onAdd,
   onCancelAdd,
@@ -285,15 +282,6 @@ export default function DeskLibrary({
                     picker.current.click();
                   }}
                 />
-                <Item
-                  label={adding ? "Updating…" : "Update free workouts"}
-                  note="From Domestique"
-                  disabled={adding}
-                  onClick={() => {
-                    shut();
-                    onUpdate();
-                  }}
-                />
               </>
             )}
           </Popover>
@@ -312,7 +300,7 @@ export default function DeskLibrary({
       )}
       <div className="line" role="status">
         <small className="grow">
-          {adding && !total ? "Adding workouts…" : `${list.length.toLocaleString()} ${list.length === 1 ? "workout" : "workouts"}`}
+          {list.length.toLocaleString()} {list.length === 1 ? "workout" : "workouts"}
           {!alternatives && reading && " · " + reading}
           {message && " · " + message}
           {problem && " · " + problem}

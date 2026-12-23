@@ -8,8 +8,9 @@ import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aero import HOST, URL, api, athlete_profile, local_only
-from catalog import parse_zwo, read_archive
+from catalog import parse_zwo
 from trainer import CONTROL, Trainer, bike_data
+from workouts.update import merge, pack, read_archive, unpack
 
 
 def zwo(content):
@@ -45,9 +46,18 @@ class CatalogTests(unittest.TestCase):
             ):
                 z.writestr(f"repo/src/workouts/{i}.zwo", zwo(block))
             z.writestr("other/ignored.zwo", b"bad")
-        parsed = read_archive(data.getvalue())
-        self.assertEqual(parsed["skipped"], 3)
-        self.assertEqual(len(parsed["rows"]), 1)
+            z.comment = b"7c8d54f6e3df0000"
+        rows, skipped, revision = read_archive(data.getvalue())
+        self.assertEqual((skipped, revision), (3, "7c8d54f6e3df"))
+        self.assertEqual(rows, [["0.zwo", "Fixture", "", [["Steady", 20, 55, None]]]])
+
+    def test_a_new_library_keeps_what_plans_may_hold(self):
+        old = [["a.zwo", "Old", "", []], ["gone.zwo", "Gone", "", []]]
+        rows, kept = merge([["b.zwo", "B", "", []], ["a.zwo", "New", "", []]], old)
+        self.assertEqual([row[1] for row in rows], ["New", "B", "Gone"])
+        self.assertEqual(kept, 1)
+        self.assertEqual(unpack(pack(rows)), rows)
+        self.assertEqual(pack(rows), pack(rows))
 
 
 class FakeBike:

@@ -16,7 +16,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **PowerMatch,** as on the desktop: the three response profiles, time-aligned power, and a learned correction that lasts for one ride with the same trainer and meter. After steady efforts at two targets it also tells a fixed watt difference from a percentage.
 - **Ride recordings,** stored in the app's database. The first builds kept them in `localStorage`, which filled up during the second hour-long ride. Those rides move over at the first start.
 - **Setup on first start:** asks whether you use Intervals.icu and an AI coach, and helps you connect them. What you turn off stays out of every screen, until you turn it on in Settings.
-- **Workout library:** the app downloads Domestique by itself on the first start, about 19 MB, and keeps about 4,000 workouts on the phone for offline use. If the download fails, it tries again, and the library offers **Try again**. During a ride it waits. **Import your files**, under **Filters**, opens the Android file picker. Both read files exactly as the desktop does.
+- **Workout library:** about 4,000 workouts from Domestique come with the app, in `workouts/library.dat`. **Import your files**, under **Filters**, opens the Android file picker. It reads files exactly as the desktop does.
 - **How you feel:** the app asks before each ride. If you're tired, it offers the same workout with less power, or an easier one.
 - **Intervals.icu:** profile, wellness and activity import, and ride upload. As on the desktop, finished rides upload by themselves unless you turn off **Upload rides** in Settings.
 - **Portrait and landscape,** on phones and tablets. Portrait has a bottom bar, landscape a side rail, and the ride screen has a layout for each. Turning the phone never restarts a ride.
@@ -35,7 +35,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 - **Plex** and the second screen. The app has no use for them on a phone.
 - **Sync of plans, favorites and the profile.** These stay on each device. Uninstalling the app deletes them, so make a backup first.
 - **With the screen off,** Android pauses the scan. A sensor that dropped out returns once the screen is on again.
-- **An unfinished ride** isn't part of a backup. After a restore on a new phone, workouts that you planned from Domestique appear once the app has downloaded it.
+- **An unfinished ride** isn't part of a backup.
 
 ## How it fits together
 
@@ -68,7 +68,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `../Menu.jsx` | Rows for the screens above: a short label, the control beside it, and at most a few words below. |
 | `store.ts` | The on-device database (IndexedDB). A write saves every change or none. |
 | `records.ts` | Ride recordings, and the move out of `localStorage`. |
-| `catalog.ts` | Port of `catalog.py`: the Domestique download, and ZWO, ERG and MRC files. |
+| `catalog.ts` | Port of `catalog.py`: ZWO, ERG and MRC files. |
 | `fit.ts` | FIT export, as `fit_bytes()` in `storage.py`. |
 | `files.ts`, `FilesPlugin.java`, `../Files.jsx` | Sharing files and saving them to a folder. |
 | `backup.ts` | Backup and restore. |
