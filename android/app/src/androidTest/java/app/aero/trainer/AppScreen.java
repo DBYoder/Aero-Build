@@ -43,6 +43,9 @@ final class AppScreen implements AutoCloseable {
           window.sameApp = true;
         })()""";
 
+    /** The installed app. It differs from the package of the code. */
+    static final String PACKAGE = InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName();
+
     private final ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
 
     AppScreen() throws Exception {
@@ -51,7 +54,7 @@ final class AppScreen implements AutoCloseable {
         // So would "System UI isn't responding", which a slow emulator can show.
         shell("settings put global hide_error_dialogs 1");
         for (String permission : new String[] { "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "POST_NOTIFICATIONS" })
-            shell("pm grant app.aero.trainer android.permission." + permission);
+            shell("pm grant " + PACKAGE + " android.permission." + permission);
         waitFor("typeof window.__aeroService?.call", "\"function\"");
         finishSetup();
     }

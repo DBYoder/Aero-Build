@@ -1,6 +1,6 @@
 {
-  "appId": "app.aero.trainer",
-  "appName": "Aero",
+  "appId": "app.aero.space",
+  "appName": "Aero Space",
   "webDir": "dist-mobile",
   "loggingBehavior": "none",
   "plugins": {

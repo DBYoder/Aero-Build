@@ -16,7 +16,8 @@ android {
     namespace = "app.aero.trainer"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.aero.trainer"
+        // Its own app: it installs beside Aero. The code keeps Aero's namespace.
+        applicationId "app.aero.space"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode((System.getenv('AERO_VERSION_CODE') ?: '1').toInteger())
         versionName new groovy.json.JsonSlurper().parse(file('../../package.json')).version

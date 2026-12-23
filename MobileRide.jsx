@@ -9,6 +9,7 @@ import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
 import { speed } from "./services.mjs";
+import { Earning } from "./space/Earning.jsx";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -75,6 +76,7 @@ export default function MobileRide({
             {currentBlock?.name ? " • " + currentBlock.name : ""}
           </p>
         </div>
+        <Earning samples={ride.samples} ftp={ftp} />
         <button className="icon-button" aria-label="Quick settings" onClick={ride.settings}>
           <Settings2 size={24} />
         </button>

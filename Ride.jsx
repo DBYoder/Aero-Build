@@ -295,6 +295,7 @@ export function useRide({
     displayed,
     tenSecondPower: isPlaying && windowSize !== 10 ? means[10] : null,
     hasPoints: !!samples.length,
+    samples,
     toggle: () => (s.running ? release(false) : begin()),
   };
 }

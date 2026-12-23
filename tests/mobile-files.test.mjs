@@ -74,6 +74,11 @@ const settings = {
   ftpRescueBanner: null,
   route: { mode: "erg", watts: "power", wheel: 2105, level: 0 },
   controls: { workoutMap: { ...controlDefaults.workoutMap, a: "right" } },
+  space: {
+    "start-2026-12-01": { at: START },
+    "ride-a": { at: START, week: "2026-11-30", fuel: 88, alloy: 48, crystal: 18, far: 88 },
+    "part-plane-comms": { at: START, paid: { fuel: 0, alloy: 70, crystal: 70 } },
+  },
 };
 
 async function phone(rides, workouts = [], values = settings) {

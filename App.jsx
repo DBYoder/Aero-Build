@@ -24,6 +24,9 @@ import MobileProfile from "./MobileProfile.jsx";
 import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
+import Ship, { RideBanked, the } from "./space/Ship.jsx";
+import { weekState } from "./space/rules.mjs";
+import { useSpace } from "./space/useSpace.js";
 import {
   riderLevels,
   calculateRampTestResult,
@@ -120,6 +123,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   // returns to the top.
   const scrolls = useRef({});
   const profileFrom = useRef("today");
+  const devicesFrom = useRef("today");
   function openTab(id) {
     if (id === activeTab) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -127,6 +131,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     }
     scrolls.current[activeTab] = window.scrollY;
     if (id === "profile" && activeTab !== "settings") profileFrom.current = activeTab;
+    if (id === "devices") devicesFrom.current = activeTab;
     setActiveTab(id);
   }
   const goUp = () =>
@@ -135,7 +140,9 @@ function AeroTrainerApp({ notice, onRestore }) {
         ? "profile"
         : activeTab === "profile"
           ? profileFrom.current
-          : "today",
+          : activeTab === "devices"
+            ? devicesFrom.current
+            : "today",
     );
   useBack(android && activeTab !== "today", goUp, true);
   useEffect(() => {
@@ -459,6 +466,15 @@ function AeroTrainerApp({ notice, onRestore }) {
     setToast(null);
     setActiveWorkoutSession(session);
   }
+  const space = useSpace({
+    // The desktop doesn't have the game yet.
+    ready: android && archiveReady,
+    logs, plans, planMeta, today,
+    ftp: profile.ftp,
+    onArrival: (stop) => showToast("You reached " + the(stop)),
+  });
+  const [banked, setBanked] = useState(null); // What the ride that just ended paid.
+  useBack(!!banked, () => setBanked(null));
   const connectedSensorCount = Object.keys(hardware.devices).length;
   const rampReady = !!hardware.devices.trainer || hardware.route.mode === "free";
   function startRampTest() {
@@ -830,6 +846,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             : " • Upload to Intervals.icu failed. Try again in Calendar, under Rides.";
         }
       }
+      if (android) setBanked({ log: savedLog, added: space.bank(savedLog, workout, samples) });
       setLogs((prev) => [savedLog, ...prev]);
       if (rampResult?.sufficientData && applyRampFtp) {
         setProfile((prev) => ({
@@ -861,7 +878,9 @@ function AeroTrainerApp({ notice, onRestore }) {
       setFailureCause("");
       setApplyRampFtp(false);
       const fitNote = android ? "" : savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • The FIT file could not be saved. Use Save FIT in Calendar.";
-      showToast(
+      // On Android the screen that shows what the ride paid has it.
+      const tell = android ? (note) => setBanked((shown) => shown && { ...shown, note }) : showToast;
+      tell(
         (rampResult?.sufficientData && applyRampFtp
           ? `Ramp Test saved • FTP updated to ${rampResult.calculatedFtp}W (MAP ${rampResult.mapWatts}W)`
           : adaptation?.summary || "Saved locally") +
@@ -1384,7 +1403,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     <div className="min-h-screen bg-[#090B10] text-white flex flex-col md:flex-row selection:bg-emerald-400/30">
 
       <main className="app-main">
-          <AppBar
+          {activeTab !== "ship" && <AppBar
             active={activeTab}
             profile={profile}
             ready={!readiness(hardware)}
@@ -1397,8 +1416,18 @@ function AeroTrainerApp({ notice, onRestore }) {
             }
             onSelect={openTab}
             onUp={goUp}
+          />}
+        {activeTab === "ship" && (
+          <Ship
+            space={space}
+            logs={logs}
+            plans={plans}
+            planMeta={planMeta}
+            today={today}
+            workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
           />
-        <div
+        )}
+        {activeTab !== "ship" && <div
           key={activeTab}
           data-pad-content
           className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6"
@@ -1583,10 +1612,21 @@ function AeroTrainerApp({ notice, onRestore }) {
               exportRide={exportRide}
             />
           )}
-        </div>
+        </div>}
       </main>
 
-      <NavBar active={activeTab} onSelect={openTab} connected={connectedSensorCount} />
+      <NavBar active={activeTab} onSelect={openTab} />
+      {banked && (
+        <RideBanked
+          {...banked}
+          week={weekState(space.book, plans, planMeta, today)}
+          onDetails={() => setBanked(null)}
+          onShip={() => {
+            setBanked(null);
+            setActiveTab("ship");
+          }}
+        />
+      )}
       {scheduleModalWorkout && (
         <ScheduleSheet
           workout={scheduleModalWorkout}

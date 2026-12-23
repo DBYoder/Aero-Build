@@ -39,7 +39,7 @@ public class ScreensTest {
             app.with((activity) -> activity.getBridge().getWebView().getSettings().setTextZoom(130));
             for (boolean landscape : new boolean[] { false, true }) {
                 app.turn(landscape);
-                for (String tab : new String[] { "Today", "Library", "Calendar", "Plan", "Devices" }) {
+                for (String tab : new String[] { "Today", "Library", "Calendar", "Plan", "Ship" }) {
                     String button = "[...document.querySelectorAll('.nav-bar button')]" +
                         ".find((b) => b.textContent.includes('" + tab + "'))";
                     app.waitFor("Boolean(" + button + ")", "true");

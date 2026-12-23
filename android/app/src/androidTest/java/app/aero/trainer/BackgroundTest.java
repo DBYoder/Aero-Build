@@ -51,7 +51,7 @@ public class BackgroundTest {
 
             shown.actions[0].actionIntent.send();
             app.waitFor(PLAY, "\"Resume\"");
-            AppScreen.shell("am start -n app.aero.trainer/.MainActivity");
+            AppScreen.shell("am start -n " + AppScreen.PACKAGE + "/" + MainActivity.class.getName());
             app.waitFor("document.visibilityState", "\"visible\"");
             assertEquals("\"Resume\"", app.run(PLAY));
         }

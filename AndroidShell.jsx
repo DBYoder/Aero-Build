@@ -3,10 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  Bluetooth,
   Calendar as CalendarIcon,
   Flame,
   Library,
+  Rocket,
   Settings2,
   Sparkles,
   X,
@@ -19,9 +19,9 @@ const destinations = [
   { id: "library", label: "Library", icon: Library },
   { id: "calendar", label: "Calendar", icon: CalendarIcon },
   { id: "planner", label: "Plan", icon: Flame },
-  { id: "devices", label: "Devices", icon: Bluetooth },
+  { id: "ship", label: "Ship", icon: Rocket },
 ];
-const inner = { profile: "Athlete profile", settings: "Settings" };
+const inner = { profile: "Athlete profile", settings: "Settings", devices: "Devices" };
 
 /** The on-screen keyboard takes a large part of the height, and no width. */
 function useKeyboard() {
@@ -43,7 +43,7 @@ function useKeyboard() {
 }
 
 /** A bottom bar in portrait. In landscape the same buttons form a side rail. */
-export function NavBar({ active, onSelect, connected }) {
+export function NavBar({ active, onSelect }) {
   const keyboard = useKeyboard();
   return (
     <nav className={"nav-bar" + (keyboard ? " nav-bar-covered" : "")} aria-label="Main">
@@ -59,11 +59,6 @@ export function NavBar({ active, onSelect, connected }) {
         >
           <span className="nav-pill">
             <Icon size={22} strokeWidth={active === id ? 2.4 : 2} />
-            {id === "devices" && connected > 0 && (
-              <span className="nav-badge" aria-label={connected + " connected"}>
-                {connected}
-              </span>
-            )}
           </span>
           <span>{label}</span>
         </button>
@@ -84,7 +79,7 @@ export function AppBar({ active, profile, status, ready, onSelect, onUp }) {
       <h1 className="flex-1 truncate">
         {title ?? destinations.find((d) => d.id === active).label}
       </h1>
-      {active !== "devices" && !title && (
+      {!title && (
         <button className="status-pill" onClick={() => onSelect("devices")}>
           <span
             className={

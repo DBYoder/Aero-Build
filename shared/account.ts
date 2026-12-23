@@ -18,6 +18,8 @@ export type Local = {
   workouts: Record<string, Data>;
   /** The logs of finished rides, by id. */
   rides: Record<string, Data>;
+  /** The log book of the space game (space/rules.mjs), by id. */
+  space?: Record<string, Data>;
 };
 
 /** By "kind/id". */
@@ -66,7 +68,7 @@ const text = (value: unknown) =>
   );
 export const same = (a: unknown, b: unknown) => a === b || text(a) === text(b);
 
-export function toItems({ profile, favorites, plans, planMeta, workouts, rides }: Local): Items {
+export function toItems({ profile, favorites, plans, planMeta, workouts, rides, space }: Local): Items {
   const items: Items = {};
   for (const fields of PROFILE) {
     const value = pick(profile, fields);
@@ -84,6 +86,7 @@ export function toItems({ profile, favorites, plans, planMeta, workouts, rides }
   }
   for (const [id, workout] of Object.entries(workouts)) items["workout/" + id] = workout;
   for (const [id, log] of Object.entries(rides)) items["ride/" + id] = omit(log, HERE);
+  for (const [id, entry] of Object.entries(space ?? {})) items["space/" + id] = entry;
   return items;
 }
 
@@ -129,6 +132,7 @@ export function fromItems(items: Items, local: Local): Local {
         return [id, synced ? { ...synced, ...pick(log, HERE) } : log];
       }),
     ),
+    ...(local.space && { space: Object.fromEntries(of("space")) }),
   };
 }
 
@@ -327,8 +331,9 @@ export function saveSettings(storage: Kept, changes: Data, now = Date.now()): Da
         favorites: values.favorites ?? [],
         plans: values.plans ?? {},
         planMeta: values.planMeta ?? null,
+        space: values.space ?? {},
       });
-    const names = ["profile", "favorites", "plans", "planMeta"];
+    const names = ["profile", "favorites", "plans", "planMeta", "space"];
     const before = Object.fromEntries(names.map((key) => [key, load(storage, key)]));
     const state = { ...newState(), edited: account.edited };
     const { edited } = note(state, items(before), items({ ...before, ...changes }), now);

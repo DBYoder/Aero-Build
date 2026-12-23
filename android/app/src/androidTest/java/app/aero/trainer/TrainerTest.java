@@ -80,7 +80,7 @@ public class TrainerTest {
     }
 
     private static void openDevices(AppScreen app) throws Exception {
-        String tab = "[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent.includes('Devices'))";
+        String tab = "document.querySelector('.status-pill')";
         app.waitFor("Boolean(" + tab + ")", "true");
         app.run(tab + ".click()");
     }

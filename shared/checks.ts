@@ -6,7 +6,7 @@ import { loadControls } from "./controls.ts";
 /** What the screens keep in localStorage and a backup has. API keys are never there:
  * they stay in KeyVault.java. Sensors are paired again on a new phone. A new entry
  * needs a check in `readers`. */
-export const SETTINGS = ["profile", "favorites", "plans", "planMeta", "ftpRescueBanner", "route", "controls"];
+export const SETTINGS = ["profile", "favorites", "plans", "planMeta", "ftpRescueBanner", "route", "controls", "space"];
 
 export type Ride = { id: string; updated: number; data: Record<string, any> };
 /** An imported workout. Row in mobile/catalog.ts. */
@@ -57,6 +57,13 @@ function pick(source: any, checks: Record<string, Check>): Record<string, any> {
     ),
   );
 }
+
+/** An entry in the log book of the space game (space/rules.mjs). */
+const entry: Check = (v) => {
+  if (!object(v)) return false;
+  const { at, week = "2000-01-01", paid = {}, ...rest } = v;
+  return moment(at) && day(week) && map(number(0))(paid) && map((n) => number(0)(n) || flag(n))(rest);
+};
 
 const readers: Record<string, (value: any) => unknown> = {
   profile: (v) =>
@@ -111,6 +118,10 @@ const readers: Record<string, (value: any) => unknown> = {
   },
   ftpRescueBanner: (v) =>
     map(plain)(v) && number(50, 600)(v.suggestedFtp) && text()(v.summary) ? v : undefined,
+  space: (v) =>
+    object(v)
+      ? Object.fromEntries(Object.entries(v).filter(([id, value]) => /^[\x21-\x7e]{1,200}$/.test(id) && entry(value)))
+      : undefined,
   // trainer.ts checks these again before it uses them.
   route: (v) => (map(plain)(v) ? v : undefined),
   controls: (v) =>
@@ -215,6 +226,8 @@ export function readItem(key: string, value: any): unknown {
       return mine(readWorkout(value));
     case "ride":
       return mine(readLog(value));
+    case "space":
+      return (readers.space({ [id]: value }) as Record<string, unknown>)[id];
   }
   return undefined;
 }
