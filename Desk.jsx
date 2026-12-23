@@ -138,6 +138,8 @@ export function Popover({ label, name, icon = <ChevronDown size={15} />, classNa
     root.current.querySelector(".pop").scrollIntoView({ block: "nearest" });
     const outside = (e) => !root.current.contains(e.target) && setOpen(false);
     function key(e) {
+      // The open list of a menu in here takes its own keys.
+      if (e.target.matches("option")) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         close();
@@ -271,7 +273,8 @@ export function Dialog({ label, onClose, children }) {
     const from = document.activeElement;
     panel.current.focus({ preventScroll: true });
     if (!onClose) return;
-    const key = (e) => e.key === "Escape" && onClose();
+    // An open list of a menu in here takes the key first.
+    const key = (e) => e.key === "Escape" && !e.target.matches?.("option") && onClose();
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);

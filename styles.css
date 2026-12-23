@@ -25,9 +25,6 @@ input:focus-visible {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
-select option {
-  background: #191f2b;
-}
 input[type="checkbox"] {
   accent-color: #34d399;
 }
@@ -1055,11 +1052,6 @@ html[data-android] button.menu-row:not(:disabled):active {
   text-align: right;
   text-align-last: right;
   text-overflow: ellipsis;
-}
-.menu-select option,
-.menu-select optgroup {
-  background: #12171f;
-  color: #fff;
 }
 .menu-input {
   width: 76px;

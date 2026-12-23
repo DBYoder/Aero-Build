@@ -336,7 +336,13 @@ try {
   const menu = (name) => w.getByRole("button", { name }).first();
   const shut = () => w.keyboard.press("Escape");
   await click("More");
-  await w.getByLabel("Source").selectOption("Trainer tests");
+  // Escape closes the open list of a menu, and leaves the panel around it open.
+  await w.getByLabel("Source").click();
+  await w.getByRole("option", { name: "Trainer tests" }).waitFor();
+  await shut();
+  await w.getByRole("option", { name: "Trainer tests" }).waitFor({ state: "hidden" });
+  await w.getByLabel("Source").click();
+  await w.getByRole("option", { name: "Trainer tests" }).click();
   for (const minutes of [15, 30, 45])
     await waitText("Trainer Check " + minutes);
   await shot("library-more");

@@ -81,7 +81,7 @@ export function Switch({ label, note, checked, onChange, disabled }) {
   );
 }
 
-/** Opens Android's own list. `options` is [value, name] pairs, or groups of them. */
+/** A menu, whose list select.css draws. `options` is [value, name] pairs, or groups of them. */
 export function Choice({ label, note, value, options, onChange, disabled }) {
   const list = (pairs) =>
     pairs.map(([id, name]) => (
@@ -102,6 +102,7 @@ export function Choice({ label, note, value, options, onChange, disabled }) {
           ? list(options)
           : Object.entries(options).map(([name, pairs]) => (
               <optgroup key={name} label={name}>
+                <legend>{name}</legend>
                 {list(pairs)}
               </optgroup>
             ))}

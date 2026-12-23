@@ -27,7 +27,7 @@ export const PHASES = [
 ];
 const goals = {};
 for (const { id, group, name } of DISCIPLINES)
-  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(" (XCO)", "")]);
+  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(/ \((XCO|XCC)\)/, "")]);
 export const bases = [
   ["general", "Mixed"],
   ["traditional", "Steady"],

@@ -392,15 +392,9 @@ html[data-android]:where([data-space]) .menu-row.danger .menu-label {
   color: #ff6b62;
 }
 html[data-android]:where([data-space]) .menu-select {
-  padding-right: 22px;
-  appearance: none;
-  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="%23288bff" stroke-width="2"><path d="M2 5l5 5 5-5"/></svg>') right center / 14px no-repeat;
   color: var(--tint);
   font-size: 16px;
   font-weight: 600;
-}
-html[data-android]:where([data-space]) :is(.menu-select option, .menu-select optgroup, select option) {
-  background: var(--card);
 }
 html[data-android]:where([data-space]) .menu-input {
   width: 88px;
