@@ -91,7 +91,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install "bumble[android]==0.0.236" $(grep -E "^(aiohttp|cryptography)==" requirements.txt)
+      - run: grep -E "^(aiohttp|cryptography)==" requirements.txt | pip install "bumble[android]==0.0.236" -r /dev/stdin
       - run: npm ci
       - run: npm ci --prefix server
       - run: npm run android:sync
