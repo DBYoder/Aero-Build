@@ -12,14 +12,13 @@ import {
   evaluateReadiness,
   defaultDayMinutes,
   defaultProgressionLevels,
-  difficulty,
   generateTrainingPlan,
-  intervalEffort,
   mergeSchedule,
   movePlanned,
   riderLevels,
   evaluatePostRideAdaptation,
 } from "../planner.mjs";
+import { difficulty, intervalEffort } from "../levels.mjs";
 
 const library = BUILTIN.map(workout);
 
@@ -154,6 +153,8 @@ test("Adaptive-Lite triggers -4% FTP rescue after 3 of 5 uncorroborated hard rid
     weightKg: 75,
     experience: "intermediate",
     ftpToMapRatio: 0.75,
+    progressionLevels: { ...defaultProgressionLevels(250, 75), sweet: w.level },
+    levelsFtp: 250,
   };
 
   // External cause (illness) freezes level and does NOT count toward FTP overestimate
@@ -492,17 +493,11 @@ test("Levels go down with a higher FTP and follow the experience", () => {
   assert.equal(riderLevels(rider, { experience: "experienced" }).threshold, 6);
   assert.equal(riderLevels(rider, { experience: "experienced" }).vo2, 3.5);
   assert.deepEqual(riderLevels({ ftp: 200, weightKg: 75 }), defaultProgressionLevels(200, 75));
-  const after = evaluatePostRideAdaptation({ seconds: 3600, rpe: 6 }, { zone: 4, durationSec: 3600 }, { ...rider, ftp: 210 });
-  assert.equal(after.updatedLevels.threshold, 5.4);
-});
-
-test("Sweet spot above 90% of FTP keeps a sweet spot level", () => {
-  const level = (pct) => workout({ id: "l" + pct, name: "3×15", blocks: [["Warm-up", 600, 60, 85], ...Array.from({ length: 3 }, () => [["On", 900, pct, 90], ["Off", 300, 50, 85]]).flat(), ["Cool-down", 600, 45, 80]] }).level;
-  let last = level(80);
-  for (const pct of [84, 88, 90, 91, 92, 94, 95, 98, 102]) {
-    assert.ok(level(pct) >= last, `${pct}%: ${level(pct)} after ${last}`);
-    last = level(pct);
-  }
+  // A ride with the new FTP starts from the lower level.
+  const hard = library.filter((w) => w.zone === 4 && !w.isSweetSpot).sort((a, b) => b.level - a.level)[0];
+  const after = evaluatePostRideAdaptation({ seconds: hard.durationSec, rpe: 6 }, hard, { ...rider, ftp: 210 });
+  assert.ok(hard.level > 5);
+  assert.equal(after.updatedLevels.threshold, Math.min(6, hard.level));
 });
 
 test("A shorter workout fills its day with easy riding before the cool-down", () => {

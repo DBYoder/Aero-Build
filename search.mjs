@@ -1,3 +1,5 @@
+import { kindOf } from "./levels.mjs";
+
 // An offline query is a union of alternatives. All the constraints inside an
 // alternative apply together. Numeric comparisons use the actual work blocks.
 const names = [
@@ -601,7 +603,7 @@ function evaluate(w, b, levels) {
     score += Math.min(1, fraction / typical) + fraction * 0.1;
   } else if (id === "hard") score += Math.min(1.15, w.ifVal);
 
-  const level = levels?.[category(w)];
+  const level = levels?.[kindOf(w)];
   if (level != null) score -= Math.min(0.45, Math.abs(level - w.level) * 0.08);
   const target = b.limits.minutes?.target;
   if (target != null) score -= Math.abs(minutes - target) * 0.045;

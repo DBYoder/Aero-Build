@@ -29,6 +29,7 @@ import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
 import { weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
+import { useLevels } from "./useLevels.js";
 import {
   riderLevels,
   calculateRampTestResult,
@@ -441,6 +442,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   }, [hardware.synced, loadSynced]);
   // Nothing changes during a ride, and until it is saved.
   useEffect(() => account.pause(!!activeWorkoutSession || !!rpeSummary), [activeWorkoutSession, rpeSummary]);
+  useLevels({ ready: archiveReady && !activeWorkoutSession && !rpeSummary, logs, library: WORKOUT_LIBRARY, profile, setProfile });
   const [asking, setAsking] = useState(null); // The session that waits for the rider's answer.
   function launch(session) {
     if (!archiveReady) {
@@ -812,7 +814,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       };
       const adaptation = workout.isTrainerTest || workout.isRampTest || avgWatts == null
         ? null
-        : evaluatePostRideAdaptation(log, workout, profile, logs);
+        : evaluatePostRideAdaptation(log, workout, profile, logs, samples);
       if (adaptation) {
         log.uncorroboratedHard = adaptation.uncorroboratedHard;
       }

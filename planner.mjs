@@ -1,3 +1,4 @@
+import { difficulty, intervalEffort, kindOf, levelAfter, PROGRESS } from "./levels.mjs";
 import { dayKey, fitWorkout, workout as buildWorkout } from "./training.mjs";
 
 // ============================================================================
@@ -430,19 +431,6 @@ function workoutMatchesCategory(w, cat) {
   return true;
 }
 
-/** Each kind of hard ride from level 1 to level 10: the minutes at work, the minutes
- * of an interval, and its power in % of FTP. `floor` is the power that counts as work,
- * `core` the power that most of the work should have,
- * `step` the rise in power for a new block, `share` the most work in a ride, and
- * `rest` the minutes between two intervals. */
-const PROGRESS = {
-  tempo: { floor: 76, core: 76, step: 2, work: [16, 100], minutes: [8, 40], power: [78, 87], share: 0.67, rest: 4 },
-  sweet: { floor: 84, core: 86, step: 1.5, work: [15, 80], minutes: [5, 25], power: [88, 94], share: 0.67, rest: 4 },
-  threshold: { floor: 91, core: 95, step: 1.5, work: [12, 60], minutes: [4, 20], power: [95, 102], share: 0.6, rest: 5 },
-  vo2: { floor: 106, core: 106, step: 2.5, work: [8, 30], minutes: [1, 5], power: [108, 118], share: 0.33, rest: 3.5 },
-  anaerobic: { floor: 118, core: 121, step: 7, work: [2, 10], minutes: [0.4, 1.2], power: [122, 150], share: 0.15, rest: 4 },
-  sprint: { floor: 121, core: 140, step: 10, work: [1, 5], minutes: [0.15, 0.6], power: [150, 200], share: 0.08, rest: 4 },
-};
 /** The most minutes at work that coaches give a rider in one session. */
 const MOST_WORK = {
   beginner: { tempo: 60, sweet: 45, threshold: 40, vo2: 15, anaerobic: 5, sprint: 3 },
@@ -453,46 +441,6 @@ const LEVELS_A_WEEK = 0.5;
 const HARD = ["sweet", "threshold", "vo2", "anaerobic", "sprint"];
 /** Before an event, a hard ride goes down one zone. */
 const EASIER = { sprint: "anaerobic", anaerobic: "vo2", vo2: "threshold", threshold: "sweet", sweet: "tempo" };
-
-const efforts = new WeakMap();
-/** The usual interval of a workout in minutes, its power, and the minutes at work. */
-export function intervalEffort(w, category) {
-  const known = efforts.get(w) || {};
-  efforts.set(w, known);
-  if (known[category]) return known[category];
-  let run = 0;
-  let squares = 0;
-  let work = 0;
-  let power = 0;
-  for (const b of w.intervals) {
-    if (b.pctFtp >= PROGRESS[category].floor) {
-      run += b.durationSec;
-      work += b.durationSec;
-      power += b.durationSec * b.pctFtp;
-    } else {
-      squares += run * run;
-      run = 0;
-    }
-  }
-  squares += run * run;
-  return (known[category] = {
-    minutes: work ? squares / work / 60 : 0,
-    power: work ? power / work : 0,
-    work: work / 60,
-  });
-}
-
-/** How hard an interval session is within its category, from 1 to 10: mostly its work,
- * then the length and the power of its intervals. */
-export function difficulty({ work, minutes, power }, category) {
-  const kind = PROGRESS[category];
-  const level = (value, [from, to]) => 1 + (9 * (value - from)) / (to - from);
-  return (
-    0.6 * level(work, kind.work) +
-    0.2 * level(Math.log(minutes), kind.minutes.map(Math.log)) +
-    0.2 * level(power, kind.power)
-  );
-}
 
 /** What a ride of `limit` minutes aims for. Within a block of weeks the work and its
  * intervals get longer. The next block adds power. `progress` counts both steps. */
@@ -1035,72 +983,62 @@ export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg,
   );
 }
 
-export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = []) {
+const NAMES = {
+  endurance: "Endurance",
+  tempo: "Tempo",
+  sweet: "Sweet spot",
+  threshold: "Threshold",
+  vo2: "VO₂ max",
+  anaerobic: "Anaerobic",
+  sprint: "Sprint",
+};
+
+/** `samples` are the seconds of the ride. Without them, its summary has to do. */
+export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = [], samples) {
   const levels = riderLevels(profile);
-  const zoneKey = workout.isSweetSpot
-    ? "sweet"
-    : ["", "endurance", "endurance", "tempo", "threshold", "vo2", "anaerobic", "sprint"][
-        workout.zone
-      ] || "endurance";
-
-  const prescribedSec = workout.durationSec || workout.durationMin * 60 || 1;
-  const completed = log.seconds >= prescribedSec * 0.9 && !(log.ergBailoutCount > 0);
-  const externalStress = ["sleep", "nutrition", "illness", "time", "hardware"].includes(
-    log.failureCauseCode || "",
-  );
-  const rpe = Number(log.rpe) || 6;
-  const biasDropped = (log.minIntensityPct ?? 100) <= 94;
+  const kind = kindOf(workout);
+  const before = levels[kind];
   // Riding easier on a tired day is the right choice, and says nothing about FTP.
-  const tired = isTired(log.feeling);
-
-  let delta = 0;
-  let note = "";
-  let uncorroboratedHard = false;
-
-  if (!completed && externalStress) {
-    delta = 0;
-    note = `Zone level frozen (${log.failureCauseCode} noted) — FTP protected.`;
-  } else if (tired && (biasDropped || !completed)) {
-    note = `You started tired — ${zoneKey} level unchanged.`;
-  } else if (completed && rpe <= 5 && !biasDropped) {
-    delta = 0.6;
-    note = `Strong completion (RPE ${rpe}/10): ${zoneKey} level +0.6.`;
-  } else if (completed && rpe <= 7 && !biasDropped) {
-    delta = 0.4;
-    note = `Productive effort (RPE ${rpe}/10): ${zoneKey} level +0.4.`;
-  } else {
-    delta = biasDropped || !completed ? -0.3 : 0;
-    uncorroboratedHard = !externalStress && !tired;
-    note = uncorroboratedHard
-      ? `Very hard effort without external stress tag — holding ${zoneKey} level.`
-      : `Very hard effort — holding ${zoneKey} level.`;
+  const { level, tooHard } = levelAfter(before, log, workout, { samples, tired: isTired(log.feeling) });
+  let note = "Ride saved";
+  if (before != null) {
+    levels[kind] = level;
+    note = NAMES[kind] + (level === before ? ` level stays ${level}` : ` level ${before} → ${level}`);
   }
 
-  levels[zoneKey] = +Math.max(1.0, Math.min(10.0, (levels[zoneKey] || 3.0) + delta)).toFixed(1);
-
-  const recentFlags = [
-    uncorroboratedHard,
-    ...priorLogs.slice(0, 4).map((l) => Boolean(l.uncorroboratedHard)),
-  ];
-  const ftpRescueSuggested = recentFlags.filter(Boolean).length >= 3;
-  const suggestedFtp = ftpRescueSuggested
-    ? Math.max(50, Math.round(profile.ftp * 0.96))
-    : null;
-  const suggestedMapRatio = ftpRescueSuggested
-    ? +Math.max(0.7, (profile.ftpToMapRatio || 0.75) - 0.03).toFixed(2)
-    : profile.ftpToMapRatio || 0.75;
-
+  const hard = [tooHard, ...priorLogs.slice(0, 4).map((l) => Boolean(l.uncorroboratedHard))];
+  const ftpRescueSuggested = hard.filter(Boolean).length >= 3;
+  const suggestedFtp = ftpRescueSuggested ? Math.max(50, Math.round(profile.ftp * 0.96)) : null;
+  const ratio = profile.ftpToMapRatio || 0.75;
   return {
-    zoneKey,
-    levelDelta: delta,
+    zoneKey: kind,
+    levelDelta: before == null ? 0 : +(level - before).toFixed(1),
     updatedLevels: levels,
-    uncorroboratedHard,
+    uncorroboratedHard: tooHard,
     ftpRescueSuggested,
     suggestedFtp,
-    suggestedMapRatio,
-    summary: ftpRescueSuggested
-      ? `${note} 3 of your last 5 rides felt very hard — consider a -4% FTP calibration (${suggestedFtp}W).`
-      : note,
+    suggestedMapRatio: ftpRescueSuggested ? +Math.max(0.7, ratio - 0.03).toFixed(2) : ratio,
+    summary: ftpRescueSuggested ? `${note} • 3 of your last 5 rides were too hard. Try an FTP of ${suggestedFtp} W.` : note,
+  };
+}
+
+/** Which rules the saved levels follow. Levels from before have to be counted again. */
+export const LEVEL_RULES = 2;
+/** The levels from all rides, oldest first, as { log, workout, samples }. */
+export function recountLevels(profile, rides) {
+  let now = { ...profile, progressionLevels: undefined, levelsFtp: undefined };
+  for (const { log, workout, samples } of rides) {
+    // A recording from another device can hold anything.
+    if (!workout?.intervals?.length || workout.isTrainerTest || workout.isRampTest || log.avgWatts == null) continue;
+    now.ftp = log.ftp || profile.ftp;
+    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, [], samples);
+    if (!Object.values(updatedLevels).every(Number.isFinite)) continue;
+    now = { ...now, progressionLevels: updatedLevels, levelsFtp: now.ftp };
+  }
+  return {
+    progressionLevels: riderLevels({ ...now, ftp: profile.ftp }),
+    levelsFtp: profile.ftp,
+    levelRules: LEVEL_RULES,
   };
 }
 

@@ -82,6 +82,7 @@ const readers: Record<string, (value: any) => unknown> = {
       motionSignal: text(40),
       progressionLevels: map(number(0, 20)),
       levelsFtp: number(50, 600),
+      levelRules: number(0, 1000),
       saved: flag,
       imperial: flag,
       audioCues: flag,
