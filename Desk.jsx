@@ -4,6 +4,9 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Sun, X, Zap } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { ZONES } from "./IntervalProfileChart";
+import { Art } from "./space/Art.jsx";
+import { CalendarIcon, LibraryIcon, PlanIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
+import { useSpaceOn } from "./space/on.jsx";
 import { workoutKcal } from "./training.mjs";
 
 /** "Sweet Spot 3x12min (60min)" as "Sweet Spot 3×12". The length is always beside it. */
@@ -48,7 +51,16 @@ const pages = [
   ["library", "Library", BookOpen],
   ["devices", "Devices", Bluetooth],
 ];
+const spacePages = [
+  ["today", "Today", TodayIcon],
+  ["calendar", "Calendar", CalendarIcon],
+  ["planner", "Plan", PlanIcon],
+  ["library", "Library", LibraryIcon],
+  ["ship", "Ship", ShipIcon],
+  ["devices", "Devices", Bluetooth],
+];
 export function SideMenu({ active, onSelect, name, children }) {
+  const space = useSpaceOn();
   const item = (id, inside) => (
     <button
       key={id}
@@ -64,11 +76,11 @@ export function SideMenu({ active, onSelect, name, children }) {
   return (
     <aside className="side">
       <div className="logo">
-        <Zap size={27} fill="currentColor" />
+        {space ? <Art name="plane" /> : <Zap size={27} fill="currentColor" />}
         <span>Aero</span>
       </div>
       <nav>
-        {pages.map(([id, label, Icon]) =>
+        {(space ? spacePages : pages).map(([id, label, Icon]) =>
           item(
             id,
             <>

@@ -67,6 +67,13 @@ final class AppScreen implements AutoCloseable {
         waitFor(open, "false");
     }
 
+    /** Turns the space game on or off, and starts the page again. */
+    void space(boolean on) throws Exception {
+        restart("(() => { const p = JSON.parse(localStorage.getItem('aero:profile')); p.useSpace = " + on +
+            "; localStorage.setItem('aero:profile', JSON.stringify(p)); })()");
+        waitFor("document.documentElement.hasAttribute('data-space')", String.valueOf(on));
+    }
+
     /** Starts the page again without the ride that an earlier test may have left
      * unfinished. The app deals with such a ride before anything else. */
     void restart(String script) throws Exception {

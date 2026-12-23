@@ -199,6 +199,10 @@ try {
   await setup.waitFor({ state: "detached" });
   const seen = async () => await w.locator("main").innerText();
   assert.doesNotMatch(await seen(), /HRV|Sleep/);
+  // The space game waits for its switch.
+  const inSpace = () => w.locator("html[data-space]").count();
+  const shipPage = w.locator('[data-pad-page="ship"]');
+  assert.deepEqual([await inSpace(), await shipPage.count()], [0, 0]);
   await settings("Account and sync");
   const own = w.getByRole("region", { name: "Aero account" });
   await own.getByLabel("Email").fill(" Ada@Example.com ");
@@ -941,8 +945,19 @@ try {
   );
   // Reload after a power stop to simulate a renderer restart. Changing the
   // athlete profile must leave the saved ride and its targets untouched.
+  // The ship already has enough for a part.
+  await w.evaluate(async () => {
+    const space = { "week-gift": { at: Date.now(), alloy: 100, crystal: 200 } };
+    localStorage.setItem("aero:space", JSON.stringify(space));
+    await window.aero.savePreference("space", space);
+  });
   await w.reload();
   await waitText("Unfinished ride");
+  await settings("Ride");
+  await w.getByLabel("Space game").check();
+  await shipPage.waitFor();
+  assert.equal(await inSpace(), 1);
+  await shot("space-on");
   await settings("Profile");
   await field("FTP").fill("250");
   await field("FTP").press("Enter");
@@ -955,7 +970,29 @@ try {
   await click("Quick settings");
   await click("End ride");
   await click("Confirm end");
+  await shot("space-ride-complete");
   await click("Save ride");
+  await w.getByRole("dialog", { name: "Ride banked" }).waitFor();
+  await shot("space-banked");
+  await click("Go to ship");
+  const stores = () => w.locator(".sp-has .sp-num").allInnerTexts();
+  const [, alloy, crystal] = (await stores()).map(Number);
+  assert.ok(alloy >= 100 && crystal >= 200);
+  // The service only lets the page load files, so no picture may be in the styles.
+  const sky = await w.evaluate(() => getComputedStyle(document.querySelector(".sp-stage")).backgroundImage);
+  assert.match(sky, /^url\("http/);
+  await shot("space-ship");
+  await click("Build");
+  await w.waitForFunction((n) => +document.querySelectorAll(".sp-has .sp-num")[1].textContent === n, alloy - 100);
+  await waitText("Built");
+  // Off, Aero is as before. The ship keeps its part.
+  await settings("Ride");
+  await w.getByLabel("Space game").uncheck();
+  await shipPage.waitFor({ state: "detached" });
+  assert.equal(await inSpace(), 0);
+  assert.ok(await w.evaluate(() => "part-plane-engine" in JSON.parse(localStorage.getItem("aero:space"))));
+  await open("calendar");
+  await click("Rides");
   await click(/^Export /);
   await clickWait(w, "Save FIT");
   const recordings = await w.evaluate(async () => {

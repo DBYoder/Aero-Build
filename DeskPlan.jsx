@@ -7,11 +7,11 @@ import { bases, everyWeeks, PHASES, ReplaceField, weekLabel } from "./PlanFields
 import PlanSetup from "./PlanSetup.jsx";
 import { DISCIPLINES } from "./planner.mjs";
 import { findWorkout } from "./training.mjs";
+import { COLORS } from "./space/colors.js";
 import { usePlan } from "./usePlan.js";
 
-const EASY = "#7b8493";
 const isEasy = (week) => week.weekRole === "Deload";
-const colorOf = (week) => (isEasy(week) ? EASY : PHASES.find(([name]) => name === week.phase)?.[2] || EASY);
+const colorOf = (week) => (isEasy(week) ? COLORS.easy : PHASES.find(([name]) => name === week.phase)?.[2] || COLORS.easy);
 const daysFrom = (start, day) => Math.round((Date.parse(day) - Date.parse(start)) / 86400000);
 const HEIGHT = 128; // Of the highest bar
 
@@ -21,7 +21,7 @@ function Overview({ weeks, current, openDay }) {
   const shown = weeks[week - 1];
   const kinds = [
     ...PHASES.filter(([name]) => weeks.some((w) => w.phase === name && !isEasy(w))),
-    ...(weeks.some(isEasy) ? [["Easy week", "easy", EASY]] : []),
+    ...(weeks.some(isEasy) ? [["Easy week", "easy", COLORS.easy]] : []),
   ];
   return (
     <>

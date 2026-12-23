@@ -9,6 +9,8 @@ import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
 import { speed } from "./services.mjs";
+import { COLORS } from "./space/colors.js";
+import { Earning } from "./space/Earning.jsx";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -70,11 +72,17 @@ export default function MobileRide({
         <div className="min-w-0 flex-1">
           <h1>{workout.name}</h1>
           <p>
-            <b style={{ color: zone.color }}>{zone.short}</b> Interval {currentIdx + 1} of{" "}
+            <b
+              className={"zone-mark" + ([1, 3, 4].includes(zone.id) ? " zone-mark-light" : "")}
+              style={{ "--zone": zone.color }}
+            >
+              {zone.short}
+            </b> Interval {currentIdx + 1} of{" "}
             {intervals.length}
             {currentBlock?.name ? " • " + currentBlock.name : ""}
           </p>
         </div>
+        <Earning samples={ride.samples} ftp={ftp} />
         <button className="icon-button" aria-label="Quick settings" onClick={ride.settings}>
           <Settings2 size={24} />
         </button>
@@ -93,7 +101,10 @@ export default function MobileRide({
           Power{profile.smoothing > 1 ? " • " + profile.smoothing + " s" : ""} •{" "}
           {measured ? meterNames[route.watts] || "Trainer" : "Sensor only"}
         </span>
-        <span className="ride-watts" style={{ color: watts == null ? "#475569" : lock.color }}>
+        <span
+          className="ride-watts"
+          style={{ color: watts == null ? COLORS.noWatts : lock.color, "--fit": watts >= 1000 ? 0.75 : 1 }}
+        >
           {watts ?? "– –"}
           <small className="ride-unit">W</small>
         </span>
@@ -140,7 +151,7 @@ export default function MobileRide({
           }
           value={state.rpm ?? "–"}
           unit="rpm"
-          color="#22d3ee"
+          color={COLORS.cadence}
         />
         <Tile
           label="Speed"

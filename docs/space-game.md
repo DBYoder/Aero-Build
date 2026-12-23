@@ -1,0 +1,62 @@
+# The space game
+
+Riding pays for a spaceship and flies it to Alpha Centauri. It's off until the rider turns on **Space game**: in the desktop app under Profile and settings › Ride, on the phone in Settings under Riding.
+
+## The switch
+
+- It's `useSpace` in the profile. Like the switches for Intervals.icu and the AI coach, it belongs to the device and isn't in the account. A backup has it.
+- **Off, Aero is as if the game weren't there.** No ride is paid, no page is added, and every screen looks as it did. New code outside `space/` asks `useSpaceOn()` first.
+- On, Aero has the Ship pages, a counter during a ride, a screen after it, and the black, blue and red look. On the phone, Ship takes the place of Devices, which opens from the pill at the top.
+- Nothing is lost by turning it off. The ship and its parts stay, and rides from the time in between are paid when it's on again.
+
+## The rules
+
+| What you do | What it pays |
+| --- | --- |
+| A minute in zones 1 and 2 | 2 fuel |
+| A minute in zone 3 or higher | 3 alloy |
+| A planned ride, finished | Crystal. All of a week's rides together pay 70. |
+| All planned rides of a week | 150 fuel, 40 alloy and 30 crystal |
+| Reaching a stop | Alloy and crystal |
+
+Fuel flies the ship. A ride's fuel burns evenly for seven days, so the ship also flies on rest days. Alloy and crystal build parts. When a ship has all six parts, the next ship opens.
+
+The training plan comes first, so the rules follow it:
+
+- **Harder never pays more.** Zone 3 and zone 6 pay the same. There's no reason to ride above the workout.
+- **More never pays crystal.** Rides beyond the plan give fuel and alloy, and nothing else.
+- **Easy weeks and the taper pay the full bonus.** The bonus is for doing what the plan says.
+- **Rest costs nothing.** Nothing decays or runs out. Without rides the ship waits.
+- **The same workout pays every rider the same.** Zones come from the rider's own FTP.
+- Without a plan, three finished workouts are a full week. Finished means 90% of the time.
+
+Two years of simulated plans gave these times: the first part after 5 to 10 days, the first ship after 3 to 6 weeks, and the end of the trip after about a year with 3 to 5 hours a week.
+
+## The parts
+
+| Part | What it does, for each ship that has it |
+| --- | --- |
+| Engine | Fly 10% further per ride |
+| Tanks | 10% more fuel from rides |
+| Power | 10% more alloy from rides |
+| Habitat | Full weeks pay 15% more |
+| Shield | Miss one ride, and keep 25% of the bonus |
+| Comms | 15 alloy and 5 crystal in every week with a ride |
+
+## How it's built
+
+- `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.
+- `space/on.jsx` has the switch.
+- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>` and `part-<ship>-<part>`. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
+- What a ride paid stays, also when the FTP, the plan or the ship changes later.
+- `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
+- The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.
+- The drawings are in `space/art`. `Art.jsx` knows where each one is on the sheet.
+
+## The look
+
+- `space/look.css` has the phone's and `space/desk.css` the desktop's. They load after `styles.css` and `desk.css`, and every rule waits for `html[data-space]`. `:where()` around it keeps the rules' weight.
+- They change colors, type and corners, and hardly any layout. A new screen gets the look by itself if it uses the shared classes.
+- `space/colors.js` has the colors that screens set in code, for both looks. Read `ZONES`, `PHASES` and `COLORS` while a screen renders, not once at the top of a file. `space/look.jsx` has the icons and the steps of a setup.
+- Red is the main action and the current page. Blue is what's selected, and blue text can be tapped.
+- Inter is for headings and buttons, Public Sans for text, DM Mono for numbers. Jersey 10 is only for the game. Their licenses are in `public/assets/font-licenses.txt`, so every build has them.

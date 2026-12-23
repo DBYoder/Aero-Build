@@ -9,6 +9,7 @@ import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { speed } from "./services.mjs";
 import { controlLabel } from "./shared/controls";
+import { Earning } from "./space/Earning.jsx";
 
 const Box = ({ label, from, value, unit, children, ...rest }) => (
   <div className="ride-box" {...rest}>
@@ -75,6 +76,7 @@ export default function DeskRide({
           <span className="grow ride-prompt" role="status">
             {!ride.isPlaying && message}
           </span>
+          <Earning samples={ride.samples} ftp={ftp} />
           {desktop.open && (
             <button
               type="button"

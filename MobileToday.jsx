@@ -3,6 +3,8 @@ import React from "react";
 import { CalendarPlus, Play, Shuffle } from "lucide-react";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
+import { COLORS } from "./space/colors.js";
+import { useSpaceOn } from "./space/on.jsx";
 import { workoutKcal } from "./training.mjs";
 
 const times = ["Any", "30m", "45m", "60m", "90m"];
@@ -15,9 +17,9 @@ const focuses = [
   ["vo2", "VO2 max"],
 ];
 const readiness = {
-  GREEN: ["Ready to train", "#34d399"],
-  YELLOW: ["Take it easier today", "#fbbf24"],
-  RED: ["Rest or ride easy", "#fb7185"],
+  GREEN: "Ready to train",
+  YELLOW: "Take it easier today",
+  RED: "Rest or ride easy",
 };
 
 function Chips({ label, options, value, onSelect }) {
@@ -35,15 +37,33 @@ function Chips({ label, options, value, onSelect }) {
 
 function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedule }) {
   const zone = ZONES[workout.zone];
+  const space = useSpaceOn();
+  const kcal = workoutKcal(workout, ftp, coach.intensityScale);
+  const facts = [
+    [workout.durationMin, "min"],
+    [workout.tss, "TSS"],
+    [kcal, "kcal"],
+    [workout.level, "level"],
+    coach.intensityScale !== 100 && [coach.intensityScale + "%", "power"],
+  ].filter(Boolean);
   return (
-    <section className="today-hero" style={{ borderColor: zone.color + "45" }}>
+    <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
       <p style={{ color: zone.color }}>{zone.name}</p>
       <h2>{workout.name}</h2>
-      <p className="menu-note">
-        {workout.durationMin} min • {workout.tss} TSS • {workoutKcal(workout, ftp, coach.intensityScale)} kcal • Level{" "}
-        {workout.level}
-        {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
-      </p>
+      {space ? (
+        <p className="hero-facts">
+          {facts.map(([value, unit]) => (
+            <span key={unit}>
+              <b>{value}</b> {unit}
+            </span>
+          ))}
+        </p>
+      ) : (
+        <p className="menu-note">
+          {workout.durationMin} min • {workout.tss} TSS • {kcal} kcal • Level {workout.level}
+          {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
+        </p>
+      )}
       <IntervalProfileChart
         intervals={workout.intervals}
         ftp={ftp}
@@ -100,7 +120,8 @@ export default function MobileToday({
   onRescue,
   onDismissRescue,
 }) {
-  const [ready, color] = readiness[light.state];
+  const ready = readiness[light.state];
+  const color = COLORS.ready[light.state];
   // The numbers belong to Intervals.icu. Without it, `load` is false.
   const facts = !load ? [] : [
     ["Fitness", load.ctl],

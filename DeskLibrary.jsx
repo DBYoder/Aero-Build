@@ -63,6 +63,7 @@ function RangeField({ id, label, ranges, setRanges }) {
         max={def.last}
         step={def.step}
         value={sliderPosition(id, range)}
+        style={{ "--at": (100 * (sliderPosition(id, range) - offPosition(id))) / (def.last - offPosition(id)) + "%" }}
         onChange={(e) => set(atPosition(id, Number(e.target.value)))}
       />
       <div className="line">
