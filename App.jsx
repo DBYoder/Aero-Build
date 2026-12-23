@@ -25,7 +25,10 @@ import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
 import PlanChange, { planQuestion } from "./PlanChange.jsx";
+import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
+import { levelsLost } from "./levels.mjs";
+import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
@@ -34,6 +37,8 @@ import { useSpace } from "./space/useSpace.js";
 import { useLevels } from "./useLevels.js";
 import {
   LEVEL_RULES,
+  addDaysStr,
+  daysBetween,
   riderLevels,
   calculateRampTestResult,
   computeLocalLoadState,
@@ -509,26 +514,62 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => (plans[today] ? findWorkout(CALENDAR_LIBRARY, plans[today]) : null),
     [plans, today, CALENDAR_LIBRARY],
   );
-  const lowerFtp = ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null;
-  const levels = useMemo(() => riderLevels(profile), [profile]);
+  // Every day with a ride, also with another app.
+  const rideDays = useMemo(
+    () => [...logs.map((l) => l.dateLabel), ...activities.map((a) => a.day)].filter((day) => day && day <= today),
+    [logs, activities, today],
+  );
+  const lost = useMemo(() => levelsLost(rideDays, profile.levelsDay, today), [rideDays, profile, today]);
+  const levels = useMemo(() => riderLevels(profile, { lost }), [profile, lost]);
+  const planReady = archiveReady && catalog.rows.length > 0;
+  const planParts = useMemo(
+    () => ({ plans, planMeta, library: CALENDAR_LIBRARY, levels, experience: profile.experience }),
+    [plans, planMeta, CALENDAR_LIBRARY, levels, profile],
+  );
+  // One question at a time: after a break, first how to come back. And a lower FTP makes
+  // every ride easier already.
+  const away = useMemo(
+    () => (planReady && !syncing ? daysAway({ plans, planMeta, lastRide: [...rideDays].sort().at(-1), today }) : null),
+    [planReady, syncing, plans, planMeta, rideDays, today],
+  );
+  // The time off that isn't over. A break that the rider rode on after is none.
+  const timeOff = planMeta?.timeOff && !planMeta.timeOff.kept && planMeta.timeOff.to >= today ? planMeta.timeOff : null;
+  const offToday = !!timeOff && timeOff.from <= today;
+  const lowerFtp = !away && ftpRescueBanner?.originalFtp === profile.ftp ? ftpRescueBanner : null;
   const [showChange, setShowChange] = useState(false);
-  // One question at a time: a lower FTP makes every ride easier already.
   const planChange = useMemo(
     () =>
-      lowerFtp || !archiveReady || !catalog.rows.length || profile.levelRules !== LEVEL_RULES
+      away || offToday || lowerFtp || !planReady || profile.levelRules !== LEVEL_RULES
         ? null
         : adaptPlan({
-            plans,
-            planMeta,
-            library: WORKOUT_LIBRARY,
-            levels,
-            experience: profile.experience,
+            ...planParts,
             today,
             ridden: recentLogs.some((l) => l.dateLabel === today),
             tired: trafficLight.state !== "GREEN",
           }),
-    [lowerFtp, archiveReady, catalog, plans, planMeta, WORKOUT_LIBRARY, levels, profile, today, recentLogs, trafficLight],
+    [away, offToday, lowerFtp, planReady, planParts, profile, today, recentLogs, trafficLight],
   );
+  const [showTimeOff, setShowTimeOff] = useState(false);
+  const awayNote = away && `${daysBetween(away.from, away.to) + 1} days without a ride`;
+  function savePlan(next, note) {
+    setPlans(next.plans);
+    setPlanMeta(next.planMeta);
+    setShowTimeOff(false);
+    if (note) showToast(note);
+  }
+  function backEarly() {
+    const to = addDaysStr(today, -1);
+    savePlan(
+      to < timeOff.from
+        ? withoutTimeOff(plans, planMeta)
+        : takeTimeOff({ ...planParts, from: timeOff.from, to, ill: timeOff.ill, instead: true }),
+      "Welcome back",
+    );
+  }
+  function keepAfterBreak() {
+    const change = adaptPlan({ ...planParts, today, tired: true });
+    savePlan({ plans, planMeta: keepGoing(change ? countOn(planMeta, change) : planMeta, away) });
+  }
   function changePlan() {
     const next = applyChanges(plans, planMeta, planChange);
     setPlans(next.plans);
@@ -656,7 +697,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       })),
     ], {
       ignoreReadiness,
-      levels: riderLevels(profile),
+      levels,
     });
   const coachRec = useMemo(
     () => findWorkouts(pref, override?.pref === pref && override.loadState === loadState),
@@ -849,7 +890,10 @@ function AeroTrainerApp({ notice, onRestore }) {
       };
       const adaptation = workout.isTrainerTest || workout.isRampTest || avgWatts == null
         ? null
-        : evaluatePostRideAdaptation(log, workout, profile, logs, samples);
+        : evaluatePostRideAdaptation(
+            log, workout, profile, logs, samples,
+            levelsLost(rideDays, profile.levelsDay, log.dateLabel),
+          );
       if (adaptation) {
         log.uncorroboratedHard = adaptation.uncorroboratedHard;
       }
@@ -900,6 +944,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           ...prev,
           progressionLevels: adaptation.updatedLevels,
           levelsFtp: prev.ftp,
+          levelsDay: [prev.levelsDay ?? "", log.dateLabel].sort().at(-1),
         }));
         if (adaptation.ftpRescueSuggested) {
           setFtpRescueBanner({
@@ -1075,7 +1120,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       kicker: done
         ? "Done today"
         : rest
-          ? "No ride planned"
+          ? offToday ? "Time off" : "No ride planned"
           : meta
             ? `${meta.weekRole === "Deload" ? "Easy week" : meta.phase}, week ${meta.week} of ${planMeta.config.totalWeeks}`
             : planned
@@ -1129,6 +1174,23 @@ function AeroTrainerApp({ notice, onRestore }) {
               }
             >
               <b>Find your FTP</b> · Aero uses {profile.ftp} W for now
+            </Notice>
+          )}
+          {away && (
+            <Notice
+              actions={
+                <>
+                  {action("Show", () => setShowTimeOff(true), true)}
+                  {action("Keep as is", keepAfterBreak)}
+                </>
+              }
+            >
+              <b>Ease back in?</b> · {awayNote}
+            </Notice>
+          )}
+          {offToday && (
+            <Notice actions={action("I’m back", backEarly)}>
+              <b>Time off</b> · Until {shortDay(timeOff.to)}
             </Notice>
           )}
           {planChange && (
@@ -1291,6 +1353,22 @@ function AeroTrainerApp({ notice, onRestore }) {
       onClose={() => setShowChange(false)}
     />
   );
+  const lastRide = logs.map((l) => l.dateLabel).filter((day) => day <= today).sort().at(-1);
+  const timeOffScreen = showTimeOff && planMeta?.dayMeta && (
+    <TimeOff
+      desk={!android}
+      away={away}
+      current={timeOff}
+      // Not before a ride of the plan that is done.
+      first={[lastRide ? addDaysStr(lastRide, 1) : "", planMeta.config?.startDate ?? "", addDaysStr(today, -28)].sort().at(-1)}
+      today={today}
+      plan={planParts}
+      onApply={(next) => savePlan(next, "Plan changed")}
+      onRemove={() => savePlan(withoutTimeOff(plans, planMeta), "Plan is back")}
+      onKeep={keepAfterBreak}
+      onClose={() => setShowTimeOff(false)}
+    />
+  );
   const bankedScreen = banked && (
     <RideBanked
       {...banked}
@@ -1427,6 +1505,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               syncMessage={syncMessage}
               onApplyPlan={applyGeneratedPlan}
               activePlanMeta={planMeta}
+              lost={lost}
+              timeOff={timeOff}
+              onTimeOff={() => setShowTimeOff(true)}
               showToast={showToast}
             />
           )}
@@ -1494,6 +1575,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         )}
         {bankedScreen}
         {changeScreen}
+      {timeOffScreen}
         {shared}
       </div>
     );
@@ -1570,6 +1652,11 @@ function AeroTrainerApp({ notice, onRestore }) {
               findFtp={!profile.saved && !todayPlannedWorkout?.isRampTest}
               onRampTest={startRampTest}
               onKeepFtp={() => setProfile((prev) => ({ ...prev, saved: true }))}
+              away={awayNote}
+              onShowAway={() => setShowTimeOff(true)}
+              onKeepAway={keepAfterBreak}
+              offUntil={offToday && shortDay(timeOff.to)}
+              onBack={backEarly}
               change={planChange && planQuestion(planChange)}
               onShowChange={() => setShowChange(true)}
               onKeepPlan={keepPlan}
@@ -1580,6 +1667,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           )}
           {activeTab === "planner" && (
             <MobilePlanner
+              today={today}
               profile={profile}
               setProfile={setProfile}
               library={WORKOUT_LIBRARY}
@@ -1591,6 +1679,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               syncMessage={syncMessage}
               onApplyPlan={applyGeneratedPlan}
               activePlanMeta={planMeta}
+              lost={lost}
+              timeOff={timeOff}
+              onTimeOff={() => setShowTimeOff(true)}
               showToast={showToast}
             />
           )}
@@ -1712,6 +1803,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       <NavBar active={activeTab} onSelect={openTab} connected={connectedSensorCount} />
       {bankedScreen}
       {changeScreen}
+      {timeOffScreen}
       {scheduleModalWorkout && (
         <ScheduleSheet
           workout={scheduleModalWorkout}

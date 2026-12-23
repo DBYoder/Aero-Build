@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Bars, Head, onDay, Popover, span, title } from "./Desk.jsx";
 import { Choice, Field, Row, WeightField } from "./Menu.jsx";
-import { bases, everyWeeks, PHASES, ReplaceField, weekLabel } from "./PlanFields.jsx";
+import { bases, everyWeeks, PHASES, ReplaceField, shortDate, weekLabel } from "./PlanFields.jsx";
 import PlanSetup from "./PlanSetup.jsx";
 import { DISCIPLINES } from "./planner.mjs";
 import { findWorkout } from "./training.mjs";
@@ -57,7 +57,8 @@ function Overview({ weeks, current, openDay }) {
           <h2 className="grow">
             Week {shown.week}{" "}
             <small>
-              {weekLabel(shown)} · {span(shown.totalMin)}
+              {weekLabel(shown)}
+              {shown.totalMin > 0 && " · " + span(shown.totalMin)}
             </small>
           </h2>
           <button type="button" className="btn" aria-label="Previous week" disabled={week === 1} onClick={() => setWeek(week - 1)}>
@@ -101,7 +102,6 @@ function Overview({ weeks, current, openDay }) {
               );
             })}
         </ul>
-        {!shown.days.some((d) => d.workout) && <p className="sub">No rides this week.</p>}
       </section>
     </>
   );
@@ -111,7 +111,7 @@ function Overview({ weeks, current, openDay }) {
 function weeksOf({ config, dayMeta }, plans, library) {
   const weeks = Array.from({ length: config.totalWeeks }, (_, i) => ({
     week: i + 1,
-    phase: "",
+    phase: "No rides", // Until there is one
     weekRole: "",
     totalMin: 0,
     totalTss: 0,
@@ -131,7 +131,7 @@ function weeksOf({ config, dayMeta }, plans, library) {
   return weeks;
 }
 
-function Current({ meta, plans, library, today, onEdit, onNew, openDay }) {
+function Current({ meta, plans, library, today, timeOff, onTimeOff, onEdit, onNew, openDay }) {
   const { config } = meta;
   const weeks = useMemo(() => weeksOf(meta, plans, library), [meta, plans, library]);
   const passed = daysFrom(config.startDate, today);
@@ -143,6 +143,9 @@ function Current({ meta, plans, library, today, onEdit, onNew, openDay }) {
       <Head title={config.disciplineName || "Your plan"}>
         <button type="button" className="text-btn" onClick={onNew}>
           New plan
+        </button>
+        <button type="button" className="btn" onClick={onTimeOff}>
+          Time off
         </button>
         <button type="button" className="btn" onClick={onEdit}>
           Edit plan
@@ -157,6 +160,7 @@ function Current({ meta, plans, library, today, onEdit, onNew, openDay }) {
               : `Week ${current} of ${config.totalWeeks}`,
           normal && span(normal.totalMin) + " a week",
           easy.length > 0 && "Easy week " + everyWeeks(easy).toLowerCase(),
+          timeOff && `Time off ${shortDate(timeOff.from)} to ${shortDate(timeOff.to)}`,
           config.eventDate && "Event on " + onDay(config.eventDate, { month: "long", day: "numeric" }),
         ]
           .filter(Boolean)
@@ -249,10 +253,12 @@ export default function DeskPlan({ today, openDay, ...props }) {
         plans={props.plans}
         library={props.library}
         today={today}
+        timeOff={props.timeOff}
+        onTimeOff={props.onTimeOff}
         onEdit={() => setEditing("edit")}
         onNew={() => setEditing("new")}
         openDay={openDay}
       />
     );
-  return <Editor {...props} guide fresh={editing === "new"} onLeave={meta ? () => setEditing("") : undefined} />;
+  return <Editor {...props} today={today} guide fresh={editing === "new"} onLeave={meta ? () => setEditing("") : undefined} />;
 }

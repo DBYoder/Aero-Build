@@ -876,6 +876,16 @@ html[data-android] .aero-quick > :last-child {
   color: #a3b0c2;
   font-size: 14px;
 }
+.effects {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.effects li + li {
+  margin-top: 6px;
+}
 .change-kind small {
   color: #a3b0c2;
   font-size: 14px;

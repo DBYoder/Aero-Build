@@ -116,6 +116,11 @@ export default function MobileToday({
   findFtp,
   onRampTest,
   onKeepFtp,
+  away,
+  onShowAway,
+  onKeepAway,
+  offUntil,
+  onBack,
   change,
   onShowChange,
   onKeepPlan,
@@ -160,6 +165,28 @@ export default function MobileToday({
                 Keep {profile.ftp} W
               </button>
             </div>
+          </div>
+        )}
+        {away && (
+          <div className="menu-rows">
+            <Row label="Ease back in?" note={away} />
+            <div className="menu-row">
+              <button type="button" className="menu-action" onClick={onShowAway}>
+                Show
+              </button>
+              <button type="button" className="menu-action" onClick={onKeepAway}>
+                Keep as is
+              </button>
+            </div>
+          </div>
+        )}
+        {offUntil && (
+          <div className="menu-rows">
+            <Row label="Time off" note={`Until ${offUntil}`}>
+              <button type="button" className="menu-action" onClick={onBack}>
+                I’m back
+              </button>
+            </Row>
           </div>
         )}
         {change && (

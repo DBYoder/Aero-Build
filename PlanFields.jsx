@@ -242,10 +242,17 @@ export function ReplaceField({ plan }) {
 }
 
 /** Every setting, for the Plan screens. */
-export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pullingIcu, syncMessage }) {
+export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pullingIcu, syncMessage, timeOff, onTimeOff }) {
   return (
     <div className="menus">
       <Group>
+        {plan.hasPlan && (
+          <Row
+            label="Time off"
+            note={timeOff ? `${shortDate(timeOff.from)} to ${shortDate(timeOff.to)}` : "Holiday or illness"}
+            onClick={onTimeOff}
+          />
+        )}
         <Row label="Step by step" note="Make a plan in 4 steps" onClick={() => plan.setGuided(true)} />
       </Group>
       <Group title="Goal">

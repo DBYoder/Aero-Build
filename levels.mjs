@@ -170,3 +170,18 @@ export function levelAfter(level, log, w, { samples, tired } = {}) {
   }
   return { level: within(next), did, tooHard: tooHard && !excused };
 }
+
+/** What a rider loses in some days without a ride: nothing in the first week, then a level
+ * every ten days. That's about 10% of FTP after four weeks. Studies found that trained
+ * riders lose 6 to 20% of their VO2 max by then. */
+export const lostIn = (days) => Math.min(4, Math.max(0, days - 7) / 10);
+
+const DAY = 86400000;
+/** What a rider has lost since the last ride that counted for the levels. `rides` are the
+ * days of all rides, also of those in other apps, and `counted` is the day of that one. */
+export function levelsLost(rides, counted, today) {
+  if (!counted) return 0;
+  const days = [counted, ...rides.filter((day) => day > counted && day <= today), today].sort();
+  const lost = days.slice(1).reduce((sum, day, i) => sum + lostIn(Math.round((Date.parse(day) - Date.parse(days[i])) / DAY)), 0);
+  return Math.min(4, lost);
+}

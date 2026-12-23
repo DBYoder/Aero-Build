@@ -1,4 +1,4 @@
-import { difficulty, intervalEffort, kindOf, levelAfter, PROGRESS } from "./levels.mjs";
+import { difficulty, intervalEffort, kindOf, levelAfter, lostIn, PROGRESS } from "./levels.mjs";
 import { dayKey, fitWorkout, workout as buildWorkout } from "./training.mjs";
 
 // ============================================================================
@@ -597,7 +597,7 @@ export function pickWorkout({ library, fits, category, limit, aim, recent, last,
   return [];
 }
 
-const daysBetween = (from, to) =>
+export const daysBetween = (from, to) =>
   Math.round((new Date(to + "T12:00:00") - new Date(from + "T12:00:00")) / 86400e3);
 const daysApart = (a, b) => Math.min((a - b + 7) % 7, (b - a + 7) % 7);
 
@@ -969,12 +969,15 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
 const EXPERIENCE = ["beginner", "intermediate", "experienced"];
 /** The levels that a rider has now. Levels belong to an FTP: at a higher one every
  * workout has more watts, so the levels go down, about 1 for 5% more FTP. And they
- * follow a new choice of experience. */
-export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg, experience = profile.experience } = {}) {
+ * follow a new choice of experience. `lost` is from levelsLost(): what a break cost. A
+ * lower FTP, for example from a ramp test after it, already has a part of that. */
+export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg, experience = profile.experience, lost = 0 } = {}) {
   const ftp = Number(chosen) || profile.ftp || 200; // The field may be empty for a moment
   const standard = defaultProgressionLevels(ftp, weightKg, experience);
   if (!profile.progressionLevels) return standard;
-  const less = 20 * Math.max(0, ftp / (profile.levelsFtp || ftp) - 1);
+  const by = 20 * (ftp / (profile.levelsFtp || ftp) - 1);
+  const less = Math.max(0, by);
+  const gone = Math.max(0, lost + Math.min(0, by));
   const change = EXPERIENCE.indexOf(experience || "intermediate") - EXPERIENCE.indexOf(profile.experience || "intermediate");
   return Object.fromEntries(
     Object.entries({ ...standard, ...profile.progressionLevels }).map(([kind, level]) => {
@@ -982,7 +985,7 @@ export function riderLevels(profile, { ftp: chosen, weightKg = profile.weightKg,
       let now = Math.max(Math.min(level, usual), level - less);
       if (change < 0) now = Math.min(now, usual);
       if (change > 0) now = Math.max(now, usual);
-      return [kind, +now.toFixed(1)];
+      return [kind, +Math.max(Math.min(1, now), now - gone).toFixed(1)];
     }),
   );
 }
@@ -997,9 +1000,10 @@ export const KINDS = {
   sprint: "Sprint",
 };
 
-/** `samples` are the seconds of the ride. Without them, its summary has to do. */
-export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = [], samples) {
-  const levels = riderLevels(profile);
+/** `samples` are the seconds of the ride. Without them, its summary has to do. `lost` is
+ * what the rider had lost before it. */
+export function evaluatePostRideAdaptation(log, workout, profile, priorLogs = [], samples, lost = 0) {
+  const levels = riderLevels(profile, { lost });
   const kind = kindOf(workout);
   const before = levels[kind];
   // Riding easier on a tired day is the right choice, and says nothing about FTP.
@@ -1031,18 +1035,26 @@ export const LEVEL_RULES = 2;
 /** The levels from all rides, oldest first, as { log, workout, samples }. */
 export function recountLevels(profile, rides) {
   let now = { ...profile, progressionLevels: undefined, levelsFtp: undefined };
+  let lost = 0; // Since the last ride that counted
+  let before;
+  let counted;
   for (const { log, workout, samples } of rides) {
+    if (before && log.dateLabel) lost += lostIn(daysBetween(before, log.dateLabel));
+    before = log.dateLabel ?? before;
     // A recording from another device can hold anything.
     if (!workout?.intervals?.length || workout.isTrainerTest || workout.isRampTest || log.avgWatts == null) continue;
     now.ftp = log.ftp || profile.ftp;
-    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, [], samples);
+    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, [], samples, lost);
     if (!Object.values(updatedLevels).every(Number.isFinite)) continue;
+    lost = 0;
+    counted = log.dateLabel;
     now = { ...now, progressionLevels: updatedLevels, levelsFtp: now.ftp };
   }
   return {
     progressionLevels: riderLevels({ ...now, ftp: profile.ftp }),
     levelsFtp: profile.ftp,
     levelRules: LEVEL_RULES,
+    ...(counted && { levelsDay: counted }),
   };
 }
 

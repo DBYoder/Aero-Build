@@ -1,0 +1,221 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BUILTIN } from "../builtin.mjs";
+import { kindOf, levelsLost, lostIn } from "../levels.mjs";
+import { addDaysStr, createRampTestWorkout, daysBetween, defaultProgressionLevels, generateTrainingPlan, movePlanned, recountLevels, riderLevels } from "../planner.mjs";
+import { fromItems, toItems } from "../shared/account.ts";
+import { readSettings } from "../shared/checks.ts";
+import { comeBack, daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "../timeoff.mjs";
+import { findWorkout, workout as buildWorkout } from "../training.mjs";
+
+const made = (kind, n, minutes, power, rest) => ({
+  id: `t:${kind}-${n}x${minutes}-${power}`,
+  source: "Test",
+  name: `${kind} ${n}x${minutes} ${power}`,
+  description: "",
+  blocks: [["warmup", 480, 60, null], ...Array.from({ length: n }, () => [["work", minutes * 60, power, null], ["rest", rest * 60, 50, null]]).flat(), ["cooldown", 300, 45, null]],
+});
+const rows = [];
+for (const power of [96, 98, 100, 102]) for (const [n, m] of [[2, 8], [3, 8], [2, 12], [4, 8], [3, 10], [2, 15], [3, 12], [2, 18], [4, 10], [3, 15], [2, 20]]) rows.push(made("Threshold", n, m, power, 4));
+for (const power of [88, 90, 92]) for (const [n, m] of [[2, 10], [3, 10], [2, 15], [3, 12], [2, 20], [3, 15], [4, 12]]) rows.push(made("Sweet", n, m, power, 4));
+for (const power of [108, 112, 116]) for (const [n, m] of [[4, 2], [5, 2], [4, 3], [6, 2], [5, 3], [4, 4], [6, 3], [5, 4]]) rows.push(made("VO2", n, m, power, 3));
+const library = [...[...BUILTIN, ...rows].map(buildWorkout), createRampTestWorkout(250)];
+
+const start = "2027-01-04"; // A Monday
+const levels = defaultProgressionLevels(250, 75, "intermediate");
+const setup = (config = {}) => {
+  const plan = generateTrainingPlan(
+    { startDate: start, totalWeeks: 12, dayMinutes: { 2: 60, 4: 60, 6: 90 }, disciplineId: "gran_fondo", experience: "intermediate", ftp: 250, weightKg: 75, ...config },
+    library,
+    levels,
+  );
+  return { plans: plan.planMap, planMeta: { config: plan.config, phases: plan.phases, dayMeta: plan.dayMeta, levels: plan.levels, createdAt: 1 }, library, experience: "intermediate" };
+};
+const at = (id) => findWorkout(library, id);
+const daysOf = (plans) => Object.keys(plans).filter((day) => plans[day]).sort();
+const from = "2027-02-01"; // The fifth week
+const off = (n, rest = {}, plan = setup()) => ({ before: plan, after: takeTimeOff({ ...plan, from, to: addDaysStr(from, n - 1), ...rest }) });
+
+test("without an event, the plan waits for whole weeks", () => {
+  for (const [days, weeks] of [[3, 0], [6, 0], [7, 1], [10, 1], [14, 2], [30, 4]]) {
+    const { before, after } = off(days);
+    assert.equal(after.weeks, weeks);
+    assert.equal(after.planMeta.config.totalWeeks, 12 + weeks);
+    const to = addDaysStr(from, days - 1);
+    assert.deepEqual(daysOf(after.plans).filter((d) => d >= from && d <= to), []);
+    // Every ride is where it was, or as many weeks later on the same day of the week.
+    const want = daysOf(before.plans).map((d) => (d < from ? d : addDaysStr(d, weeks * 7))).filter((d) => d < from || d > to);
+    assert.deepEqual(daysOf(after.plans), want);
+    assert.equal(after.dropped, daysOf(before.plans).length - want.length);
+    for (const day of daysOf(after.plans)) {
+      const meta = after.planMeta.dayMeta[day];
+      assert.equal(meta.id, after.plans[day]);
+      assert.equal(meta.week, Math.floor(daysBetween(start, day) / 7) + 1);
+    }
+  }
+});
+
+test("an event stays where it is", () => {
+  const eventDate = addDaysStr(start, 12 * 7 - 1);
+  const { before, after } = off(14, {}, setup({ eventDate }));
+  assert.equal(after.weeks, 0);
+  assert.equal(after.planMeta.config.eventDate, eventDate);
+  assert.deepEqual(daysOf(after.plans), daysOf(before.plans).filter((d) => d < from || d > "2027-02-14"));
+});
+
+test("the first days back are easy and as long as before", () => {
+  for (const [n, ill, easy] of [[4, false, 0], [7, false, 3], [14, false, 7], [3, true, 3], [1, true, 2], [20, true, 7]]) {
+    const { before, after } = off(n, { ill });
+    const to = addDaysStr(from, n - 1);
+    assert.equal(after.easyDays, easy);
+    let eased = 0;
+    for (const day of daysOf(after.plans).filter((d) => d > to)) {
+      const now = at(after.plans[day]);
+      const was = at(before.plans[addDaysStr(day, -7 * after.weeks)]);
+      assert.equal(now.durationMin, was.durationMin);
+      if (day <= addDaysStr(to, easy)) assert.ok(!now.isKeyStress, `${n} days: ${now.name} on ${day}`);
+      else assert.equal(now.id, was.id);
+      if (now.id !== was.id) eased++;
+    }
+    assert.equal(after.eased, eased);
+  }
+});
+
+test("a ramp test waits after an illness, but not after a holiday", () => {
+  const plan = setup({ includeRampTest: true });
+  const day = daysOf(plan.plans).find((d) => plan.planMeta.dayMeta[d].isRampTest);
+  const days = { from: addDaysStr(day, -7), to: addDaysStr(day, -1) };
+  const holiday = takeTimeOff({ ...plan, ...days });
+  assert.equal(holiday.plans[addDaysStr(day, 7 * holiday.weeks)], plan.plans[day]);
+  const ill = takeTimeOff({ ...plan, from: addDaysStr(day, -3), to: addDaysStr(day, -1), ill: true });
+  assert.equal(at(ill.plans[day]).isKeyStress, false);
+  assert.equal(ill.planMeta.dayMeta[day].isRampTest, undefined);
+  const back = withoutTimeOff(ill.plans, ill.planMeta);
+  assert.equal(back.plans[day], plan.plans[day]);
+  assert.equal(back.planMeta.dayMeta[day].isRampTest, true);
+});
+
+test("taking it back gives the same plan again", () => {
+  for (const config of [{}, { eventDate: addDaysStr(start, 83) }])
+    for (const n of [1, 3, 7, 10, 28])
+      for (const ill of [false, true]) {
+        const { before, after } = off(n, { ill }, setup(config));
+        const back = withoutTimeOff(after.plans, after.planMeta);
+        assert.deepEqual(daysOf(back.plans).map((d) => [d, back.plans[d]]), daysOf(before.plans).map((d) => [d, before.plans[d]]));
+        assert.deepEqual(back.planMeta.config, before.planMeta.config);
+        assert.equal(back.planMeta.timeOff, undefined);
+        for (const day of daysOf(before.plans)) assert.deepEqual(back.planMeta.dayMeta[day], { ...before.planMeta.dayMeta[day], id: before.plans[day] });
+        // And another length is the same as choosing it at first.
+        const change = { ...before, from, to: addDaysStr(from, 8), ill };
+        const direct = takeTimeOff(change);
+        const changed = takeTimeOff({ ...change, plans: after.plans, planMeta: after.planMeta, instead: true });
+        assert.deepEqual(daysOf(changed.plans).map((d) => [d, changed.plans[d]]), daysOf(direct.plans).map((d) => [d, direct.plans[d]]));
+      }
+});
+
+test("what the rider planned stays", () => {
+  const plan = setup();
+  const own = "w-z2-flush-45";
+  // On a free day in the time off, and on a day that a ride of the plan would move to.
+  const free = "2027-02-03";
+  const taken = "2027-02-13";
+  const plans = { ...plan.plans, [free]: own, [taken]: own };
+  const after = takeTimeOff({ ...plan, plans, from, to: "2027-02-07" });
+  assert.equal(after.plans[free], own);
+  assert.equal(after.plans[taken], own);
+  assert.equal(after.planMeta.dayMeta[taken]?.id === own, false);
+  // A ride that the rider moved during the time off is also in the plan without it.
+  const day = daysOf(after.plans).find((d) => d > "2027-02-07" && after.planMeta.dayMeta[d]);
+  const to = addDaysStr(day, 1);
+  const moved = movePlanned(after.plans, after.planMeta, day, to, after.plans[day]);
+  const back = withoutTimeOff(moved.plans, moved.planMeta);
+  assert.equal(daysOf(back.plans).length, daysOf(plans).length);
+});
+
+test("a break that nobody announced: only a week or more, and once", () => {
+  const plan = setup();
+  const lastRide = "2027-01-30";
+  const ask = (today, rest = {}) => daysAway({ ...plan, lastRide, today, ...rest });
+  assert.equal(ask("2027-02-06"), null); // 6 days
+  assert.deepEqual(ask("2027-02-07"), { from: "2027-01-31", to: "2027-02-06", ill: false, instead: false });
+  assert.equal(ask("2027-02-07", { lastRide: "2027-02-07" }), null);
+  assert.equal(daysAway({ plans: {}, planMeta: null, lastRide, today: "2027-02-20" }), null);
+  // No question before the plan starts.
+  assert.equal(ask(start, { lastRide: "2026-11-01" }), null);
+  // The rider keeps the plan: nothing for another week.
+  const kept = keepGoing(plan.planMeta, ask("2027-02-07"));
+  assert.equal(ask("2027-02-10", { planMeta: kept }), null);
+  assert.equal(ask("2027-02-14", { planMeta: kept }).from, "2027-02-07");
+  // Announced: nothing until a week after its last day, then it gets longer.
+  const { planMeta, plans } = takeTimeOff({ ...plan, from: "2027-01-31", to: "2027-02-09" });
+  assert.equal(ask("2027-02-05", { planMeta, plans }), null);
+  assert.equal(ask("2027-02-12", { planMeta, plans }), null);
+  assert.deepEqual(ask("2027-02-17", { planMeta, plans }), { from: "2027-01-31", to: "2027-02-16", ill: false, instead: true });
+});
+
+test("coming back after three weeks: easy first, then rides at the level that is left", () => {
+  const plan = setup();
+  const today = "2027-02-21";
+  const away = daysAway({ ...plan, lastRide: "2027-01-30", today });
+  const lost = levelsLost(["2027-01-30"], "2027-01-30", today);
+  // The rider had reached the hardest ride of each kind so far.
+  const reached = { ...levels };
+  for (const day of daysOf(plan.plans).filter((d) => d <= "2027-01-30")) {
+    const w = at(plan.plans[day]);
+    if (w.isKeyStress && kindOf(w) in reached) reached[kindOf(w)] = Math.max(reached[kindOf(w)], w.level);
+  }
+  const now = riderLevels({ ftp: 250, weightKg: 75, progressionLevels: reached, levelsFtp: 250 }, { lost });
+  const back = comeBack({ ...plan, ...away, levels: now, today });
+  assert.equal(back.weeks, 3);
+  assert.ok(back.easier > 0);
+  const hard = daysOf(back.plans).filter((d) => d >= today && at(back.plans[d]).isKeyStress && back.planMeta.dayMeta[d].slot.startsWith("Key"));
+  assert.ok(hard[0] > addDaysStr(today, 6));
+  for (const kind of ["threshold", "sweet", "vo2"]) {
+    const first = hard.map((d) => at(back.plans[d])).find((w) => kindOf(w) === kind);
+    const easiest = Math.min(...library.filter((w) => kindOf(w) === kind).map((w) => w.level));
+    if (first) assert.ok(first.level <= Math.max(easiest, now[kind] + 0.6), `${first.name} is level ${first.level}, the rider has ${now[kind]}`);
+  }
+});
+
+test("a break costs levels, slowly, and rides in other apps count", () => {
+  assert.equal(lostIn(7), 0);
+  assert.ok(lostIn(14) > 0.5 && lostIn(14) < 1);
+  assert.ok(lostIn(28) > 1.5 && lostIn(28) < 2.5);
+  assert.equal(lostIn(400), 4);
+  assert.equal(levelsLost([], undefined, "2027-03-01"), 0);
+  assert.equal(levelsLost([], "2027-02-01", "2027-02-08"), 0);
+  assert.ok(levelsLost([], "2027-02-01", "2027-03-01") > 1.5);
+  assert.equal(levelsLost(["2027-02-07", "2027-02-14", "2027-02-20", "2027-02-26"], "2027-02-01", "2027-03-01"), 0);
+  const profile = { ftp: 250, weightKg: 75, progressionLevels: { ...levels, threshold: 6 }, levelsFtp: 250 };
+  assert.equal(riderLevels(profile, { lost: 2 }).threshold, 4);
+  // A ramp test after the break measured a part of it: 5% less FTP is one level.
+  assert.equal(riderLevels({ ...profile, ftp: 237.5 }, { lost: 2 }).threshold, 5);
+  assert.equal(riderLevels({ ...profile, ftp: 225 }, { lost: 2 }).threshold, 6);
+  assert.ok(Object.values(riderLevels(profile, { lost: 4 })).every((level) => level >= 1));
+});
+
+test("counting all rides again also counts the breaks", () => {
+  const w = library.find((x) => kindOf(x) === "threshold" && x.level > 4);
+  const log = (dateLabel) => ({ dateLabel, seconds: w.durationSec, ftp: 250, avgWatts: 180, rpe: 7, minIntensityPct: 100 });
+  const profile = { ftp: 250, weightKg: 75 };
+  const once = recountLevels(profile, [{ log: log("2027-01-04"), workout: w }]);
+  assert.equal(once.levelsDay, "2027-01-04");
+  const easy = library.find((x) => !x.isKeyStress && x.durationMin >= 45);
+  const ride = { ...log("2027-02-15"), seconds: easy.durationSec };
+  const later = recountLevels(profile, [{ log: log("2027-01-04"), workout: w }, { log: ride, workout: easy }]);
+  assert.ok(later.progressionLevels.threshold < once.progressionLevels.threshold - 2);
+  assert.equal(later.levelsDay, "2027-02-15");
+});
+
+test("time off is kept in settings and in the account", () => {
+  const { after } = off(10, { ill: true });
+  const { plans, planMeta } = after;
+  const read = readSettings({ plans, planMeta, profile: { ftp: 250, levelsDay: "2027-01-30" } });
+  assert.deepEqual(read.planMeta, planMeta);
+  assert.equal(read.profile.levelsDay, "2027-01-30");
+  assert.equal(readSettings({ planMeta: { ...planMeta, timeOff: { ...planMeta.timeOff, from: "soon" } } }).planMeta.timeOff, undefined);
+  const long = { ...planMeta, config: { ...planMeta.config, totalWeeks: 40 } };
+  assert.equal(readSettings({ planMeta: long }).planMeta.config.totalWeeks, 40);
+  const items = toItems({ profile: {}, favorites: [], plans, planMeta, workouts: [], rides: [], space: null });
+  assert.deepEqual(fromItems(items, { profile: {}, favorites: [], plans: {}, planMeta: null, workouts: [], rides: [], space: null }).planMeta.timeOff, planMeta.timeOff);
+});
