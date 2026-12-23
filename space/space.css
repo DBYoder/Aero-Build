@@ -125,7 +125,7 @@
   z-index: 3;
   flex: none;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   background: #000;
 }
@@ -516,6 +516,78 @@
   color: var(--dim);
 }
 
+/* The atlas */
+.sp-scan p {
+  color: var(--dim);
+  font-size: 13px;
+}
+.sp-set {
+  padding: 16px 0 20px;
+}
+.sp-set + .sp-set,
+.sp-later-sets li {
+  border-top: 1px solid var(--line);
+}
+:is(.sp-set, .sp-later-sets) .sp-line > span {
+  flex: none;
+}
+:is(.sp-set, .sp-later-sets) h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sp-shown {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 124px;
+  padding: 10px 0;
+}
+.sp-shown h3 {
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.sp-shown p {
+  font-size: 15px;
+  line-height: 20px;
+}
+.sp-shown small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.sp-finds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 50px);
+  justify-content: space-between;
+  gap: 5px 4px;
+}
+.sp-finds > * {
+  border: 1px solid transparent;
+  box-sizing: content-box;
+}
+.sp-finds button {
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  background: none;
+}
+.sp-finds [aria-pressed="true"] {
+  border-color: var(--tint);
+}
+.sp-unknown {
+  filter: brightness(0) invert(0.17);
+}
+.sp-later-sets li {
+  padding: 14px 0;
+}
+.sp-later-sets h2 {
+  color: var(--dim);
+}
+
 .sp-how {
   width: 100%;
   height: 44px;
@@ -664,6 +736,26 @@ html[data-android]:has(.sp-banked) {
   padding: 8px 16px;
   margin: 0 -16px 2px;
   background: var(--card);
+}
+.sp-found {
+  flex-wrap: nowrap;
+}
+.sp-found p {
+  font-size: 14px;
+  line-height: 19px;
+}
+.sp-found h2 {
+  flex: none;
+}
+.sp-scanned {
+  min-height: 52px;
+  flex-wrap: nowrap;
+}
+.sp-scanned h2 {
+  flex: none;
+}
+.sp-scanned .sp-blocks {
+  flex: 1;
 }
 .sp-banked > .sp-acts {
   width: 100%;

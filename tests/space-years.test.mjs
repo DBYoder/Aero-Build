@@ -2,22 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { play, RIDERS, waits } from "./space-riders.mjs";
 
-// The goal is never more than 4 weeks without something new, for 3 years (156 weeks).
-// Today the game reaches as far as `lasts`, and riders with little time wait longer.
-// Whatever comes next has to make these numbers better, never worse.
-const NOW = {
-  "3 hours": { lasts: 58, wait: 6, waitAt80: 8 },
-  "5 hours": { lasts: 41, wait: 4, waitAt80: 4 },
-  "8 hours": { lasts: 32, wait: 4, waitAt80: 4 },
-  "12 hours": { lasts: 31, wait: 4, waitAt80: 4 },
-};
+// The goal: never more than 4 weeks without something new, for 3 years (156 weeks). The
+// atlas alone does that, so a change to it has to keep this true.
+const YEARS = 156;
+const WAIT = 4;
 
 for (const [name, rides] of Object.entries(RIDERS))
-  test(`The game keeps giving a rider with ${name} a week something new`, () => {
-    const { lasts, wait, waitAt80 } = NOW[name];
-    const all = waits(play(rides, 1, 80));
-    const most = waits(play(rides, 0.8, 80));
-    assert.ok(all.longest <= wait, `${all.longest} weeks without anything new, with every ride`);
-    assert.ok(most.longest <= waitAt80, `${most.longest} weeks without anything new, with 80% of the rides`);
-    assert.ok(all.last >= lasts, `the last new thing comes in week ${all.last}`);
-  });
+  for (const share of [1, 0.8, 0.5])
+    test(`The game gives a rider with ${name} a week something new for 3 years, with ${share * 100}% of the rides`, () => {
+      const news = play(rides, share, YEARS);
+      const { longest, last } = waits(news);
+      assert.ok(longest <= WAIT, `${longest} weeks without anything new`);
+      assert.ok(last > YEARS - WAIT, `the last new thing comes in week ${last}`);
+    });
+
+test("The big things keep coming too: ships, parts and stops", () => {
+  // Without the finds. Whatever comes next has to make these numbers better, never worse.
+  const NOW = { "3 hours": [58, 6], "5 hours": [41, 4], "8 hours": [32, 4], "12 hours": [31, 4] };
+  for (const [name, [lasts, wait]] of Object.entries(NOW)) {
+    const big = new Map([...play(RIDERS[name], 1, 80)].filter(([, names]) => names.some((n) => !n.startsWith("find-"))));
+    const { longest, last } = waits(big);
+    assert.ok(longest <= wait && last >= lasts, `${name}: ${longest} weeks at most, and the last one in week ${last}`);
+  }
+});

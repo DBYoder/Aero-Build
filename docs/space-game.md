@@ -34,7 +34,7 @@ The training plan comes first, so the rules follow it:
 
 Two years of simulated plans gave these times: the first part after 5 to 10 days, the first ship after 3 to 6 weeks, and the end of the trip after about a year with 3 to 5 hours a week.
 
-The goal is that nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` has simulated riders who play by the real rules, and the longest wait that each of them has today. A change may only make these numbers better.
+Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` proves it with simulated riders who play by the real rules, also when they skip half of their rides. The same file has the longest wait for the big things: ships, parts and stops. A change may only make these numbers better.
 
 ## The parts
 
@@ -46,6 +46,16 @@ The goal is that nobody waits longer than 4 weeks for something new, for 3 years
 | Habitat | Full weeks pay 15% more |
 | Shield | Miss one ride, and keep 25% of the bonus |
 | Comms | 15 alloy and 5 crystal in every week with a ride |
+
+## The atlas
+
+Planned rides also scan the sky. All of a week's rides together are one scan, and a full scan finds a real place: a moon, a comet, a star, a galaxy. There are 156, so they last three years of full weeks. Rides beyond the plan scan nothing.
+
+- `space/finds.mjs` has the 12 sets of 13 finds, each with a name and one fact. A fact is at most 65 characters, true, and not about a record that somebody could break next year.
+- `space/atlas.mjs` has the rule. The order is the same for everybody. A new set starts about every 12 finds, so about three are open at a time, and one is complete every three months.
+- Nothing of it is in the log book: it follows from the crystal that each ride was paid. So rides from before the atlas count, two devices agree, and no find is ever lost.
+- `space/art/finds.py` draws them, 48 by 48 pixels each, into `finds.png`. `finds.json` has their order there.
+- **Only add finds at the end of the order.** A new set gets the next `turn`, so nobody's atlas changes.
 
 ## How it's built
 

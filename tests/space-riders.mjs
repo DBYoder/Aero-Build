@@ -1,4 +1,5 @@
 // Simulated riders who play the space game for years, by its real rules.
+import { atlas } from "../space/atlas.mjs";
 import { blocked, build, PARTS, settle, SHIPS, shipState } from "../space/rules.mjs";
 import { dayKey } from "../training.mjs";
 
@@ -32,6 +33,7 @@ export function play(rides, share, weeks) {
   let book = {};
   let recent = [];
   const news = new Map();
+  let finds = 0;
   const note = (w, name) => news.set(w + 1, [...(news.get(w + 1) ?? []), name]);
   for (let w = 0; w < weeks; w++)
     for (let d = 0; d < 7; d++) {
@@ -49,6 +51,8 @@ export function play(rides, share, weeks) {
       const added = settle(book, { rides: recent, plans, planMeta: { dayMeta }, now, today: day });
       book = { ...book, ...added };
       for (const id of Object.keys(added)) if (id.startsWith("stop-")) note(w, id);
+      for (const find of atlas(book).found.slice(finds)) note(w, `find-${find.id}`);
+      finds = atlas(book).found.length;
       if (d < 6) continue;
       // On Sunday the rider builds everything that they can pay for.
       let state = shipState(book, now);

@@ -1,6 +1,8 @@
 // The drawings: one sheet for everything small, and two pictures of each ship. In the
 // second one the flames are different, and they take turns.
 import React from "react";
+import findNames from "./art/finds.json";
+import finds from "./art/finds.png";
 import haulerA from "./art/hauler-a.png";
 import haulerB from "./art/hauler-b.png";
 import planeA from "./art/plane-a.png";
@@ -80,6 +82,24 @@ export function Art({ name, size = 1, label, className = "", style }) {
           animationTimingFunction: `steps(${frames})`,
         }),
         ...style,
+      }}
+    />
+  );
+}
+
+/** A find of the atlas. They have a sheet of their own, 13 in a row. */
+export function Find({ id, size = 1, className = "" }) {
+  const [side, across, i] = [48 * size, 13, findNames.indexOf(id)];
+  return (
+    <span
+      className={"sp-art " + className}
+      aria-hidden
+      style={{
+        width: side,
+        height: side,
+        backgroundImage: `url(${finds})`,
+        backgroundSize: `${side * across}px auto`,
+        backgroundPosition: `${-(i % across) * side}px ${-Math.floor(i / across) * side}px`,
       }}
     />
   );

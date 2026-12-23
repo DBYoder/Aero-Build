@@ -2,17 +2,23 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { android, haptic } from "../platform.mjs";
-import { Art, artSize, Blocks, count, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { Art, artSize, Blocks, count, Find, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { atlas, FINDS, scanned } from "./atlas.mjs";
+import { SETS } from "./finds.mjs";
 import { patches } from "./patches.mjs";
 import { blocked, PARTS, price, shipState, SHIPS, STOPS, weekState } from "./rules.mjs";
 import "./space.css";
 
 export const the = (stop) => (["moon", "belt", "oort"].includes(stop.id) ? "the " : "") + stop.name;
-const shortDate = (at) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const shortDate = (at) => {
+  const year = new Date(at).getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year });
+};
 
 export const PAGES = [
   ["ship", "Ship"],
   ["trip", "Trip"],
+  ["atlas", "Atlas"],
   ["stores", "Stores"],
   ["patches", "Patches"],
 ];
@@ -22,9 +28,11 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
+  const sky = useMemo(() => atlas(book), [book]);
   const aside = {
     ship: "Level " + state.level,
     trip: `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
+    atlas: `${sky.found.length} of ${FINDS.length}`,
     stores: "",
     patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
   };
@@ -56,6 +64,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {android && tabs}
       {page === "ship" && <Yard state={state} onBuild={space.build} />}
       {page === "trip" && <Trip state={state} book={book} />}
+      {page === "atlas" && <Atlas sky={sky} />}
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
@@ -449,8 +458,74 @@ function Patches({ list }) {
   );
 }
 
+/** Everything that the rides have found: first the sets that still miss some, the one with
+ * the newest find on top. Sets that haven't started are only a line. */
+function Atlas({ sky: { found, all, part } }) {
+  // The find that is shown large, for each set. At first that's the latest one.
+  const [picked, setPicked] = useState({});
+  const has = new Map(found.map((find) => [find.id, find]));
+  const sets = SETS.map((set) => {
+    const finds = found.filter((find) => find.set === set.id);
+    return { ...set, latest: finds.at(-1), count: finds.length, full: finds.length === set.finds.length };
+  });
+  const started = sets.filter((set) => set.latest).sort((a, b) => a.full - b.full || b.latest.turn - a.latest.turn);
+  return (
+    <div className="sp-page sp-atlas">
+      <div className="sp-card sp-scan">
+        <div className="sp-line">
+          <h2>{all ? "You found them all" : "Next find"}</h2>
+          {!all && <span className="sp-num">{Math.floor(part * 100 + 1e-6)}%</span>}
+        </div>
+        <Blocks part={part} label={`${Math.round(part * 100)}%`} />
+        {!all && <p>A full week finds one.</p>}
+      </div>
+      {started.map((set) => {
+        const shown = has.get(picked[set.id]) ?? set.latest;
+        return (
+          <section key={set.id} className="sp-set" aria-label={set.name}>
+            <div className="sp-line">
+              <h2>{set.name}</h2>
+              <span>{set.full ? "Complete" : `${set.count} of ${set.finds.length}`}</span>
+            </div>
+            <div className="sp-shown" aria-live="polite">
+              <Find id={shown.id} size={2} />
+              <div>
+                <h3>{shown.name}</h3>
+                <p>{shown.fact}</p>
+                <small>{shortDate(shown.at)}</small>
+              </div>
+            </div>
+            <div className="sp-finds">
+              {set.finds.map(([id, name]) =>
+                has.has(id) ? (
+                  <button key={id} type="button" aria-label={name} title={name} aria-pressed={id === shown.id} onClick={() => setPicked({ ...picked, [set.id]: id })}>
+                    <Find id={id} />
+                  </button>
+                ) : (
+                  <Find key={id} id={id} className="sp-unknown" />
+                ),
+              )}
+            </div>
+          </section>
+        );
+      })}
+      <ul className="sp-later-sets">
+        {sets
+          .filter((set) => !set.latest)
+          .map((set) => (
+            <li key={set.id} className="sp-line">
+              <h2>{set.name}</h2>
+              <span>{set.finds.length} finds</span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, book, onShip, onDetails }) {
+  const scan = useMemo(() => scanned(book, added), [book, added]);
   const ride = added["ride-" + log.id];
   const bonus = Object.entries(added).find(([id]) => id.startsWith("week-"))?.[1];
   const crate = Object.entries(added).find(([id]) => id.startsWith("crate-"))?.[1];
@@ -485,6 +560,16 @@ export function RideBanked({ log, added, note, week, onShip, onDetails }) {
           <Art name="pedaling" size={3} className="sp-loop" />
         </div>
         <div>
+          {scan.news.map((find) => (
+            <div className="sp-extra sp-found" key={find.id}>
+              <Find id={find.id} size={1.5} />
+              <div>
+                <h2>Found {find.name}</h2>
+                <p>{find.fact}</p>
+              </div>
+            </div>
+          ))}
+          {scan.full.map((set) => extra(<Art name="cheering" />, `Set complete: ${set.name}`, {}))}
           {row("fuel", "Fuel", "Zones 1 and 2")}
           {row("alloy", "Alloy", "Zone 3 and up")}
           {row(
@@ -497,6 +582,12 @@ export function RideBanked({ log, added, note, week, onShip, onDetails }) {
           {bonus && extra(<Art name="cheering" />, bonus.easy ? "Easy week done" : "Full week", bonus)}
           {crate && extra(<Art name="crate" />, "Supply crate", crate)}
           {arrived.map((stop) => extra(<Art name={stop.id} size={0.4} />, "Reached " + the(stop), stop))}
+          {!scan.news.length && !scan.all && ride.crystal > 0 && (
+            <div className="sp-extra sp-scanned">
+              <h2>Next find</h2>
+              <Blocks part={scan.part} of={12} label={`${Math.round(scan.part * 100)}%`} />
+            </div>
+          )}
           {!bonus && <Week week={week} />}
         </div>
       </div>
