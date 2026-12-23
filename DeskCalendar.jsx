@@ -6,7 +6,7 @@ import { ZONES } from "./IntervalProfileChart";
 import { addDaysStr } from "./planner.mjs";
 import { causeText } from "./MobileDialogs.jsx";
 import { feltText } from "./StartSurvey.jsx";
-import { findWorkout, rideKcal } from "./training.mjs";
+import { findWorkout, rideKcal, workoutKcal } from "./training.mjs";
 
 const weekday = (key) => (new Date(key + "T12:00:00").getDay() + 6) % 7; // From Monday
 export const monday = (key) => addDaysStr(key, -weekday(key));
@@ -345,7 +345,7 @@ export default function DeskCalendar({
                               {name} {done && <Check size={15} strokeWidth={3} />}
                             </span>
                             <span className="sub">{d.plan ? span(d.plan.durationMin) : seconds ? minutes(seconds) : ""}</span>
-                            {d.plan && <span className="sub amount">{d.plan.tss} TSS</span>}
+                            {d.plan && <span className="sub amount">{workoutKcal(d.plan, ftp)} kcal</span>}
                           </>
                         ) : (
                           <span className="sub">Rest</span>

@@ -13,7 +13,7 @@ import { api, recordings } from "./services.mjs";
 import { InputPanel, MediaPanel } from "./DeskControls.jsx";
 import { SensorPanel } from "./DeskDevices.jsx";
 import { readiness } from "./Devices";
-import { rideSummary, stepAt, targetPower } from "./training.mjs";
+import { rideKcal, rideSummary, stepAt, targetPower } from "./training.mjs";
 
 // The app never advances ride time by wall-clock catch-up. Each second needs fresh
 // readings and an acknowledged heartbeat. Commands and checkpoints are ordered.
@@ -294,6 +294,10 @@ export function useRide({
     tracePoints,
     releasing,
     displayed,
+    // As the summary after the ride: none without power for every second.
+    kcal: samples.every((row) => Number.isFinite(row[1]))
+      ? rideKcal(Math.round(samples.reduce((sum, row) => sum + row[1], 0) / (samples.length || 1)), samples.length)
+      : null,
     tenSecondPower: isPlaying && windowSize !== 10 ? means[10] : null,
     hasPoints: !!samples.length,
     toggle: () => (s.running ? release(false) : begin()),

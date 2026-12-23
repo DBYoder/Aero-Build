@@ -40,7 +40,7 @@ function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedul
       <p style={{ color: zone.color }}>{zone.name}</p>
       <h2>{workout.name}</h2>
       <p className="menu-note">
-        {workout.durationMin} min • {workout.tss} TSS • {workoutKcal(workout, ftp, coach.intensityScale)} kcal • Level{" "}
+        {workout.durationMin} min • {workoutKcal(workout, ftp, coach.intensityScale)} kcal • Level{" "}
         {workout.level}
         {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
       </p>

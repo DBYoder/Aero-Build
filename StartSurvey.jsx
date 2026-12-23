@@ -8,6 +8,7 @@ import { Row } from "./Menu.jsx";
 import { haptic, android } from "./platform.mjs";
 import { coaches } from "./Providers";
 import { coachQuery, isTest, libraryId } from "./search.mjs";
+import { workoutKcal } from "./training.mjs";
 
 const answers = [
   ["great", "Great", Smile],
@@ -31,11 +32,11 @@ const Frame = ({ onClose, children }) =>
   );
 
 const name = (w) => (android ? w.name : title(w));
-const facts = (w) => `${w.durationMin} min • ${w.tss} TSS`;
+const facts = (w, ftp) => `${w.durationMin} min • ${workoutKcal(w, ftp)} kcal`;
 
 /** `coach` is the connected AI provider, or nothing. `suggest` finds a workout
  * for a query, and `onStart` gets the feeling and what changes in the session. */
-export default function StartSurvey({ session, coach, suggest, onStart, onClose }) {
+export default function StartSurvey({ session, ftp, coach, suggest, onStart, onClose }) {
   const { workout } = session;
   const [feeling, setFeeling] = useState("");
   const [note, setNote] = useState("");
@@ -99,7 +100,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
         <div className="menu-rows">
           {!test && <Row label={`Ride at ${scaled}%`} note="Same workout, less power" onClick={() => onStart(feeling, { scale: scaled })} />}
           {easier && (
-            <Row label={name(easier)} note={"Easier • " + facts(easier)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
+            <Row label={name(easier)} note={"Easier • " + facts(easier, ftp)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
           )}
           <Row
             label={test ? "Do the test anyway" : "Ride as planned"}
@@ -139,7 +140,7 @@ export default function StartSurvey({ session, coach, suggest, onStart, onClose 
           {idea && (
             <Row
               label={name(idea.workout)}
-              note={"Suggested • " + facts(idea.workout)}
+              note={"Suggested • " + facts(idea.workout, ftp)}
               onClick={() => onStart(feeling || (idea.tired ? "tired" : ""), { workout: idea.workout, scale: 100 })}
             />
           )}

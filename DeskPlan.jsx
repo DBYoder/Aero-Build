@@ -6,7 +6,7 @@ import { Choice, Field, Row, WeightField } from "./Menu.jsx";
 import { bases, everyWeeks, PHASES, ReplaceField, weekLabel } from "./PlanFields.jsx";
 import PlanSetup from "./PlanSetup.jsx";
 import { DISCIPLINES } from "./planner.mjs";
-import { findWorkout } from "./training.mjs";
+import { findWorkout, workoutKcal } from "./training.mjs";
 import { usePlan } from "./usePlan.js";
 
 const EASY = "#7b8493";
@@ -15,7 +15,7 @@ const colorOf = (week) => (isEasy(week) ? EASY : PHASES.find(([name]) => name ==
 const daysFrom = (start, day) => Math.round((Date.parse(day) - Date.parse(start)) / 86400000);
 const HEIGHT = 128; // Of the highest bar
 
-function Overview({ weeks, current, openDay }) {
+function Overview({ weeks, current, ftp, openDay }) {
   const [week, setWeek] = useState(Math.min(weeks.length, Math.max(1, current || 1)));
   const top = Math.max(1, ...weeks.map((w) => w.totalTss));
   const shown = weeks[week - 1];
@@ -85,7 +85,7 @@ function Overview({ weeks, current, openDay }) {
                   </span>
                   <span className="grow">{title(w)}</span>
                   <span className="sub">{span(w.durationMin)}</span>
-                  <span className="sub amount">{w.tss} TSS</span>
+                  <span className="sub amount">{workoutKcal(w, ftp)} kcal</span>
                 </>
               );
               return (
@@ -131,7 +131,7 @@ function weeksOf({ config, dayMeta }, plans, library) {
   return weeks;
 }
 
-function Current({ meta, plans, library, today, onEdit, onNew, openDay }) {
+function Current({ meta, plans, library, ftp, today, onEdit, onNew, openDay }) {
   const { config } = meta;
   const weeks = useMemo(() => weeksOf(meta, plans, library), [meta, plans, library]);
   const passed = daysFrom(config.startDate, today);
@@ -162,7 +162,7 @@ function Current({ meta, plans, library, today, onEdit, onNew, openDay }) {
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <Overview weeks={weeks} current={current} openDay={openDay} />
+      <Overview weeks={weeks} current={current} ftp={ftp} openDay={openDay} />
     </>
   );
 }
@@ -248,6 +248,7 @@ export default function DeskPlan({ today, openDay, ...props }) {
         meta={meta}
         plans={props.plans}
         library={props.library}
+        ftp={props.profile.ftp}
         today={today}
         onEdit={() => setEditing("edit")}
         onNew={() => setEditing("new")}

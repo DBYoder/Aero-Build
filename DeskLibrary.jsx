@@ -6,6 +6,7 @@ import { Bars, Connected, Facts, Head, Item, longDay, onDay, Popover, Tabs, titl
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { stimulusLabel } from "./search.mjs";
+import { workoutKcal } from "./training.mjs";
 
 const any = (text) => (text === "Off" ? "Any" : text);
 const SORTS = [
@@ -337,7 +338,7 @@ export default function DeskLibrary({
                 <b title={w.name}>{title(w)}</b>
                 <Bars intervals={w.intervals} />
                 <small>
-                  {w.durationMin} min · {w.tss} TSS · Level {w.level}
+                  {w.durationMin} min · {workoutKcal(w, ftp)} kcal · Level {w.level}
                 </small>
               </button>
             ))}

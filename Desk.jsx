@@ -230,13 +230,12 @@ export const Bars = React.memo(function Bars({ intervals }) {
   );
 });
 
-/** The three numbers that every workout shows. */
+/** The two numbers that every workout shows. */
 export const Facts = ({ workout: w, ftp, scale, large }) => (
   <Numbers
     large={large}
     rows={[
       [w.durationMin, "min"],
-      [w.tss, "TSS"],
       [workoutKcal(w, ftp, scale), "kcal"],
     ]}
   />

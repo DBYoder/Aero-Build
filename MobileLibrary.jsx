@@ -30,7 +30,7 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
       <h3>{w.name}</h3>
       <p className="menu-note">
         <i className="zone-dot" style={{ background: zone.color }} />
-        {w.durationMin} min • {w.tss} TSS • {workoutKcal(w, ftp)} kcal • Level {w.level}
+        {w.durationMin} min • {workoutKcal(w, ftp)} kcal • Level {w.level}
       </p>
       <IntervalProfileChart intervals={w.intervals} ftp={ftp} height={70} mode="compact" />
       <div className="card-actions">

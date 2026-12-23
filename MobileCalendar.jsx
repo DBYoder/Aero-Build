@@ -60,7 +60,7 @@ export default function MobileCalendar({
         <span className="menu-text">
           <span className="menu-label">{plan.name}</span>
           <span className="menu-note">
-            {plan.durationMin} min • {plan.tss} TSS
+            {plan.durationMin} min • {workoutKcal(plan, ftp)} kcal
           </span>
         </span>
         <ChevronRight size={18} className="menu-more" />
@@ -195,7 +195,7 @@ export default function MobileCalendar({
         >
           <p className="menu-note">
             {format(open, { weekday: "long", month: "short", day: "numeric" })} • {openDay.plan.durationMin} min •{" "}
-            {openDay.plan.tss} TSS • {workoutKcal(openDay.plan, ftp)} kcal
+            {workoutKcal(openDay.plan, ftp)} kcal
           </p>
           <IntervalProfileChart intervals={openDay.plan.intervals} ftp={ftp} height={120} mode="full" />
           <div className="menu-rows">

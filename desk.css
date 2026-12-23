@@ -1240,6 +1240,15 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.ride-box .kcal {
+  display: block;
+}
+.ride-box .kcal strong {
+  color: var(--text);
+  font-size: clamp(22px, 2.2vw, 36px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .ride-box > b.hours {
   font-size: clamp(34px, 4vw, 66px);
 }

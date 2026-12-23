@@ -1169,6 +1169,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       {asking && (
         <StartSurvey
           session={asking}
+          ftp={profile.ftp}
           coach={aiOn && provider.ready && provider}
           suggest={(query) => {
             const { primaryId } = findWorkouts(query);

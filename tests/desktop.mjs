@@ -804,6 +804,9 @@ try {
   await clickWait(w, "Pause");
   await w.waitForTimeout(1200);
   await shot("ride");
+  const onRide = await w.locator(".ride-frame").innerText();
+  assert.match(onRide, /\d+ kcal/);
+  assert.doesNotMatch(onRide, /km\/h|mph/);
   await key("Tab", ["shift"]);
   await clickWait(w, "Plex Control");
   assert.equal(

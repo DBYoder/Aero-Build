@@ -8,7 +8,6 @@ import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
 import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
-import { speed } from "./services.mjs";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -142,12 +141,7 @@ export default function MobileRide({
           unit="rpm"
           color="#22d3ee"
         />
-        <Tile
-          label="Speed"
-          value={speed(state.kph, profile.imperial)}
-          unit={profile.imperial ? "mph" : "km/h"}
-          color="#a5b4fc"
-        />
+        <Tile label="Calories" value={ride.kcal ?? "–"} unit="kcal" color="#a5b4fc" />
       </section>
 
       <section className="ride-chart">
