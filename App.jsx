@@ -235,12 +235,12 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [libSort, setLibSort] = useState("recommended");
   useBack(!!alternativeView && activeTab === "library", () => setAlternativeView(null));
   const [scheduleModalWorkout, setScheduleModalWorkout] = useState(null);
-  const [moveFrom, setMoveFrom] = useState(""); // Desktop: the day of a planned ride that moves.
+  const [moveFrom, setMoveFrom] = useState(""); // The day of a planned ride that moves.
   function openSchedule(workout, from = "") {
     setMoveFrom(from);
     setScheduleModalWorkout(workout);
   }
-  // Desktop: another ride for today. A plan keeps it, and remembers what it replaced.
+  // Another ride for today. A plan keeps it, and remembers what it replaced.
   const [chosen, setChosen] = useState(null);
   const [replaced, setReplaced] = useRemembered("replaced", null);
   const [rideAnyway, setRideAnyway] = useState("");
@@ -715,11 +715,6 @@ function AeroTrainerApp({ notice, onRestore }) {
     setPlans((old) => ({ ...old, [key]: workout.id }));
     showToast("Added to " + shortDay(key));
   }
-  function swapPlanned() {
-    const red = trafficLight.state === "RED";
-    setPlans((old) => ({ ...old, [today]: red ? "w-z1-rec-30" : "w-z2-flush-45" }));
-    showToast(`Swapped today to ${red ? "Active Recovery Spin" : "Aerobic Flush 45"}`);
-  }
   function movePlan(from, to, workout) {
     const next = movePlanned(plans, planMeta, from, to, workout.id);
     setPlans(next.plans);
@@ -1056,15 +1051,15 @@ function AeroTrainerApp({ notice, onRestore }) {
     libZones.length +
     [source, libFavOnly, onlyMatches, libSort !== "recommended"].filter(Boolean).length;
 
-  /** Desktop: another ride for today. A plan keeps it, and what it had can come back. */
+  /** Another ride for today. A plan keeps it, and what it had can come back. */
   function rideToday(workout) {
     if (!todayPlannedWorkout) return setChosen({ day: today, id: workout.id });
     const first = replaced?.day === today ? replaced.id : plans[today];
     setReplaced(first === workout.id ? null : { day: today, id: first });
     setPlans((old) => ({ ...old, [today]: workout.id }));
   }
-  /** What the desktop's Today shows: the plan, the rider's choice, or a suggestion. */
-  function deskToday() {
+  /** The ride of today in both apps: from the plan, the rider's choice, or a suggestion. */
+  function rideOfToday() {
     const find = (id) => findWorkout(CALENDAR_LIBRARY, id);
     const planned = todayPlannedWorkout;
     const own = !planned && chosen?.day === today && find(chosen.id);
@@ -1074,7 +1069,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       .sort()[0];
     const rest =
       !planned && !own && !ridden && !!coming && planMeta.config?.startDate <= today && rideAnyway !== today;
-    const workout = rest ? null : planned || own || (ridden && find(ridden.workoutId)) || primaryWorkout;
+    const fixed = planned || own || (ridden && find(ridden.workoutId));
+    const workout = rest ? null : fixed || primaryWorkout;
     const done = !!workout && ridden?.workoutId === workout.id;
     const meta = planned && planMeta?.dayMeta?.[today];
     const { state, brief } = trafficLight;
@@ -1108,14 +1104,10 @@ function AeroTrainerApp({ notice, onRestore }) {
               run: () => setOverride(coachRec.recovery ? { pref, loadState } : null),
             }
           : null;
-    const action = (label, run, main) => (
-      <button type="button" className={"btn" + (main ? " main" : "")} onClick={run}>
-        {label}
-      </button>
-    );
+    const scale = workout?.id === primaryWorkout?.id && !planned ? coachRec.intensityScale : 100;
     return {
-      today,
       workout,
+      suggested: !rest && !fixed,
       rest,
       kicker: done
         ? "Done today"
@@ -1134,6 +1126,35 @@ function AeroTrainerApp({ notice, onRestore }) {
       options,
       hint,
       next: rest && { key: coming, workout: find(plans[coming]) },
+      scale,
+      onStart: () => launch({ workout, scale }),
+      onUse: rideToday,
+      onLibrary: () => {
+        setCalendarAt(null);
+        clearFilters();
+        setActiveTab("library");
+        setAddTo(today);
+      },
+      onMove: () => openSchedule(workout, today),
+      onSkip: () => {
+        setReplaced(null);
+        setPlans((old) => ({ ...old, [today]: null }));
+      },
+      onSchedule: () => openSchedule(workout),
+    };
+  }
+  /** The rest of the desktop's Today. */
+  function deskToday() {
+    const find = (id) => findWorkout(CALENDAR_LIBRARY, id);
+    const planned = todayPlannedWorkout;
+    const action = (label, run, main) => (
+      <button type="button" className={"btn" + (main ? " main" : "")} onClick={run}>
+        {label}
+      </button>
+    );
+    return {
+      ...rideOfToday(),
+      today,
       ftp: profile.ftp,
       plex: hw.desktop.config?.plexEnabled === false ? null : !!hw.desktop.config?.autoOpen,
       onPlex: (autoOpen) => hw.configure({ autoOpen }),
@@ -1224,21 +1245,6 @@ function AeroTrainerApp({ notice, onRestore }) {
           )}
         </>
       ),
-      onStart: () =>
-        launch({ workout, scale: workout.id === primaryWorkout?.id && !planned ? coachRec.intensityScale : 100 }),
-      onUse: rideToday,
-      onLibrary: () => {
-        setCalendarAt(null);
-        clearFilters();
-        setActiveTab("library");
-        setAddTo(today);
-      },
-      onMove: () => openSchedule(workout, today),
-      onSkip: () => {
-        setReplaced(null);
-        setPlans((old) => ({ ...old, [today]: null }));
-      },
-      onSchedule: () => openSchedule(workout),
       onRideAnyway: () => setRideAnyway(today),
       onPlan: () => setActiveTab("planner"),
     };
@@ -1616,21 +1622,18 @@ function AeroTrainerApp({ notice, onRestore }) {
           )}
           {activeTab === "today" && (
             <MobileToday
+              ride={rideOfToday()}
               coach={coachRec}
-              workout={primaryWorkout}
+              suggestion={primaryWorkout}
               backup={backupWorkout}
               profile={profile}
               mode={modes[hardware.route.mode]}
-              onStart={() =>
-                launch({ workout: primaryWorkout, scale: coachRec.intensityScale })
-              }
               onSwap={() => setSwap(!swap)}
-              onSchedule={() => setScheduleModalWorkout(primaryWorkout)}
               onMatches={() => {
                 clearFilters(true);
                 setActiveTab("library");
               }}
-              onAlternatives={() => findAlternatives(primaryWorkout)}
+              onAlternatives={findAlternatives}
               onOverride={() => {
                 setOverride(coachRec.recovery ? { pref, loadState } : null);
                 setSwap(false);
@@ -1640,11 +1643,6 @@ function AeroTrainerApp({ notice, onRestore }) {
               onAdjust={adjustCoach}
               load={intervalsOn && loadState}
               light={trafficLight}
-              planned={todayPlannedWorkout}
-              onStartPlanned={() =>
-                launch({ workout: todayPlannedWorkout, scale: 100 })
-              }
-              onEasier={swapPlanned}
               hasPlan={!!planMeta}
               onPlan={() => setActiveTab("planner")}
               offerIntervals={intervalsOn && !intervalsApiKey}
@@ -1722,10 +1720,11 @@ function AeroTrainerApp({ notice, onRestore }) {
               addTo={addTo}
               onCancelAdd={() => setAddTo("")}
               onAdd={(workout) => {
-                scheduleOn(addTo, workout);
-                setActiveTab("calendar");
+                if (addTo === today && todayPlannedWorkout) rideToday(workout);
+                else scheduleOn(addTo, workout);
+                setActiveTab(addTo === today ? "today" : "calendar");
               }}
-              onSchedule={setScheduleModalWorkout}
+              onSchedule={(workout) => openSchedule(workout)}
             />
           )}
           {activeTab === "calendar" && (
@@ -1807,12 +1806,14 @@ function AeroTrainerApp({ notice, onRestore }) {
       {scheduleModalWorkout && (
         <ScheduleSheet
           workout={scheduleModalWorkout}
+          from={moveFrom}
           today={today}
           plans={plans}
           library={CALENDAR_LIBRARY}
           onClose={() => setScheduleModalWorkout(null)}
           onAdd={(key) => {
-            scheduleOn(key, scheduleModalWorkout);
+            if (moveFrom) movePlan(moveFrom, key, scheduleModalWorkout);
+            else scheduleOn(key, scheduleModalWorkout);
             setScheduleModalWorkout(null);
           }}
         />

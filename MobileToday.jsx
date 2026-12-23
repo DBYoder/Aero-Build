@@ -1,6 +1,9 @@
-// The Today screen of the Android app: one workout, then ways to change it.
-import React from "react";
-import { CalendarPlus, Play, Shuffle } from "lucide-react";
+// The Today screen of the Android app: the ride of today, then ways to change it. A
+// planned ride gets the room. A suggestion only has it on a day without one.
+import React, { useState } from "react";
+import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
+import { Sheet } from "./AndroidShell";
+import { onDay } from "./Desk.jsx";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
 import { COLORS } from "./space/colors.js";
@@ -35,20 +38,24 @@ function Chips({ label, options, value, onSelect }) {
   );
 }
 
-function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedule }) {
+function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
+  const { workout, planned, original, suggested, done, scale } = ride;
   const zone = ZONES[workout.zone];
   const space = useSpaceOn();
-  const kcal = workoutKcal(workout, ftp, coach.intensityScale);
+  const kcal = workoutKcal(workout, ftp, scale);
   const facts = [
     [workout.durationMin, "min"],
     [workout.tss, "TSS"],
     [kcal, "kcal"],
     [workout.level, "level"],
-    coach.intensityScale !== 100 && [coach.intensityScale + "%", "power"],
+    scale !== 100 && [scale + "%", "power"],
   ].filter(Boolean);
   return (
     <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
-      <p style={{ color: zone.color }}>{zone.name}</p>
+      <p style={{ color: zone.color }}>
+        {done && <Check size={16} strokeWidth={3} aria-hidden="true" />}
+        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Your choice"} • {zone.name}
+      </p>
       <h2>{workout.name}</h2>
       {space ? (
         <p className="hero-facts">
@@ -61,43 +68,94 @@ function Workout({ workout, backup, coach, ftp, mode, onStart, onSwap, onSchedul
       ) : (
         <p className="menu-note">
           {workout.durationMin} min • {workout.tss} TSS • {kcal} kcal • Level {workout.level}
-          {coach.intensityScale !== 100 && ` • ${coach.intensityScale}%`}
+          {scale !== 100 && ` • ${scale}%`}
         </p>
       )}
       <IntervalProfileChart
         intervals={workout.intervals}
         ftp={ftp}
-        intensityScale={coach.intensityScale}
+        intensityScale={scale}
         height={130}
         className="hero-chart"
         mode="full"
       />
       <div className="today-actions">
-        <button type="button" className="today-start" onClick={onStart}>
-          <Play size={20} fill="currentColor" /> Start • {mode}
+        <button type="button" className="today-start" onClick={ride.onStart}>
+          <Play size={20} fill="currentColor" /> {done ? "Ride again" : `Start • ${mode}`}
         </button>
-        {backup && (
-          <button type="button" className="round-button" aria-label={"Swap for " + backup.name} onClick={onSwap}>
+        {!suggested ? (
+          <button type="button" className="round-button" aria-label="Change workout" onClick={onChange}>
             <Shuffle size={20} />
           </button>
+        ) : (
+          backup && (
+            <button type="button" className="round-button" aria-label={"Swap for " + backup.name} onClick={onSwap}>
+              <Shuffle size={20} />
+            </button>
+          )
         )}
-        <button type="button" className="round-button" aria-label="Schedule" onClick={onSchedule}>
-          <CalendarPlus size={20} />
-        </button>
+        {suggested && (
+          <button type="button" className="round-button" aria-label="Schedule" onClick={ride.onSchedule}>
+            <CalendarPlus size={20} />
+          </button>
+        )}
       </div>
     </section>
   );
 }
 
+function RestDay({ kicker, next }) {
+  return (
+    <section className="today-hero today-rest">
+      <p>{kicker}</p>
+      <h2>Rest day</h2>
+      <p className="menu-note">
+        Next: {onDay(next.key, { weekday: "long" })} • {next.workout.name}
+      </p>
+    </section>
+  );
+}
+
+/** Another workout for today, or another day for this one. */
+function ChangeSheet({ ride, onAlternatives, onClose }) {
+  const { workout, original, planned } = ride;
+  const pick = (work) => () => {
+    onClose();
+    work();
+  };
+  const minutes = (w) => `${w.durationMin} min • Level ${w.level}`;
+  return (
+    <Sheet label="Change workout" onClose={onClose}>
+      <div className="menu-rows">
+        {original && <Row label={original.name} note={`Planned • ${minutes(original)}`} onClick={pick(() => ride.onUse(original))} />}
+        {ride.options().map(([note, w]) => (
+          <Row key={w.id} label={w.name} note={`${note.replace(/\.$/, "")} • ${minutes(w)}`} onClick={pick(() => ride.onUse(w))} />
+        ))}
+        <Row label="Similar workouts" onClick={pick(() => onAlternatives(workout))} />
+        <Row label="Choose from Library" onClick={pick(ride.onLibrary)} />
+      </div>
+      <div className="menu-rows">
+        {planned ? (
+          <>
+            <Row label="Move to another day" onClick={pick(ride.onMove)} />
+            <Row label="Skip today" tone="danger" onClick={pick(ride.onSkip)} />
+          </>
+        ) : (
+          <Row label="Schedule" onClick={pick(ride.onSchedule)} />
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 export default function MobileToday({
+  ride,
   coach,
-  workout,
+  suggestion,
   backup,
   profile,
   mode,
-  onStart,
   onSwap,
-  onSchedule,
   onMatches,
   onAlternatives,
   onOverride,
@@ -106,9 +164,6 @@ export default function MobileToday({
   onAdjust,
   load,
   light,
-  planned,
-  onStartPlanned,
-  onEasier,
   hasPlan,
   onPlan,
   offerIntervals,
@@ -139,21 +194,12 @@ export default function MobileToday({
     ["HRV", load.hrv],
     ["Rest HR", load.rhr],
   ].filter(([, value]) => value !== "—");
-  const tired = planned?.isKeyStress && light.state !== "GREEN";
+  const { workout, suggested, rest, planned, hint } = ride;
+  const [changing, setChanging] = useState(false);
 
   return (
     <div className="menus menus-wide">
       <div className="menus">
-        {planned && (
-          <div className="menu-rows">
-            <Row label={planned.name} note={`Planned today • ${planned.durationMin} min`}>
-              <button type="button" className="menu-action" onClick={onStartPlanned}>
-                Start
-              </button>
-            </Row>
-            {tired && <Row label="Swap for an easy ride" note={ready} onClick={onEasier} />}
-          </div>
-        )}
         {findFtp && (
           <div className="menu-rows">
             <Row label="Find your FTP" note={`Aero uses ${profile.ftp} W for now`} />
@@ -217,22 +263,30 @@ export default function MobileToday({
         )}
         {workout ? (
           <Workout
-            workout={workout}
+            ride={ride}
             backup={backup}
-            coach={coach}
             ftp={profile.ftp}
             mode={mode}
-            onStart={onStart}
             onSwap={onSwap}
-            onSchedule={onSchedule}
+            onChange={() => setChanging(true)}
           />
+        ) : rest ? (
+          <RestDay kicker={ride.kicker} next={ride.next} />
         ) : (
           <p className="menu-status">No workout fits. Change the time or focus.</p>
         )}
+        {planned && hint && (
+          <div className="menu-rows">
+            <Row label={hint.label} note={hint.text} onClick={hint.run} />
+          </div>
+        )}
       </div>
+      {changing && workout && (
+        <ChangeSheet ride={ride} onAlternatives={onAlternatives} onClose={() => setChanging(false)} />
+      )}
 
       <div className="menus">
-        <div className="menu-rows">
+        <Group title={suggested || (!rest && !workout) ? undefined : "Something else"}>
           <Chips
             label="Time"
             options={times.map((t) => [t, t === "Any" ? t : t.slice(0, -1) + " min"])}
@@ -240,12 +294,19 @@ export default function MobileToday({
             onSelect={(id) => onAdjust("time", id)}
           />
           <Chips label="Focus" options={focuses} value={focus} onSelect={(id) => onAdjust("focus", id)} />
+          {!suggested && suggestion && suggestion.id !== workout?.id && (
+            <Row label={suggestion.name} note={`${ZONES[suggestion.zone].name} • Level ${suggestion.level}`}>
+              <button type="button" className="menu-action" onClick={() => ride.onUse(suggestion)}>
+                Choose
+              </button>
+            </Row>
+          )}
           <Row
             label={coach.matches.length + (coach.matches.length === 1 ? " match" : " matches")}
             note={coach.summary}
             onClick={onMatches}
           />
-          {workout && <Row label="Similar workouts" onClick={onAlternatives} />}
+          {suggested && <Row label="Similar workouts" onClick={() => onAlternatives(workout)} />}
           {coach.reason && (
             <Row
               label={coach.recovery ? "Easier ride suggested" : "Suggestion ignored"}
@@ -253,7 +314,7 @@ export default function MobileToday({
               onClick={onOverride}
             />
           )}
-        </div>
+        </Group>
         <Group title={load ? "You today" : "Plan"}>
           {load && (
             <Row label={ready} note={light.brief}>

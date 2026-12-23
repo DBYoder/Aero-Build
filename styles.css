@@ -1360,8 +1360,17 @@ html[data-android] .switch:checked {
   background: #12171f;
 }
 .today-hero > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
   font-weight: 600;
+}
+.today-rest {
+  border-color: #ffffff1f;
+}
+.today-rest > p:first-child {
+  color: #a3b0c2;
 }
 .today-hero h2 {
   font-size: 24px;

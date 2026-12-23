@@ -10,16 +10,17 @@ import { findWorkout, rideKcal } from "./training.mjs";
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-export function ScheduleSheet({ workout, today, plans, library, onAdd, onClose }) {
-  const [day, setDay] = useState(today);
+/** `from` is the day that a planned ride moves away from. */
+export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(from === today ? addDaysStr(today, 1) : today);
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
       label={workout.name}
       onClose={onClose}
       footer={
-        <button disabled={!day || day < today} onClick={() => onAdd(day)}>
-          {planned && planned.id !== workout.id ? "Replace" : "Schedule"}
+        <button disabled={!day || day < today || day === from} onClick={() => onAdd(day)}>
+          {planned && planned.id !== workout.id ? "Replace" : from ? "Move" : "Schedule"}
         </button>
       }
     >
