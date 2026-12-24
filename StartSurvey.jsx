@@ -8,6 +8,7 @@ import { Row } from "./Menu.jsx";
 import { haptic, android } from "./platform.mjs";
 import { coaches } from "./Providers";
 import { coachQuery, isTest, libraryId } from "./search.mjs";
+import { workoutKcal } from "./training.mjs";
 
 const answers = [
   ["great", "Great", Smile],
@@ -30,12 +31,12 @@ const Frame = ({ onClose, children }) =>
     </Dialog>
   );
 
-const facts = (w) => `${w.durationMin} min • ${w.tss} TSS`;
+const facts = (w, ftp) => `${w.durationMin} min • ${workoutKcal(w, ftp)} kcal`;
 
 /** `coach` is the connected AI provider, or nothing. `suggest` finds a workout
  * for a query, `relief` an easy ride for a day when the hard one can move, and `onStart`
  * gets the feeling and what changes in the session. */
-export default function StartSurvey({ session, coach, suggest, relief, onStart, onClose }) {
+export default function StartSurvey({ session, ftp, coach, suggest, relief, onStart, onClose }) {
   const { workout } = session;
   const [feeling, setFeeling] = useState("");
   const [note, setNote] = useState("");
@@ -114,7 +115,7 @@ export default function StartSurvey({ session, coach, suggest, relief, onStart, 
             />
           )}
           {!rest && easier && (
-            <Row workout={easier} label={title(easier)} note={"Easier • " + facts(easier)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
+            <Row workout={easier} label={title(easier)} note={"Easier • " + facts(easier, ftp)} onClick={() => onStart(feeling, { workout: easier, scale: 100 })} />
           )}
           <Row
             label={test ? "Test anyway" : "Ride as planned"}
@@ -155,7 +156,7 @@ export default function StartSurvey({ session, coach, suggest, relief, onStart, 
             <Row
               workout={idea.workout}
               label={title(idea.workout)}
-              note={"Suggested • " + facts(idea.workout)}
+              note={"Suggested • " + facts(idea.workout, ftp)}
               onClick={() => onStart(feeling || (idea.tired ? "tired" : ""), { workout: idea.workout, scale: 100 })}
             />
           )}

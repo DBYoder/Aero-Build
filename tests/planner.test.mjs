@@ -19,6 +19,7 @@ import {
   evaluatePostRideAdaptation,
 } from "../planner.mjs";
 import { difficulty, intervalEffort } from "../levels.mjs";
+import { coachQuery, recommend } from "../search.mjs";
 
 const library = BUILTIN.map(workout);
 
@@ -651,4 +652,13 @@ test("A planned ride moves with what the plan knows about it", () => {
   // The same day changes nothing, and the plan that came in stays as it was.
   assert.deepEqual(movePlanned(plans, planMeta, "2027-03-02", "2027-03-02", "a"), { plans, planMeta });
   assert.deepEqual({ plans, planMeta }, before);
+});
+
+test("A ride marked too hard asks for an easy one for two days", () => {
+  const rest = computeLocalLoadState([], [], "2026-07-20", null);
+  const ride = (hours) => [{ start: Date.now() - hours * 3600e3, rpe: 6, failureCauseCode: "too_hard" }];
+  assert.equal(evaluateReadiness(rest, ride(40)).state, "YELLOW");
+  assert.equal(evaluateReadiness(rest, ride(50)).state, "GREEN");
+  assert.equal(recommend(library, coachQuery(""), rest, ride(40)).recovery, true);
+  assert.equal(recommend(library, coachQuery(""), rest, ride(50)).recovery, false);
 });

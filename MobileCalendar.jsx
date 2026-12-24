@@ -203,7 +203,7 @@ export default function MobileCalendar({
         >
           <p className="menu-note">
             {format(open, { weekday: "long", month: "short", day: "numeric" })} • {openDay.plan.durationMin} min •{" "}
-            {openDay.plan.tss} TSS • {workoutKcal(openDay.plan, ftp)} kcal
+            {workoutKcal(openDay.plan, ftp)} kcal
           </p>
           <PowerChart intervals={openDay.plan.intervals} ftp={ftp} height={160} />
           <div className="menu-rows">

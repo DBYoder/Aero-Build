@@ -6,6 +6,7 @@ import type { Row } from "./catalog.ts";
 import type { LocalNetwork } from "./coach.ts";
 import { Refusal } from "./errors.ts";
 import { pack, unpack } from "./gzip.ts";
+import { deletedRides, removeRides } from "./records.ts";
 import type { Store } from "./store.ts";
 
 export const PORT = 18733;
@@ -44,9 +45,18 @@ type Computer = {
   last: number | null;
   /** Workouts that both had then. One that is missing now was removed. */
   workouts: string[];
+  /** Deleted rides that both sides know of. */
+  deleted?: string[];
 };
 
-export type Result = { received: number; sent: number; workouts: number; skipped: number };
+export type Result = {
+  received: number;
+  sent: number;
+  workouts: number;
+  skipped: number;
+  /** Rides that went because the computer deleted them. */
+  deleted?: number;
+};
 export type Options = { signal?: AbortSignal; onProgress?: (done: number, total: number) => void };
 
 const encoder = new TextEncoder();
@@ -198,13 +208,19 @@ export function createSync({
         signal?.throwIfAborted();
         return ask(computer, key, path, body);
       };
-      const list = await send("list");
       const ids = (value: unknown) =>
         (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === "string");
+      // A deletion crosses over once, so that a ride which comes back later stays.
+      const mine = await deletedRides(store);
+      const crossed = new Set(computer.deleted);
+      const list = await send("list", { deleted: mine.filter((id) => !crossed.has(id)) });
+      const theirs = ids(list.deleted);
       const there = new Set(ids(list.rides));
       const here = new Set(await store.keys("logs"));
-      const receive = [...there].filter((id) => !here.has(id));
-      const give = [...here].filter((id) => !there.has(id));
+      const drop = theirs.filter((id) => here.has(id) && !crossed.has(id));
+      for (const id of drop) here.delete(id);
+      const receive = [...there].filter((id) => !here.has(id) && !mine.includes(id));
+      const give = [...here].filter((id) => !there.has(id) && !theirs.includes(id));
       const total = receive.length + give.length;
       const result: Result = { received: 0, sent: 0, workouts: 0, skipped: 0 };
       const step = () => onProgress?.(result.received + result.sent + result.skipped, total);
@@ -239,7 +255,14 @@ export function createSync({
         }
         step();
       }
-      result.workouts = await syncWorkouts(computer, ids(list.workouts), send);
+      // Last, so that the screens note it for the account right after.
+      if (drop.length) {
+        await store.write(await removeRides(store, drop));
+        result.deleted = drop.length;
+      }
+      // An older Aero on the computer doesn't say, and hears of them after its update.
+      const deleted = list.deleted ? [...new Set([...mine, ...theirs])] : computer.deleted;
+      result.workouts = await syncWorkouts({ ...computer, deleted }, ids(list.workouts), send);
       return result;
     });
 

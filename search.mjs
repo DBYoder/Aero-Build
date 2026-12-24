@@ -816,19 +816,30 @@ export function recommend(
       Date.now() - l.start < 36 * 3600e3 &&
       (l.rpe >= 8 || l.ifVal >= 0.9),
   );
+  // What the rider said after a ride of the last two days.
+  const said = logs.find(
+    (l) =>
+      Date.now() >= l.start &&
+      Date.now() - l.start < 48 * 3600e3 &&
+      ["too_hard", "illness", "sleep"].includes(l.failureCauseCode),
+  )?.failureCauseCode;
   const reason = prefs.tired
     ? "Fatigue or poor sleep reported."
-    : load.shortSleep
-      ? "Last night’s sleep was short."
-      : load.lowHrv
-        ? "Heart rate variability is low."
-        : load.highRhr
-          ? "Resting heart rate is high."
-          : load.tsb != null && load.tsb <= -15
-            ? "Recent load is above baseline."
-            : recent
-              ? "Hard ride in the last 36 hours."
-              : "";
+    : said
+      ? said === "too_hard"
+        ? "The last workout was too hard."
+        : "Illness or poor sleep noted after a ride."
+      : load.shortSleep
+        ? "Last night’s sleep was short."
+        : load.lowHrv
+          ? "Heart rate variability is low."
+          : load.highRhr
+            ? "Resting heart rate is high."
+            : load.tsb != null && load.tsb <= -15
+              ? "Recent load is above baseline."
+              : recent
+                ? "Hard ride in the last 36 hours."
+                : "";
   const query = prefs.branches
     ? structuredClone(prefs)
     : parseQuery("z" + prefs.zone + " up to " + prefs.minutes + "min");

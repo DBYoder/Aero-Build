@@ -47,7 +47,6 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
   const kcal = workoutKcal(workout, ftp, scale);
   const facts = [
     [workout.durationMin, "min"],
-    [workout.tss, "TSS"],
     [kcal, "kcal"],
     !workout.isRampTest && [workout.level, "level"],
     scale !== 100 && [scale + "%", "power"],
@@ -69,7 +68,7 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
         </p>
       ) : (
         <p className="menu-note">
-          {workout.durationMin} min • {workout.tss} TSS • {kcal} kcal
+          {workout.durationMin} min • {kcal} kcal
           {!workout.isRampTest && ` • Level ${workout.level}`}
           {scale !== 100 && ` • ${scale}%`}
         </p>

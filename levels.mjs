@@ -175,6 +175,19 @@ export const EFFORTS = [
   [10, "All out"],
 ];
 export const USUAL_EFFORT = 5;
+/** From this intensity on, a ride was turned down: one step of the 5% buttons. */
+const EASED = 97;
+/** How a ride differed from its workout: ended "early", turned down ("eased"), "paused" in
+ * a hard block, or "" for none of these. Skipped time counts as ending early. */
+export function shortfall(ride, workout) {
+  const planned = workout.durationSec || workout.durationMin * 60 || 1;
+  if (ride.seconds < planned * 0.9) return "early";
+  if ((ride.minIntensityPct ?? 100) <= EASED) return "eased";
+  return ride.ergBailoutCount > 0 ? "paused" : "";
+}
+
+/** From this answer on, a ride that was cut short or turned down needs no reason. */
+const VERY_HARD = 8;
 /** Reasons that say nothing about a rider's level. */
 const EXCUSES = ["sleep", "nutrition", "illness", "time", "hardware"];
 const MOST = 1; // The most that one ride changes.
@@ -185,16 +198,18 @@ export function levelAfter(level, log, w, { samples, tired, did = riddenLevel(lo
   if (kind === "recovery") return { level, tooHard: false };
   const rpe = Number(log.rpe) || 6;
   const limit = FEELS[kind]?.[1] ?? LIMIT;
+  const said = log.failureCauseCode === "too_hard";
+  const short = shortfall(log, w);
+  // Only the rider knows why a ride was cut short or turned down (causeQuestion).
+  const unsaid = !said && rpe < VERY_HARD && (short === "early" || short === "eased");
   // On the road, less power may only be the road.
-  const excused = tired || !!log.outside || EXCUSES.includes(log.failureCauseCode || "");
-  // Less than planned, because it was too hard. Leaving early may have other reasons.
-  const early = log.seconds < w.durationSec * 0.9;
-  const struggled = !early || (log.minIntensityPct ?? 100) <= 97 || log.ergBailoutCount > 0;
-  const tooHard = rpe >= limit || (did < levelOf(w) - 0.3 && struggled);
+  const excused = tired || !!log.outside || EXCUSES.includes(log.failureCauseCode || "") || unsaid;
+  const struggled = short !== "early" || (log.minIntensityPct ?? 100) <= EASED || log.ergBailoutCount > 0;
+  const tooHard = said || rpe >= limit || (did < levelOf(w) - 0.3 && struggled);
   let next = level;
   if (tooHard) {
     // The rider's limit is about here.
-    const change = Math.max(-MOST, Math.min(MOST, (did - level) / 2));
+    const change = Math.max(-MOST, Math.min(said ? 0 : MOST, (did - level) / 2));
     if (change > 0 || !excused) next += change;
   } else {
     // Finished, so at least this level. An easier ride says nothing.

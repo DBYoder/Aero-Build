@@ -409,7 +409,7 @@ try {
   await rideCards.first().click();
   // The picture and the numbers, without a description.
   await w.locator(".details .power-chart").waitFor();
-  assert.match(await w.locator(".details .facts").innerText(), /min\s+\d+ TSS\s+\d+ kcal/);
+  assert.match(await w.locator(".details .facts").innerText(), /min\s+\d+ kcal/);
   assert.equal(await w.locator(".details").getByText("min in Threshold").count(), 0);
   await click("Similar");
   for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
@@ -838,6 +838,9 @@ try {
   await clickWait(w, "Pause");
   await w.waitForTimeout(1200);
   await shot("ride");
+  const onRide = await w.locator(".ride-frame").innerText();
+  assert.match(onRide, /\d+ kcal/);
+  assert.doesNotMatch(onRide, /km\/h|mph/);
   await key("Tab", ["shift"]);
   await clickWait(w, "Plex Control");
   assert.equal(
@@ -1236,6 +1239,15 @@ try {
   await w.getByText("Upload failed").waitFor({ state: "detached" });
   assert.equal(attempts, 2);
   assert.equal(await b(/^Upload \d/).count(), 0);
+  // A saved ride can be deleted, after a question.
+  await w.evaluate(() => (window.confirm = (question) => !!(window.asked = question)));
+  await click(/^Export or delete /);
+  await shot("delete-ride");
+  await click("Delete ride");
+  await w.waitForFunction(() => document.querySelectorAll(".rides > li").length === 1);
+  assert.match(await w.evaluate(() => window.asked), /^Delete “.+” from .+\? This can’t be undone\./);
+  assert.match(await w.evaluate(() => window.asked), /The copy on Intervals\.icu stays/);
+  await shot("delete-ride-done");
   await click("Month");
   assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);
   // A ride outside is the planned one of its day, until the rider says that it isn't.
@@ -1268,13 +1280,13 @@ try {
   await open("calendar");
   await click("Rides");
   await waitText("Intervals.icu · Along the river");
-  assert.equal(await w.locator(".rides > li").count(), 3);
+  assert.equal(await w.locator(".rides > li").count(), 2);
   await w.locator(".rides").getByRole("button", { name: /^Zone 2 Aerobic Base/ }).click();
   await waitText("62 min ridden, 60 planned.");
   await w.keyboard.press("Escape");
   await w.getByRole("button", { name: /^More about Zone 2/ }).click();
   await click("Don’t count");
-  await w.locator(".rides > li").nth(2).waitFor({ state: "detached" });
+  await w.locator(".rides > li").nth(1).waitFor({ state: "detached" });
   assert.deepEqual(asked, ["i9"]);
   assert.equal(calls.length, paused);
   console.log(

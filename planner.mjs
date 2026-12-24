@@ -362,7 +362,17 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   const drivers = [];
   const brief = []; // The same reasons for a small screen.
   let risk = 0;
+  const now = Date.now();
 
+  // First, so that the rider's own answer is the reason shown.
+  const saidTooHard = recentLogs.some(
+    (l) => l.failureCauseCode === "too_hard" && now >= l.start && now - l.start < 48 * 3600e3,
+  );
+  if (saidTooHard) {
+    risk += 1.0;
+    drivers.push("A recent workout was marked too hard");
+    brief.push("Last ride was too hard");
+  }
   if (typeof loadState.loadRatio === "number" && loadState.loadRatio > 1.25) {
     const delta = (loadState.loadRatio - 1.25) * 3.5;
     risk += delta;
@@ -390,7 +400,6 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
     drivers.push("Resting heart rate is above normal");
     brief.push("High resting heart rate");
   }
-  const now = Date.now();
   const hard36h = recentLogs.some(
     (l) => now >= l.start && now - l.start < 36 * 3600e3 && (l.rpe >= 8 || l.ifVal >= 0.9),
   );

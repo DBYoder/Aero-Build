@@ -180,6 +180,26 @@ describe("The phone's service", () => {
         await assert.rejects(call({ action, server, email: "a", password: "b" }), /Unknown server/);
     assert.equal(sent.length, 0);
   });
+  test("a ride deleted on another device goes, and can come back", async () => {
+    const recording = gzipSync(JSON.stringify({ samples, workout: null }));
+    const { call, store, signIn } = phone((request) =>
+      request.url.endsWith("/v1/recordings/r1")
+        ? ok(recording.toString("base64"))
+        : ok({ key: "KEY", account: "A" }),
+    );
+    await signIn();
+    await store.write([
+      { table: "rides", key: "r1", value: { samples, workout: null, log } },
+      { table: "logs", key: "r1", value: { updated: 7, log } },
+    ]);
+    await call({ action: "apply", rides: { r1: null } });
+    assert.deepEqual((await call({ action: "local" })).rides, {});
+    assert.equal(await store.get("rides", "r1"), undefined);
+    // A sync with the computer must not copy it back.
+    assert.deepEqual(await store.get("library", "deletedRides"), ["r1"]);
+    assert.deepEqual(await call({ action: "add", id: "r1", log }), { added: true });
+    assert.deepEqual(await store.get("library", "deletedRides"), []);
+  });
   test("what is known stays only for the same account", async () => {
     let account = "A";
     const { call, signIn } = phone(() => ok({ key: "KEY", account }));

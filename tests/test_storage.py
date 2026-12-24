@@ -12,7 +12,7 @@ from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import EventType
 
 from catalog import local_files
-from storage import fit_bytes, fit_dir, record
+from storage import change_account_data, fit_bytes, fit_dir, record
 
 
 class RidesFolder(unittest.TestCase):
@@ -47,6 +47,19 @@ class Recordings(unittest.TestCase):
         self.assertEqual(record({"action": "logs"}), [saved["log"]])
         record({"action": "delete", "id": "a"})
         self.assertEqual(record({"action": "logs"}), [])
+        self.assertEqual(record({"action": "deleted"}), ["a"])
+        # The account can bring it back.
+        record({"action": "add", "id": "a", "data": saved})
+        self.assertEqual(record({"action": "deleted"}), [])
+        # Deletions from the account are kept for the phone too. The unfinished ride isn't one.
+        record({"action": "put", "id": "pending", "data": ride})
+        record({"action": "delete", "id": "pending"})
+        change_account_data({}, {"a": None}, None)
+        self.assertIsNone(record({"action": "get", "id": "a"}))
+        self.assertEqual(record({"action": "deleted"}), ["a"])
+        # A ride from Intervals.icu that counts again is saved again.
+        record({"action": "put", "id": "a", "data": saved})
+        self.assertEqual(record({"action": "deleted"}), [])
 
     def test_invalid_finish_rolls_back_without_losing_checkpoint(self):
         record({"action": "put", "id": "pending", "data": {"ftp": 240}})

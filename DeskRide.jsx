@@ -7,7 +7,6 @@ import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
 import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
-import { speed } from "./services.mjs";
 import { controlLabel } from "./shared/controls";
 import { Earning } from "./space/Earning.jsx";
 import { Flight } from "./space/Flight.jsx";
@@ -113,6 +112,9 @@ export default function DeskRide({
             <button type="button" className="text-btn" title="Show the other time" onClick={onToggleTotal}>
               {formatTime(remaining ? totalSec - elapsedSec : elapsedSec)} {remaining ? "left in the ride" : "ridden"}
             </button>
+            <span className="under kcal">
+              <strong>{ride.kcal ?? "–"}</strong> kcal
+            </span>
           </Box>
           <Box
             label={"Power" + (profile.smoothing > 1 ? `, ${profile.smoothing} s` : "")}
@@ -153,14 +155,7 @@ export default function DeskRide({
             value={s.rpm ?? "–"}
             unit="rpm"
           >
-            <span className="line">
-              <span className="grow">{currentBlock.cadenceTarget && "Target " + currentBlock.cadenceTarget}</span>
-              {s.kph != null && (
-                <small title={s.devices[s.sources.kph]}>
-                  {speed(s.kph, profile.imperial)} {profile.imperial ? "mph" : "km/h"}
-                </small>
-              )}
-            </span>
+            <span className="under">{currentBlock.cadenceTarget && "Target " + currentBlock.cadenceTarget}</span>
           </Box>
         </div>
         <div className="ride-plot">

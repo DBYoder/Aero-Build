@@ -4,7 +4,7 @@ import { Dialog, longDay, Numbers, onDay, shortDay, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { doubtReason } from "./ftp.mjs";
 import { DateRow, Row, Switch } from "./Menu.jsx";
-import { causes } from "./MobileDialogs.jsx";
+import { causeQuestion, causeText } from "./MobileDialogs.jsx";
 import { RideReview, useRecording } from "./RideReview.jsx";
 import { feltText } from "./StartSurvey.jsx";
 import { EFFORTS } from "./levels.mjs";
@@ -64,6 +64,7 @@ export function RideCompleteDialog({
   onClose,
 }) {
   const test = ride.workout.isRampTest;
+  const question = causeQuestion(ride);
   const picks = (label, options, value, onPick) => (
     <div className="picks" role="group" aria-label={label}>
       <span>{label}</span>
@@ -88,7 +89,8 @@ export function RideCompleteDialog({
         ]}
       />
       {picks("How hard was it?", EFFORTS, effort, setEffort)}
-      {!test && picks("Anything wrong?", causes, cause, (id) => setCause(cause === id ? "" : id))}
+      {!test && picks(question.label, question.options, cause, (id) => setCause(cause === id ? "" : id))}
+      {!test && question.note && <p className="sub">{question.note}</p>}
       {test && (
         <div className="menu-rows">
           {ramp?.sufficientData ? (
@@ -118,7 +120,7 @@ export function RideDialog({ log, ftp, onClose }) {
   const ride = useRecording(log, ftp);
   return (
     <Dialog label={title(log)} onClose={onClose}>
-      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log)].filter(Boolean).join(" · ")}</p>
+      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log), causeText(log)].filter(Boolean).join(" · ")}</p>
       <Numbers
         large
         rows={[
