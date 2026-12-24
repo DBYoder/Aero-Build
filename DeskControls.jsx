@@ -2,6 +2,7 @@
 // in Quick settings during a ride.
 import React, { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { ask } from "./Ask.jsx";
 import { Tabs } from "./Desk.jsx";
 import { contextInfo, htpcCommands, mediaCommands } from "./Devices.jsx";
 import { Choice, Row, Status, Switch } from "./Menu.jsx";
@@ -362,7 +363,7 @@ export function Diagnostics({ hw }) {
         <Row
           label="Clear the events"
           onClick={async () => {
-            if (!confirm("Clear saved diagnostic events?")) return;
+            if (!(await ask("Clear saved diagnostic events?", "Clear"))) return;
             await window.aero.diagnostics("clear");
             setFeedback("Events cleared");
           }}

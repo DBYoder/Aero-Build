@@ -7,7 +7,7 @@ import { DateRow, Row, Switch } from "./Menu.jsx";
 import { causeQuestion, causeText, freeDay } from "./MobileDialogs.jsx";
 import { RideReview, useRecording } from "./RideReview.jsx";
 import { feltText } from "./StartSurvey.jsx";
-import { EFFORTS } from "./levels.mjs";
+import { EFFORTS, effortText } from "./levels.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -19,7 +19,7 @@ export function ScheduleDialog({ workout, from, today, plans, library, onAdd, on
   return (
     <Dialog label={from ? "Move ride" : "Schedule workout"} onClose={onClose}>
       <p className="sub">{title(workout)}</p>
-      <div className="week-picks" role="group" aria-label="Day">
+      <div className="week-picks" role="group" aria-label="Day" data-pad-grid>
         {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
           const planned = findWorkout(library, plans[key]);
           return (
@@ -66,7 +66,7 @@ export function RideCompleteDialog({
   const test = ride.workout.isRampTest;
   const question = causeQuestion(ride);
   const picks = (label, options, value, onPick) => (
-    <div className="picks" role="group" aria-label={label}>
+    <div className="picks" role="group" aria-label={label} data-pad-grid>
       <span>{label}</span>
       {options.map(([id, name]) => (
         <button key={id} type="button" className="btn" aria-pressed={value === id} onClick={() => onPick(id)}>
@@ -120,7 +120,7 @@ export function RideDialog({ log, ftp, onClose }) {
   const ride = useRecording(log, ftp);
   return (
     <Dialog label={title(log)} onClose={onClose}>
-      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log), causeText(log)].filter(Boolean).join(" · ")}</p>
+      <p className="sub">{[longDay(log.dateLabel), log.outside, effortText(log), feltText(log), causeText(log)].filter(Boolean).join(" · ")}</p>
       <Numbers
         large
         rows={[

@@ -1,4 +1,4 @@
-# Aero Trainer 0.4.12
+# Aero Trainer 0.4.13
 
 Aero is an indoor cycling desktop app for Windows, Mac and Linux. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
@@ -78,9 +78,9 @@ Get the newest version from Releases.
 - **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
 - **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
 - **Android** — Get `Aero-Android.apk` from [DBYoder's releases](https://github.com/DBYoder/Aero-Build/releases), the only place that has it. Open it on the phone or tablet, and let your browser or file app install it when Android asks. Get each new version the same way. It installs over the old one, and your rides stay.
-- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
+- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. On Windows, **Update** installs the new version there. On other systems, such a copy doesn't update.
 
-On a computer, installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
+On a computer, installed copies download a new version by themselves, never during a ride, and install it when Aero closes. **Restart to update** in the side menu installs it at once. The `.deb` waits for that, because Linux asks for your password. To update by hand, turn off **Profile and settings → About → Update automatically**. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
 
 - **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
@@ -147,10 +147,13 @@ With Aero in control, press **View** to open Profile and settings before a worko
 - The AI coach is optional and works with Gemini, OpenAI, Anthropic, Ollama and compatible endpoints. Tell it how you feel in your own words before a ride, and Aero suggests a workout. Without a model ID, Aero picks a small model from your account. **Test the connection** shows the response time or a provider error. Remote providers receive what you write there. Local matching handles fallback and selects workouts.
 - Enter your personal Intervals.icu API key and select **Connect**. Leave **Update my profile** on to import your name, weight, max HR and resting HR along with wellness and recent activity summaries. You can also use **Import from Intervals.icu** under **Profile**. Aero checks VirtualRide before Ride and prefers indoor FTP within each sport. Missing or invalid values leave local settings intact. Today's wellness can fill missing weight and resting HR. Opening a workout cancels an unfinished refresh.
 - A ride from Intervals.icu can be the planned ride of its day. Aero looks for the planned intervals anywhere in the ride, or compares time and TSS for an easy one. When it fits, the day is done and your level can rise, but never fall. Without a power meter, only time and TSS count and your level stays. If Aero is wrong, **Count as …** in Calendar takes another ride, and **Don’t count** in the ride's menu undoes it. Aero looks back four weeks. E-bike rides don't count, and Strava doesn't let Intervals.icu pass on the details of its rides.
+- With Intervals.icu connected, **Calendar** shows the activities of the shown month or week by type, with their number, time and distance: indoor and outdoor rides, runs, swims, walks and more. A ride that both Aero and Intervals.icu have counts once. The phone shows this for the month. Miles or kilometers follow **Units**. Strava only shares the day of its activities with Intervals.icu, so connect the watch or bike computer to Intervals.icu directly.
+- A day with an outdoor activity shows its route on a map. The map comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), whose server sees the area on the map and the internet address, but no name, route or activity. Aero asks for it only when the day is open.
 - When an Intervals.icu key is configured, saving a ride also uploads it by default. Turn off **Upload my rides** to keep rides local. Use Calendar to upload past rides or retry failed uploads. Keys are kept in encrypted OS storage. The old browser profile is separate.
 - An **Aero account** is optional. It keeps your rides, plan, profile and imported workouts the same on every phone and computer. Sign in at the first start or in **Profile and settings → Account and sync**. API keys and paired devices never leave the computer. See [Account sync](docs/account-sync.md).
+- **Several riders** can share a computer. **Profile and settings → Riders → Add rider** gives each of them their own account, rides, plan, settings and heart rate belt. With two or more, Aero asks who is riding at every start. The trainer, other sensors, screens and controls are shared.
 - **Phone sync**, in the same place, copies rides and imported workouts to and from [Aero for Android](mobile/README.md) over your home network. A ride or workout that you delete on one side goes from the other at the next sync. It is off by default. **Pair a phone** shows an address and a code that works once, for five minutes. If the phone can't connect, allow TCP port 18733 in the computer's firewall.
-- Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. **Profile and settings → About → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
+- Rides and recovery checkpoints live under `~/.aero` (Windows user home on Windows). Plans and preferences are in the local Electron profile. Each further rider has a folder under `riders` in both places, and FIT files in `Aero Rides/<name>`. **Profile and settings → About → Diagnostics** lets you disable, clear or export rotating event logs. Nothing is automatically sent to a developer. Review the export before sharing it. It contains timestamps, control actions, connection state and error codes. The logger excludes raw readings, notes, device names, addresses, media titles and credentials.
 
 ## Development
 
@@ -169,7 +172,7 @@ npm start
 
 `python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
 
-To release, set the version in `package.json`, then push a tag such as `v0.4.12`, or `v0.4.12-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
+To release, set the version in `package.json`, which is best raised right after the last release, because a test build only gets the releases from its own version on. Then push a tag such as `v0.4.12`, or `v0.4.12-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 

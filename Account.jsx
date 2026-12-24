@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { account, useAccount } from "./account.mjs";
 import { Sheet } from "./AndroidShell";
+import { ask } from "./Ask.jsx";
 import { useBack } from "./back.mjs";
 import { Group, Row, Segments, Status, TextField } from "./Menu.jsx";
 import { android } from "./platform.mjs";
@@ -68,7 +69,13 @@ export function useSignIn() {
   const sendCode = () =>
     run(async () => {
       if (way === "new") weak();
-      await account.sendCode({ way, email: address });
+      try {
+        await account.sendCode({ way, email: address });
+      } catch (e) {
+        // On to signing in, with what is there already.
+        if (/has an account/.test(e.message)) setForm((old) => ({ ...old, way: "in" }));
+        throw e;
+      }
       if (sent) setNote("Sent again. Only the newest code works.");
       setSent(true);
     });
@@ -76,7 +83,7 @@ export function useSignIn() {
     run(async () => {
       if (way !== "in") weak();
       const other = account.other(address);
-      if (other && !confirm(`This ${here} has rides from ${other}. Add them to this account?`)) return;
+      if (other && !(await ask(`Add rides to this account?\n\nThis ${here} has rides from ${other}.`, "Add"))) return;
       await account.signIn({ way, email: address, password, code });
       setSent(false);
       setForm((old) => ({ ...old, ...EMPTY }));

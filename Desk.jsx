@@ -1,13 +1,15 @@
 // What the desktop screens share: the menu, the page head, small menus that open
 // from a button, charts without an axis, and the names of workouts.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Minimize2, Sun, TrendingUp, X, Zap } from "lucide-react";
+import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Minimize2, Sun, TrendingUp, Users, X, Zap } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { ZONES } from "./IntervalProfileChart";
+import { own } from "./own.mjs";
 import { Art } from "./space/Art.jsx";
 import { CalendarIcon, LibraryIcon, PlanIcon, ProgressIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
 import { useSpaceOn } from "./space/on.jsx";
-import { workoutKcal } from "./training.mjs";
+import { daysBetween } from "./planner.mjs";
+import { dayKey, workoutKcal } from "./training.mjs";
 
 /** "Sweet Spot 3x12min (60min)" as "Sweet Spot 3×12". The length is always beside it. */
 export const title = (w) =>
@@ -21,6 +23,8 @@ export const span = (minutes) => {
 };
 const at = (key) => new Date(key + "T12:00:00");
 export const onDay = (key, options) => at(key).toLocaleDateString(undefined, options);
+/** A day of the next week by its name alone. */
+export const nextDay = (key) => (daysBetween(dayKey(), key) < 7 ? onDay(key, { weekday: "long" }) : shortDay(key));
 export const longDay = (key) => onDay(key, { weekday: "long", month: "long", day: "numeric" });
 export const shortDay = (key) => onDay(key, { weekday: "short", month: "short", day: "numeric" });
 
@@ -28,7 +32,7 @@ export const shortDay = (key) => onDay(key, { weekday: "short", month: "short", 
 export function useRemembered(key, first) {
   const [value, set] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("aero:" + key)) ?? first;
+      return JSON.parse(own.getItem("aero:" + key)) ?? first;
     } catch {
       return first;
     }
@@ -38,7 +42,7 @@ export function useRemembered(key, first) {
     (next, keep = true) => {
       set(next);
       try {
-        if (keep) localStorage.setItem("aero:" + key, JSON.stringify(next));
+        if (keep) own.setItem("aero:" + key, JSON.stringify(next));
       } catch {}
     },
   ];
@@ -61,7 +65,8 @@ const spacePages = [
   ["ship", "Ship", ShipIcon],
   ["devices", "Devices", Bluetooth],
 ];
-export function SideMenu({ active, onSelect, name, children }) {
+/** `onSwitch` is there if somebody else could ride. */
+export function SideMenu({ active, onSelect, name, onSwitch, children }) {
   const space = useSpaceOn();
   const item = (id, inside) => (
     <button
@@ -93,14 +98,21 @@ export function SideMenu({ active, onSelect, name, children }) {
         )}
         <div className="side-end">
           {children}
-          {item(
-            "settings",
-            <>
-              <b aria-hidden="true">{name.slice(0, 1).toUpperCase()}</b>
-              <span title={name + ": profile and settings"}>{name}</span>
-              <span className="sr-only">: profile and settings</span>
-            </>,
-          )}
+          <div className="rider">
+            {item(
+              "settings",
+              <>
+                <b aria-hidden="true">{name.slice(0, 1).toUpperCase()}</b>
+                <span title={name + ": profile and settings"}>{name}</span>
+                <span className="sr-only">: profile and settings</span>
+              </>,
+            )}
+            {onSwitch && (
+              <button type="button" className="switch-rider" aria-label="Switch rider" title="Switch rider" onClick={onSwitch}>
+                <Users size={18} />
+              </button>
+            )}
+          </div>
         </div>
       </nav>
     </aside>

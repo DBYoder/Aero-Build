@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Heart, Play, Search } from "lucide-react";
 import { Connected, Dialog, Facts, Head, Item, longDay, onDay, Popover, span, Tabs, title } from "./Desk.jsx";
+import { ask } from "./Ask.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -295,9 +296,10 @@ export default function DeskLibrary({
       <div>
         <div>
           <div className="cards" data-pad-grid>
-            {list.slice(0, shown).map((w) => (
+            {list.slice(0, shown).map((w, i) => (
               <button
                 key={w.id}
+                data-pad-first={!i || undefined}
                 type="button"
                 className="card"
                 data-workout-seconds={w.durationSec}
@@ -334,8 +336,8 @@ export default function DeskLibrary({
               setSelected(null);
               onAlternatives(w);
             }}
-            onRemove={(w) =>
-              confirm("Remove this workout and its dates? Rides stay.") && onRemove(w.id)
+            onRemove={async (w) =>
+              (await ask("Remove this workout and its dates?\n\nRides stay.", "Remove")) && onRemove(w.id)
             }
             onClose={() => setSelected(null)}
           />

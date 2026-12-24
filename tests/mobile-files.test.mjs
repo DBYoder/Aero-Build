@@ -71,7 +71,6 @@ const settings = {
     dayMeta: { "2026-12-24": { phase: "Base", week: 1, slot: "Key" } },
     createdAt: START,
   },
-  ftpRescueBanner: null,
   route: { mode: "erg", watts: "power", wheel: 2105, level: 0 },
   controls: { workoutMap: { ...controlDefaults.workoutMap, a: "right" } },
   space: {
@@ -218,7 +217,6 @@ describe("backup", () => {
       plans: Object.fromEntries(Object.keys(dayMeta).map((day) => [day, "x"])),
       planMeta: { config, phases, dayMeta, createdAt: START },
       profile: { ...settings.profile, progressionLevels: levels, experience: "experienced", lthr: 169 },
-      ftpRescueBanner: { originalFtp: 250, suggestedFtp: 240, suggestedMapRatio: null, summary: "Lower it" },
     }));
     const old = await phone([], [], values);
     const next = await phone([], [], {});

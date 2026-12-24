@@ -186,6 +186,25 @@ try {
   assert.deepEqual(await app.evaluate(() => globalThis.pages), [
     "https://platform.claude.com/settings/keys",
   ]);
+  // OpenStreetMap gets the name of the app, and nothing that is only for Aero's service.
+  // The request stops here.
+  const mapRequest = await app.evaluate(async ({ BrowserWindow, session }) => {
+    const { webRequest } = session.defaultSession;
+    const about = { urls: ["https://tile.openstreetmap.org/*"] };
+    const headers = new Promise((done) => webRequest.onSendHeaders(about, (details) => done(details.requestHeaders)));
+    await session.defaultSession.setProxy({ proxyRules: "127.0.0.1:9" });
+    const page = BrowserWindow.getAllWindows()[0].webContents;
+    await page.executeJavaScript(`new Promise((done) => {
+      const picture = new Image();
+      picture.onload = picture.onerror = () => done();
+      picture.src = "https://tile.openstreetmap.org/0/0/0.png";
+    })`);
+    const sent = await Promise.race([headers, new Promise((done) => setTimeout(done, 1000, {}))]);
+    await session.defaultSession.setProxy({ mode: "system" });
+    return sent;
+  });
+  assert.match(mapRequest["User-Agent"] ?? "", /^AeroIndoor\/\d+\.\d+\.\d+$/);
+  assert.ok(!Object.keys(mapRequest).some((name) => /referer|x-aero/i.test(name)), Object.keys(mapRequest).join());
   await setup.getByLabel("API key").fill("");
   await setup.getByLabel("Service").selectOption("Gemini");
   await next("Later");
@@ -269,9 +288,11 @@ try {
       return before;
     }, size);
   const wide = await resize([1280, 1000]);
-  await w.waitForFunction(() => innerHeight === 1000);
-  await resize([1280, 740]);
-  await w.waitForFunction(() => innerHeight === 740 && document.querySelector("main").offsetHeight === 740);
+  // A Mac keeps the window on its screen, which can be lower than that.
+  await w.waitForFunction(() => innerHeight > 700 && document.querySelector("main").offsetHeight === innerHeight);
+  const [, tall] = await resize([1280, 660]);
+  assert.ok(tall > 660, "The window was " + tall);
+  await w.waitForFunction(() => innerHeight === 660 && document.querySelector("main").offsetHeight === 660);
   await shot("today-smaller");
   await resize(wide);
   const plex = w.getByLabel("Open Plex", { exact: true });
@@ -285,8 +306,8 @@ try {
   };
   await down("Screens and Plex", 4);
   await navigate("a");
+  // A goes on with the settings of the group, and B comes back to it.
   const enablePlex = w.getByLabel("Use a second screen for Plex");
-  for (let n = 0; n < 3; n++) await navigate("down");
   assert.equal(
     await enablePlex.evaluate((el) => document.activeElement === el),
     true,
@@ -298,6 +319,8 @@ try {
   await w.getByLabel("Plex screen").waitFor();
   await navigate("down");
   assert.equal(await focused(), "Open Plex");
+  await navigate("b");
+  assert.equal(await focused(), "Screens and Plex");
   await navigate("b");
   assert.equal(
     await w.locator(":focus").getAttribute("data-pad-page"),
@@ -1262,6 +1285,8 @@ try {
     const day = new Date().toLocaleDateString("sv");
     const { plans } = await window.aero.readProfile();
     await window.aero.savePreference("plans", { ...plans, [day]: "w-z2-flush-45@60" });
+    const { profile } = await window.aero.readProfile();
+    await window.aero.savePreference("profile", { ...profile, levelsDay: "2026-01-01" });
     return day;
   });
   await w.reload();
@@ -1269,16 +1294,25 @@ try {
   assert.equal(await w.getByText("Resume paused").count(), 0);
   await typeKey();
   let attempts = 0;
-  await w.route("**/api/upload", (r) => {
+  let answer;
+  const answered = new Promise((done) => (answer = done));
+  await w.route("**/api/upload", async (r) => {
     assert.equal(r.request().postDataJSON().key, "fixture-icu");
     attempts++;
-    return attempts === 1
-      ? r.fulfill({ status: 400, json: { error: "Simulated outage" } })
-      : r.fulfill({ json: { duplicate: false } });
+    if (attempts > 1) return r.fulfill({ json: { duplicate: false } });
+    await answered;
+    return r.fulfill({ status: 400, json: { error: "Simulated outage" } });
   });
   await open("today");
   await click("Save ride");
+  const levelsDay = () => w.evaluate(async () => (await window.aero.readProfile()).profile.levelsDay);
+  assert.equal(await levelsDay(), "2026-01-01");
   await click("Save and upload");
+  // What the ride changes doesn't wait for the upload.
+  for (let i = 0; i < 50 && ((await levelsDay()) === "2026-01-01" || !attempts); i++) await w.waitForTimeout(100);
+  assert.equal(attempts, 1);
+  assert.notEqual(await levelsDay(), "2026-01-01");
+  answer();
   await waitText("Upload to Intervals.icu failed");
   await waitText("Upload failed");
   assert.equal(await w.locator(".rides > li").count(), 2);
@@ -1287,13 +1321,25 @@ try {
   assert.equal(attempts, 2);
   assert.equal(await b(/^Upload \d/).count(), 0);
   // A saved ride can be deleted, after a question.
-  await w.evaluate(() => (window.confirm = (question) => !!(window.asked = question)));
   await click(/^Export or delete /);
   await shot("delete-ride");
   await click("Delete ride");
+  // The question is in the page, and a controller answers it. B is no.
+  const question = w.getByRole("dialog", { name: /^Delete “.+” from .+\?$/ });
+  await question.waitFor();
+  assert.match(await question.innerText(), /This can’t be undone\.[^]*The copy on Intervals\.icu stays/);
+  await navigate("b");
+  await question.waitFor({ state: "detached" });
+  assert.match(await w.locator(":focus").getAttribute("aria-label"), /^Export or delete /);
+  await navigate("a");
+  await click("Delete ride");
+  await question.waitFor();
+  await navigate("down");
+  assert.equal(await focused(), "Cancel");
+  await navigate("down");
+  assert.equal(await focused(), "Delete");
+  await navigate("a");
   await w.waitForFunction(() => document.querySelectorAll(".rides > li").length === 1);
-  assert.match(await w.evaluate(() => window.asked), /^Delete “.+” from .+\? This can’t be undone\./);
-  assert.match(await w.evaluate(() => window.asked), /The copy on Intervals\.icu stays/);
   await shot("delete-ride-done");
   await click("Month");
   assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);

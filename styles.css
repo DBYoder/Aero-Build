@@ -840,7 +840,8 @@ html[data-android] .aero-quick > :last-child {
     margin-right: auto;
   }
   .ride-head .icon-button {
-    height: 40px;
+    height: 44px;
+    margin-block: -2px;
   }
   .ride-status {
     place-self: center;
@@ -1624,6 +1625,15 @@ html[data-android] .switch:checked {
   height: 8px;
   border-radius: 50%;
 }
+.month > .activity-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px 14px;
+  padding: 14px 4px 12px;
+}
+.month > .activity-totals > li:first-child {
+  grid-column: 1 / -1;
+}
 .library {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2028,4 +2038,8 @@ html[data-android] .welcome-page {
 }
 .calibration[data-step="failed"] b {
   font-size: 19px;
+}
+/* A chosen day's rides come into view above the menu. */
+.day-list {
+  scroll-margin-bottom: 92px;
 }
