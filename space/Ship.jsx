@@ -932,7 +932,7 @@ export function RideBanked({ log, added, note, week, expedition, book, logs, wor
             "Crystal",
             ride.crystal
               ? week.byPlan ? "Planned ride finished" : "Workout finished"
-              : week.full ? "This week is full" : "For finished workouts",
+              : week.full ? "This week is full" : "Finished workouts",
           )}
           {bonus && extra(<Art name="cheering" />, bonus.easy ? "Easy week done" : "Full week", bonus)}
           {crate && extra(<Art name="crate" />, "Supply crate", crate)}
