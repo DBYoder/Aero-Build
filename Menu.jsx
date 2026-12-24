@@ -51,6 +51,37 @@ export function Row({ icon: Icon, workout, label, note, value, onClick, disabled
   );
 }
 
+/** Buttons in even columns (see Even), with their label above. `on` tells which ones are
+ * chosen. The third part of an option is how many columns it takes. */
+export function Picks({ label, name = label, options, columns = 3, narrow, on, style, onPick }) {
+  return (
+    <div className="picks" role="group" aria-label={name}>
+      {label && <span className="menu-label">{label}</span>}
+      <Even columns={columns} narrow={narrow} all={options.reduce((n, [, , span = 1]) => n + span, 0)}>
+        {options.map(([id, text, span]) => (
+          <button
+            key={id}
+            type="button"
+            className="chip"
+            aria-pressed={on(id)}
+            style={{ ...style?.(id), gridColumn: span && `span ${span}` }}
+            onClick={() => onPick(id)}
+          >
+            {text}
+          </button>
+        ))}
+      </Even>
+    </div>
+  );
+}
+
+/** `columns` on a phone held upright, `narrow` on a small one, and `all` in one row where there is room. */
+export const Even = ({ columns, narrow = columns, all, children }) => (
+  <div className="even" style={{ "--columns": columns, "--narrow": narrow, "--all": all }}>
+    {children}
+  </div>
+);
+
 /** What a button above did. New text scrolls into view. */
 export function Status({ text }) {
   const line = useRef(null);
@@ -141,26 +172,28 @@ export function Field({ label, note, value, unit, min, max, step = 1, type = "nu
   return (
     <label className="menu-row">
       <Text label={label} note={wrong || refused ? `${min}–${max}${unit ? " " + unit : ""}` : note} />
-      <input
-        aria-invalid={wrong || undefined}
-        className={"menu-input " + (type === "number" ? "tabular" : "menu-input-wide")}
-        type={type === "number" ? "text" : type}
-        inputMode={type === "number" ? (step === 1 ? "numeric" : "decimal") : undefined}
-        enterKeyHint="done"
-        maxLength={40}
-        {...(type === "number" && { "data-min": min, "data-max": max, "data-step": Math.max(step, 0.5), "data-usual": usual ?? min })}
-        value={text}
-        disabled={disabled}
-        onChange={(e) => {
-          setText(e.target.value);
-          setRefused(false);
-          if (live) onChange(read(e.target.value));
-        }}
-        onFocus={(e) => e.target.select()}
-        onBlur={save}
-        onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-      />
-      {unit && <span className="menu-unit">{unit}</span>}
+      <span className="menu-entry" data-unit={unit}>
+        <input
+          aria-invalid={wrong || undefined}
+          className={"menu-input " + (type === "number" ? "tabular" : "menu-input-wide")}
+          type={type === "number" ? "text" : type}
+          inputMode={type === "number" ? (step === 1 ? "numeric" : "decimal") : undefined}
+          enterKeyHint="done"
+          maxLength={40}
+          {...(type === "number" && { "data-min": min, "data-max": max, "data-step": Math.max(step, 0.5), "data-usual": usual ?? min })}
+          value={text}
+          disabled={disabled}
+          onChange={(e) => {
+            setText(e.target.value);
+            setRefused(false);
+            if (live) onChange(read(e.target.value));
+          }}
+          onFocus={(e) => e.target.select()}
+          onBlur={save}
+          onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
+        />
+        {unit && <span className="menu-unit">{unit}</span>}
+      </span>
     </label>
   );
 }

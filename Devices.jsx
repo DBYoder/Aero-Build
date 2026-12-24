@@ -24,11 +24,11 @@ export const roleNames = {
   auto: "Automatic",
 };
 export const notes = {
-  erg: "Holds the workout’s power",
-  match: "ERG, corrected by the power meter",
-  free: "Gears only, no trainer control",
-  grade: "Feels like a steady climb",
-  resistance: "Constant resistance",
+  erg: "Workout power",
+  match: "Workout power, by the power meter",
+  free: "No trainer control",
+  grade: "Fixed slope",
+  resistance: "Fixed resistance",
 };
 export const telemetry = {
   watts: "Power",

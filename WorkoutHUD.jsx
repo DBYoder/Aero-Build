@@ -237,7 +237,7 @@ export default function WorkoutHUD({
         ? issue
         : elapsedSec > 0
           ? android ? "Paused" : "" // The desktop says so beside the name.
-          : `Confirm FTP ${ftp} W • Peak target ${Math.round((workout.peak * ftp * intensityPct) / 10000)} W • Press Start`);
+          : `FTP ${ftp} W • Peak ${Math.round((workout.peak * ftp * intensityPct) / 10000)} W`);
   const overlays = (
     <>
       {ride.quick && (

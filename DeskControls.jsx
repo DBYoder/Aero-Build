@@ -123,7 +123,7 @@ export function MediaPanel({ hw }) {
           </button>
         )}
       </div>
-      {on && d.displays.length === 1 && <p className="sub">One screen found. For Plex on a TV, extend the desktop.</p>}
+      {on && d.displays.length === 1 && <p className="sub">Only one screen found</p>}
       {d.open && (
         <div className="line wrap" role="group" aria-label="Plex remote">
           {remote.map((key) => (
@@ -184,7 +184,7 @@ function Shortcut({ title, code, choose, clearable = true }) {
       >
         {active ? "Press keys…" : keyLabel(code)}
       </button>
-      {clearable && (
+      {clearable ? (
         <button
           type="button"
           className="text-btn clear"
@@ -198,6 +198,8 @@ function Shortcut({ title, code, choose, clearable = true }) {
         >
           <X size={15} />
         </button>
+      ) : (
+        <span className="clear" />
       )}
       {error && (
         <small role="alert" className="warn">
@@ -262,12 +264,12 @@ export function InputPanel({ hw }) {
           }}
         />
       </div>
-      <p className="sub">
-        {byKey
-          ? "Select a key, then press the new one. Esc cancels."
-          : (names.join(" · ") || "No controller found") +
+      {!byKey && (
+        <p className="sub">
+          {(names.join(" · ") || "No controller found") +
             (hw.lastKey ? " · Last pressed: " + (buttonNames[hw.lastKey] || "Switch focus") : "")}
-      </p>
+        </p>
+      )}
       <Status text={s.inputError || notice} />
       <div className="binds">
         {Object.keys(cfg[byKey ? keys : map]).map((k) => (
@@ -294,8 +296,8 @@ export function InputPanel({ hw }) {
         {plex && (
           <div>
             <span className="grow">
-              Switch between ride and Plex
-              {!byKey && <small>Press both together</small>}
+              Ride / Plex
+              {!byKey && <small>Both together</small>}
             </span>
             {byKey ? (
               <Shortcut title="Keyboard focus switch" code={cfg.combo} choose={(key) => changeKey("switch", key)} clearable={false} />
@@ -327,7 +329,7 @@ export function InputPanel({ hw }) {
           className="text-btn"
           onClick={() => {
             configure(controlDefaults);
-            info("All controls are back to normal.");
+            info("Controls reset");
           }}
         >
           Reset all controls

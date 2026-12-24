@@ -43,7 +43,7 @@ export function IntervalsSheet({ p, on, onSwitch, sync, syncing, syncMessage, on
           <>
             <IntervalsFields p={p} />
             <Switch
-              label="Update my profile"
+              label="Update profile"
               note="Name, weight and heart rate"
               checked={includeProfile}
               disabled={syncing}
@@ -98,7 +98,7 @@ export function CoachSheet({ p, on, onSwitch, onClose }) {
         )}
       </div>
       {on && (
-        <Status text={p.result || coachPrivacy(p) || "Suggests rides from notes."} />
+        <Status text={p.result || coachPrivacy(p)} />
       )}
     </Sheet>
   );
