@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { readLibrary } from "../library.mjs";
+import { copyOf } from "../search.mjs";
 import { workout } from "../training.mjs";
 
 const packed = readFileSync(new URL("../workouts/library.dat", import.meta.url));
@@ -23,4 +24,12 @@ test("every workout in the app can be ridden", async () => {
 
 test("a missing file says what to do", async () => {
   await assert.rejects(readLibrary(new Response("", { status: 404 })), /Install Aero again/);
+});
+
+test("only workouts that are the same in every block count as one", async () => {
+  const rows = (await readLibrary(new Response(packed))).map(workout);
+  const blocks = (w) => w.name + JSON.stringify(w.intervals.map((b) => [b.durationSec, b.pctFtp, b.cadenceTarget ?? null]));
+  const once = new Set(rows.map(copyOf)).size;
+  assert.equal(once, new Set(rows.map(blocks)).size);
+  assert.ok(once > 3500 && once < rows.length);
 });

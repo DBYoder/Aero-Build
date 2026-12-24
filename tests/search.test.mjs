@@ -418,5 +418,7 @@ test("alternatives show a workout that the library has twice only once", () => {
   const copies = [anchor, { ...anchor, id: "copy" }, { ...other, id: "one" }, { ...other, id: "two" }];
   assert.deepEqual(alternativesFor(copies, anchor).map((w) => w.id), ["one"]);
   assert.equal(copyOf(copies[2]), copyOf(copies[3]));
-  assert.notEqual(copyOf(anchor), copyOf({ ...anchor, tss: anchor.tss + 1 }));
+  // The same blocks with another cadence are another workout.
+  const [first, ...rest] = anchor.intervals;
+  assert.notEqual(copyOf(anchor), copyOf({ ...anchor, intervals: [{ ...first, cadenceTarget: 95 }, ...rest] }));
 });

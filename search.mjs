@@ -604,8 +604,13 @@ function evaluate(w, b, levels) {
 
 /** The id in the library of a workout that `fitWorkout` in training.mjs made longer. */
 export const libraryId = (id) => String(id).replace(/@\d+$/, "");
+const copies = new WeakMap();
 /** The same for workouts with the same name and blocks. The library has some up to four times. */
-export const copyOf = (w) => [w.name, w.source, w.durationSec, w.tss, w.ifVal, w.peak, w.intervals.length].join("|");
+export function copyOf(w) {
+  if (!copies.has(w))
+    copies.set(w, [w.name, w.source, ...w.intervals.map((b) => `${b.durationSec}@${b.pctFtp}/${b.cadenceTarget ?? ""}`)].join("|"));
+  return copies.get(w);
+}
 
 export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
