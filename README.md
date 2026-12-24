@@ -1,10 +1,10 @@
-# Aero Trainer 0.4.11
+# Aero Trainer 0.4.12
 
 Aero is an indoor cycling desktop app for Windows, Mac and Linux. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
-![Today with a 60-minute endurance workout and the week](docs/coach.png)
+![Today with a 60-minute threshold workout and the week](docs/coach.png)
 
-The menu has five pages: **Today**, **Calendar**, **Plan**, **Library** and **Devices**. Your name at the bottom opens **Profile and settings**, where changes save by themselves.
+The menu has six pages: **Today**, **Calendar**, **Plan**, **Progress**, **Library** and **Devices**. Your name at the bottom opens **Profile and settings**, where changes save by themselves.
 
 ## PowerMatch 0.4.10 · local test build
 
@@ -168,7 +168,7 @@ npm start
 
 `python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
 
-To release, set the version in `package.json`, then push a tag such as `v0.4.11`, or `v0.4.11-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
+To release, set the version in `package.json`, then push a tag such as `v0.4.12`, or `v0.4.12-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 
