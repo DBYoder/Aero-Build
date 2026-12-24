@@ -156,6 +156,10 @@ test("A Mac update replaces the whole app, or leaves the old one", (t) => {
   replaceApp(exe, folder, (x) => opened.push(x));
   assert.deepEqual(opened, [app]);
   assert.equal(fs.readFileSync(exe, "utf8"), "new");
+  // The same download again, with the app from last time still in its folder
+  macApp(join(folder, "new/My Aero.app"), "again");
+  replaceApp(exe, folder, (x) => opened.push(x));
+  assert.equal(fs.readFileSync(exe, "utf8"), "again");
   assert.deepEqual(fs.readdirSync(dir).sort(), ["My Aero.app", "download"]);
 });
 test("An unmanaged copy cannot activate a staged release", (t) => {

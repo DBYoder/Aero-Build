@@ -386,6 +386,7 @@ export function replaceApp(exe: string, folder: string, reopen: (app: string) =>
   const next = nextApp(folder, exe);
   const old = path.join(folder, "old.app");
   fs.accessSync(next);
+  fs.rmSync(old, { recursive: true, force: true });
   fs.renameSync(app, old);
   try {
     fs.renameSync(next, app);
