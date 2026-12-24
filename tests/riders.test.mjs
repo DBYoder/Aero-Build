@@ -29,6 +29,28 @@ test("the first rider keeps their files, and a new one counts after the first st
   assert.equal(riders(store).length, 2);
 });
 
+test("nobody gets what another rider left", () => {
+  const rider = (write) => {
+    const store = folder();
+    keep(store, "", { name: "Ann", welcomed: true });
+    const id = addRider(store);
+    write(riderDir(store, id));
+    return { store, id };
+  };
+  const left = {
+    "signed in, then closed Aero": (dir) =>
+      writeFileSync(join(dir, "rider-v1.json"), JSON.stringify({ profile: { name: "Ben" }, account: { email: "ben@example.com" } })),
+    "saved a key, then closed Aero": (dir) => writeFileSync(join(dir, "credentials.bin"), "secret"),
+    "has a damaged file": (dir) => writeFileSync(join(dir, "rider-v1.json"), ""),
+  };
+  for (const [what, write] of Object.entries(left)) {
+    const { store, id } = rider(write);
+    assert.deepEqual(riders(store).map((one) => one.id), ["", id], what);
+    assert.notEqual(addRider(store), id, what);
+    assert.equal(riders(store).length, 2, what);
+  }
+});
+
 test("removing a rider touches nobody else", () => {
   const [store, rides] = [folder(), folder()];
   keep(store, "", { name: "Ann", welcomed: true });

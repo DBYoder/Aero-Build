@@ -1,5 +1,5 @@
 // How often the rider did what in some days: Aero's rides and the activities on Intervals.icu.
-import { outsideId } from "./outside.mjs";
+import { BIKES, outsideId } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 
 /** In this order on the screen. Whatever isn't here is "Other". */
@@ -16,7 +16,7 @@ export const KINDS = {
   other: "Other",
 };
 const TYPES = [
-  ["outdoor", /Ride$|^(Cyclocross|Handcycle|Velomobile)$/],
+  ["outdoor", BIKES],
   ["run", /Run$/],
   ["swim", /Swim$/],
   ["walk", /^(Walk|Hike|Snowshoe)$/],

@@ -4,6 +4,7 @@ import {
   atPosition,
   offPosition,
   sliderPosition,
+  listed,
   withinRanges,
   rangeText,
   sliders,
@@ -421,4 +422,14 @@ test("alternatives show a workout that the library has twice only once", () => {
   // The same blocks with another cadence are another workout.
   const [first, ...rest] = anchor.intervals;
   assert.notEqual(copyOf(anchor), copyOf({ ...anchor, intervals: [{ ...first, cadenceTarget: 95 }, ...rest] }));
+});
+
+test("the Library shows a workout once, every favorite, and only what the filters allow", () => {
+  const row = (id, tss) => ({ id, name: id[0], tss });
+  const rows = [row("a1", 30), row("a2", 30), row("b1", 78), row("c1", 35)];
+  const list = (more) => listed(rows, { copyOf: (w) => w.name, favorites: [], ranges: {}, ...more }).map((w) => w.id);
+  assert.deepEqual(list(), ["a1", "b1", "c1"]);
+  assert.deepEqual(list({ favorites: ["a2", "b1"] }), ["a1", "a2", "b1", "c1"]);
+  assert.deepEqual(list({ favorites: ["a2", "b1"], onlyFavorites: true }), ["a2", "b1"]);
+  assert.deepEqual(list({ favorites: ["b1"], ranges: { tss: { max: 40 } } }), ["a1", "c1"]);
 });

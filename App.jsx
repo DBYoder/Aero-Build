@@ -32,7 +32,7 @@ import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
 import { levelsLost, shortfall, USUAL_EFFORT } from "./levels.mjs";
 import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
-import { dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
+import { daysRidden, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
 import { daysAway, keepGoing, replacePlan, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
@@ -75,7 +75,7 @@ import { account } from "./account.mjs";
 import { AccountSheet } from "./Account.jsx";
 import { newRider, noteRides, noteWorkouts, reload, useSaved } from "./saved.mjs";
 import { android } from "./platform.mjs";
-import { withinRanges } from "./filters.mjs";
+import { listed } from "./filters.mjs";
 import WorkoutHUD from "./WorkoutHUD";
 import { formatTime } from "./IntervalProfileChart";
 import { BUILTIN } from "./builtin.mjs";
@@ -201,6 +201,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     return off;
   }, []);
   async function applyUpdate() {
+    if (update.ready && !(await leaveUnsaved())) return;
     const { error } = await (update.ready ? window.aero.installUpdate() : window.aero.downloadUpdate());
     if (error && activeTab !== "settings") showToast(error);
   }
@@ -535,11 +536,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   const rodeToday = recentLogs.some((l) => l.dateLabel === today);
   const riddenToday = !!todayPlannedWorkout && isDone(todayPlannedWorkout, today, recentLogs);
-  // Every day with a ride, also with another app.
-  const rideDays = useMemo(
-    () => [...logs.map((l) => l.dateLabel), ...elsewhere.map((a) => a.day)].filter((day) => day && day <= today),
-    [logs, elsewhere, today],
-  );
+  const rideDays = useMemo(() => daysRidden(logs, elsewhere, today), [logs, elsewhere, today]);
   const findPlanned = useCallback((id) => findWorkout(CALENDAR_LIBRARY, id), [CALENDAR_LIBRARY]);
   const outside = useOutside({
     ready: archiveReady && !recounting && !activeWorkoutSession && !rpeSummary,
@@ -574,7 +571,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   // One question at a time: after a break, first how to come back. And with another FTP
   // the plan changes anyway.
   const away = useMemo(
-    () => (planReady && !syncing ? daysAway({ plans, planMeta, lastRide: [...rideDays].sort().at(-1), today }) : null),
+    () => (planReady && !syncing ? daysAway({ plans, planMeta, lastRide: rideDays.at(-1), today }) : null),
     [planReady, syncing, plans, planMeta, rideDays, today],
   );
   // The time off that isn't over. A break that the rider rode on after is none.
@@ -847,15 +844,10 @@ function AeroTrainerApp({ notice, onRestore }) {
       return alternativesFor(WORKOUT_LIBRARY, alternativeView.anchor, alternativeView.kind);
     const ranks = new Map(coachRec.matches.map((id, i) => [id, i]));
     const { minutes, ...metrics } = ranges;
-    const seen = new Set();
-    let list = searchResults.filter((w) => {
-      if (onlyMatches && !ranks.has(w.id)) return false;
-      if (source && w.source !== source) return false;
-      if (favorites.includes(w.id)) return true;
-      if (libFavOnly || seen.has(copyOf(w))) return false;
-      seen.add(copyOf(w));
-      return withinRanges(w, metrics);
-    });
+    let list = listed(
+      searchResults.filter((w) => (!onlyMatches || ranks.has(w.id)) && (!source || w.source === source)),
+      { favorites, onlyFavorites: libFavOnly, ranges: metrics, copyOf },
+    );
     if (libSort === "shortest")
       list = [...list].sort((a, b) => a.durationMin - b.durationMin);
     if (libSort === "tss") list = [...list].sort((a, b) => b.tss - a.tss);
@@ -915,6 +907,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     launch({ workout: pending.workout, scale: pending.intensityPct, resume: pending });
   /** What a ramp test found. */
   function rampOf(summary) {
+    if (summary?.ramp) return summary.ramp;
     const found = summary?.workout.isRampTest ? calculateRampTestResult(summary.samples, profile.ftpToMapRatio) : null;
     return found && { ...found, doubt: doubtTest(found, logs, profile, today) };
   }
@@ -1013,35 +1006,12 @@ function AeroTrainerApp({ notice, onRestore }) {
       }
       await recordings("finish", id, { samples, workout, log });
       const savedRide = await recordings("get", id).catch(() => null);
-      const savedLog = savedRide?.log || log;
-      let syncNote = "";
-      if (intervalsApiKey && profile.autoUploadIntervals !== false) {
-        try {
-          const xml = tcx({ ...savedLog, samples });
-          const up = await api("upload", {
-            key: intervalsApiKey,
-            name: savedLog.name,
-            rpe: savedLog.rpe,
-            tcx: xml,
-          });
-          savedLog.uploaded = true;
-          savedLog.queued = false;
-          await recordings("put", id, { samples, workout, log: savedLog });
-          syncNote = up.duplicate
-            ? " • Already on Intervals.icu"
-            : " • Synced to Intervals.icu";
-        } catch {
-          savedLog.queued = true;
-          await recordings("put", id, { samples, workout, log: savedLog }).catch(
-            () => {},
-          );
-          syncNote = android
-            ? " • Intervals.icu sync queued (retry from Calendar/Profile)"
-            : " • Upload to Intervals.icu failed. Try again in Calendar, under Rides.";
-        }
-      }
-      if (spaceOn) setBanked({ log: savedLog, added: space.bank(savedLog, workout, samples) });
-      setLogs((prev) => [savedLog, ...prev]);
+      let savedLog = savedRide?.log || log;
+      // Before the upload: that can take long, and Aero can be closed while it runs.
+      if (rampResult) setRpeSummary((shown) => shown && { ...shown, ramp: rampResult });
+      const added = spaceOn && space.bank(savedLog, workout, samples);
+      const kept = savedLog;
+      setLogs((prev) => [kept, ...prev]);
       if (rampResult?.sufficientData && applyRampFtp) {
         changeFtp(rampResult.calculatedFtp, { ridden: riddenToday || (log.dateLabel === today && log.workoutId === plans[today]) });
       } else if (rampResult?.sufficientData && rampResult.doubt === "rides") {
@@ -1054,6 +1024,32 @@ function AeroTrainerApp({ notice, onRestore }) {
           levelsDay: [prev.levelsDay ?? "", log.dateLabel].sort().at(-1),
         }));
       }
+      let syncNote = "";
+      if (intervalsApiKey && profile.autoUploadIntervals !== false) {
+        try {
+          const xml = tcx({ ...savedLog, samples });
+          const up = await api("upload", {
+            key: intervalsApiKey,
+            name: savedLog.name,
+            rpe: savedLog.rpe,
+            tcx: xml,
+          });
+          savedLog = { ...savedLog, uploaded: true, queued: false };
+          await recordings("put", id, { samples, workout, log: savedLog });
+          syncNote = up.duplicate
+            ? " • Already on Intervals.icu"
+            : " • Synced to Intervals.icu";
+        } catch {
+          savedLog = { ...savedLog, queued: true };
+          await recordings("put", id, { samples, workout, log: savedLog }).catch(() => {});
+          syncNote = android
+            ? " • Intervals.icu sync queued (retry from Calendar/Profile)"
+            : " • Upload to Intervals.icu failed. Try again in Calendar, under Rides.";
+        }
+        const sent = savedLog;
+        setLogs((prev) => prev.map((l) => (l.id === id ? sent : l)));
+      }
+      if (spaceOn) setBanked({ log: savedLog, added });
       setPending(null);
       setRpeSummary(null);
       if (android) setActiveTab("today");

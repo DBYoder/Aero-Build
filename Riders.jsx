@@ -1,7 +1,7 @@
 // Who rides, if several people use Aero on this computer: their part of the settings.
 // WhoRides.jsx asks at the start, and desktop/riders.ts has their folders.
 import React, { useEffect, useState } from "react";
-import { ask } from "./Ask.jsx";
+import { ask, leaveUnsaved } from "./Ask.jsx";
 import { account } from "./account.mjs";
 import { Row, Status } from "./Menu.jsx";
 
@@ -15,7 +15,9 @@ export function useRiders({ welcomed }) {
   return riders;
 }
 /** Asks who rides. The page loads again for that. */
-export const switchRider = () => window.aero.switchRider();
+export const switchRider = async () => {
+  if (await leaveUnsaved()) await window.aero.switchRider();
+};
 
 export function RiderSettings({ riders: { now, list }, profile }) {
   const [problem, setProblem] = useState("");

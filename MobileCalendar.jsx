@@ -7,7 +7,7 @@ import { Shape, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
-import { aboutOf, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
+import { aboutOf, dayShows, isDone, nameOf, onBike, sameRide } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, workoutKcal } from "./training.mjs";
 
@@ -64,7 +64,9 @@ export default function MobileCalendar({
 
   const first = selected.slice(0, 8) + "01";
   const count = new Date(at(first).getFullYear(), at(first).getMonth() + 1, 0).getDate();
-  const month = monthly ? Array.from({ length: count }, (_, i) => day(addDaysStr(first, i))) : [];
+  const month = monthly
+    ? Array.from({ length: count }, (_, i) => day(addDaysStr(first, i))).map((d) => ({ ...d, shows: dayShows({ ...d, external: d.other }, today) }))
+    : [];
   useEffect(() => {
     if (monthly) void reach(first);
   }, [monthly, first, reach]);
@@ -100,7 +102,7 @@ export default function MobileCalendar({
           label={nameOf(ride)}
           note={aboutOf(ride).join(" • ")}
         >
-          {ride.seconds > 0 && d.key <= today && d.plan && !isDone(d.plan, d.key, d.rides) && (
+          {ride.seconds > 0 && onBike(ride) && d.key <= today && d.plan && !isDone(d.plan, d.key, d.rides) && (
             <button type="button" className="menu-action" disabled={outside.busy} aria-label={"Count as " + title(d.plan)} onClick={() => outside.count(ride, d.plan)}>
               Count
             </button>
@@ -163,7 +165,7 @@ export default function MobileCalendar({
                 <button
                   key={d.key}
                   type="button"
-                  aria-label={format(d.key, { weekday: "long", month: "long", day: "numeric" }) + (d.plan ? ", " + title(d.plan) : "")}
+                  aria-label={[format(d.key, { weekday: "long", month: "long", day: "numeric" }), d.plan && title(d.plan), d.shows.done && "done"].filter(Boolean).join(", ")}
                   aria-pressed={d.key === selected}
                   aria-current={d.key === today ? "date" : undefined}
                   style={i ? undefined : { gridColumnStart: ((at(first).getDay() + 6) % 7) + 1 }}
@@ -171,8 +173,8 @@ export default function MobileCalendar({
                 >
                   {i + 1}
                   <i>
-                    {dayShows({ ...d, external: d.other }, today).plan && <b style={{ background: ZONES[d.plan.zone].color }} />}
-                    {(d.rides.length > 0 || d.other.length > 0) && <Check size={12} strokeWidth={4} />}
+                    {d.shows.plan && <b style={{ background: ZONES[d.plan.zone].color }} />}
+                    {d.shows.done && <Check size={12} strokeWidth={4} />}
                   </i>
                 </button>
               ))}

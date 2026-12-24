@@ -77,7 +77,7 @@ export function causeQuestion(ride) {
   return {
     label: questions[short] || "Anything wrong?",
     options: short ? causes : causes.filter(([id]) => id !== "too_hard"),
-    note: short === "early" || short === "eased" ? "“Too hard” lowers levels and FTP." : "",
+    note: short === "early" || short === "eased" ? "“Too hard” lowers levels." : "",
   };
 }
 /** For the ride history. Empty when the rider gave no reason. */

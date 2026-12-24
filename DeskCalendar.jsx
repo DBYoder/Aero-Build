@@ -6,7 +6,7 @@ import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, sp
 import { RideDialog } from "./DeskDialogs.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
-import { aboutOf, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
+import { aboutOf, dayShows, isDone, nameOf, onBike, sameRide } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { causeText } from "./MobileDialogs.jsx";
 import { feltText } from "./StartSurvey.jsx";
@@ -114,7 +114,7 @@ function DayPanel({ day, off, hasPlan, starts, today, ftp, menu, outside, onOpen
         <div key={r.id} className="recorded">
           <h2>{nameOf(r)}</h2>
           <small>{aboutOf(r).join(" · ")}</small>
-          {r.seconds > 0 && key <= today && plan && !isDone(plan, key, rides) && (
+          {r.seconds > 0 && onBike(r) && key <= today && plan && !isDone(plan, key, rides) && (
             <button type="button" className="btn" disabled={outside.busy} onClick={() => outside.count(r, plan)}>
               Count as {title(plan)}
             </button>

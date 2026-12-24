@@ -17,6 +17,7 @@ export default function DeskToday({
   today,
   workout,
   rest,
+  event,
   kicker,
   planned,
   original,

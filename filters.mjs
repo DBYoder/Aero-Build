@@ -54,6 +54,18 @@ export function sliderPosition(id, range = {}) {
   const nearest = first + step * Math.round((value - first) / step);
   return +Math.max(first, Math.min(last, nearest)).toFixed(2);
 }
+/** What the Library lists. It has some workouts more than once, from several sources: the
+ * first one shows, and every favorite. */
+export function listed(rows, { favorites, onlyFavorites, ranges, copyOf }) {
+  const seen = new Set();
+  return rows.filter((w) => {
+    if (!withinRanges(w, ranges)) return false;
+    if (favorites.includes(w.id)) return true;
+    if (onlyFavorites || seen.has(copyOf(w))) return false;
+    seen.add(copyOf(w));
+    return true;
+  });
+}
 export function withinRanges(w, ranges) {
   for (const id in ranges) {
     const { min, max } = ranges[id];

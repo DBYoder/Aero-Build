@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { levelAfter, levelOf } from "../levels.mjs";
-import { aboutOf, asPlanned, candidates, dayShows, findIntervals, isDone, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
+import { aboutOf, asPlanned, candidates, dayShows, daysRidden, findIntervals, isDone, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
 import { digest } from "../progress.mjs";
 import { reviewRide } from "../review.mjs";
 import { readRide } from "../shared/checks.ts";
@@ -171,4 +171,18 @@ test("a day shows its plan, or what was ridden instead", () => {
   // Cut short: tried, but not done.
   assert.deepEqual(day("2026-12-20", { plan: EASY, rides: [{ ...ride, seconds: 600 }] }), { plan: EASY, done: false });
   assert.equal(isDone(undefined, "2026-12-20", [ride]), false);
+  // A run or a walk isn't the planned ride, and a ride outside goes before a walk.
+  const walk = activity({ id: "w", type: "Walk" });
+  const outside = activity({ id: "o", type: "GravelRide" });
+  assert.deepEqual(day("2026-12-20", { plan: LONG, external: [walk] }), { plan: LONG, done: false });
+  assert.deepEqual(day("2026-12-20", { plan: LONG, external: [walk, outside] }), { ridden: outside, done: true });
+  assert.deepEqual(day("2026-12-20", { external: [walk] }), { ridden: walk, done: true });
+});
+
+test("A walk doesn't end a break from riding", () => {
+  const others = ["Walk", "Run", "Yoga"].map((type, i) => activity({ type, day: "2026-12-1" + i }));
+  const rides = ["Ride", "VirtualRide", "EBikeRide", undefined].map((type, i) => activity({ type, day: "2026-12-0" + (i + 1) }));
+  const logs = [{ dateLabel: "2026-11-28" }, { dateLabel: undefined }, { dateLabel: "2026-12-25" }];
+  // Strava hides what an activity was. That can be a ride.
+  assert.deepEqual(daysRidden(logs, [...others, ...rides], "2026-12-24"), ["2026-11-28", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
 });

@@ -148,6 +148,22 @@ test("Aero's own look fails without a message", async () => {
   await other.u.check(true);
   assert.deepEqual(other.did, []);
 });
+test("an update that is here stays out once automatic updates are off", async () => {
+  let auto = true;
+  const { u, did, finish } = setup({ auto: () => auto });
+  await u.check(true);
+  await finish();
+  auto = false;
+  await u.quit();
+  assert.deepEqual(did, ["find", "download v1.0.1"]);
+  // One that the rider asked for goes in.
+  const asked = setup({ auto: () => false });
+  await asked.u.check();
+  asked.u.fetch(true);
+  await asked.finish();
+  await asked.u.quit();
+  assert.match(asked.did.at(-1), /^install /);
+});
 test("a .deb or a portable copy waits for the button", async () => {
   const { u, did, finish } = setup({ installsOnQuit: false });
   await u.check(true);

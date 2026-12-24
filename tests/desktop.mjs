@@ -1266,6 +1266,8 @@ try {
     const day = new Date().toLocaleDateString("sv");
     const { plans } = await window.aero.readProfile();
     await window.aero.savePreference("plans", { ...plans, [day]: "w-z2-flush-45@60" });
+    const { profile } = await window.aero.readProfile();
+    await window.aero.savePreference("profile", { ...profile, levelsDay: "2026-01-01" });
     return day;
   });
   await w.reload();
@@ -1273,16 +1275,25 @@ try {
   assert.equal(await w.getByText("Resume paused").count(), 0);
   await typeKey();
   let attempts = 0;
-  await w.route("**/api/upload", (r) => {
+  let answer;
+  const answered = new Promise((done) => (answer = done));
+  await w.route("**/api/upload", async (r) => {
     assert.equal(r.request().postDataJSON().key, "fixture-icu");
     attempts++;
-    return attempts === 1
-      ? r.fulfill({ status: 400, json: { error: "Simulated outage" } })
-      : r.fulfill({ json: { duplicate: false } });
+    if (attempts > 1) return r.fulfill({ json: { duplicate: false } });
+    await answered;
+    return r.fulfill({ status: 400, json: { error: "Simulated outage" } });
   });
   await open("today");
   await click("Save ride");
+  const levelsDay = () => w.evaluate(async () => (await window.aero.readProfile()).profile.levelsDay);
+  assert.equal(await levelsDay(), "2026-01-01");
   await click("Save and upload");
+  // What the ride changes doesn't wait for the upload.
+  for (let i = 0; i < 50 && ((await levelsDay()) === "2026-01-01" || !attempts); i++) await w.waitForTimeout(100);
+  assert.equal(attempts, 1);
+  assert.notEqual(await levelsDay(), "2026-01-01");
+  answer();
   await waitText("Upload to Intervals.icu failed");
   await waitText("Upload failed");
   assert.equal(await w.locator(".rides > li").count(), 2);

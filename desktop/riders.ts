@@ -12,11 +12,12 @@ export function riderDir(store: string, id: string) {
   return id ? path.join(store, "riders", id) : store;
 }
 
-/** Who has finished the first start. The first rider is always there. */
+/** Who has finished the first start, or left an account, keys or a damaged file. Nobody else
+ * may get those. The first rider is always there. */
 export function riders(store: string): Rider[] {
   const others = ids(store)
     .map((id) => ({ id, profile: profileOf(store, id), since: fs.statSync(riderDir(store, id)).birthtimeMs }))
-    .filter(({ profile }) => profile.welcomed)
+    .filter(({ id, profile }) => profile.welcomed || used(store, id))
     .sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
   return [{ id: "", profile: profileOf(store, "") }, ...others].map(({ id, profile }) => ({
     id,
@@ -24,9 +25,10 @@ export function riders(store: string): Rider[] {
   }));
 }
 
-/** A folder for one more rider. One who never finished the first start is taken again. */
+/** A folder for one more rider. One that nobody has used is taken again. */
 export function addRider(store: string) {
-  const id = ids(store).find((id) => !profileOf(store, id).welcomed) ?? randomBytes(6).toString("hex");
+  const taken = riders(store).map(({ id }) => id);
+  const id = ids(store).find((id) => !taken.includes(id)) ?? randomBytes(6).toString("hex");
   fs.mkdirSync(riderDir(store, id), { recursive: true, mode: 0o700 });
   return id;
 }
@@ -46,3 +48,7 @@ function ids(store: string) {
 }
 const profileOf = (store: string, id: string) =>
   (riderStore(riderDir(store, id)).read().profile ?? {}) as { name?: string; welcomed?: boolean };
+/** After profileOf, which puts a damaged file aside. */
+const used = (store: string, id: string) =>
+  !!riderStore(riderDir(store, id)).read().account ||
+  ["credentials.bin", "rider-v1.damaged.json"].some((name) => fs.existsSync(path.join(riderDir(store, id), name)));

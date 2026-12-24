@@ -1,7 +1,7 @@
 // Several riders on one computer, in the desktop app itself.
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { skipSetup } from "./first-start.mjs";
@@ -96,6 +96,34 @@ try {
   assert.deepEqual(others(), [ben], "The unfinished rider is taken again");
   await rename("Ben");
   assert.deepEqual(await rides(), []);
+
+  // One who left their account or a key in the first start stays in the list, so that
+  // nobody else gets it.
+  await settings("Riders");
+  await click("Add rider", false);
+  await setup.waitFor();
+  const cem = others().find((id) => id !== ben);
+  await w.evaluate(() => window.aero.savePreference("account", { email: "cem@example.com" }));
+  await setup.getByRole("button", { name: "Close" }).click();
+  await asks();
+  assert.deepEqual(await names(), ["Ann", "Ben", "Rider"]);
+  await click("Add rider", false);
+  await setup.waitFor();
+  assert.equal(others().length, 3);
+  assert.equal((await w.evaluate(() => window.aero.readProfile())).account, undefined);
+  await setup.getByRole("button", { name: "Close" }).click();
+  await asks();
+  await click("Rider", true);
+  await setup.waitFor();
+  await skipSetup(w);
+  await settings("Riders");
+  await click(/^Remove /);
+  await w.getByRole("button", { name: "Remove", exact: true }).click();
+  await asks();
+  assert.ok(!others().includes(cem));
+  rmSync(join(dir, "riders", others().find((id) => id !== ben)), { recursive: true });
+  await click("Ben");
+  await w.locator(".side .rider", { hasText: "Ben" }).waitFor();
   await rideOf("ben-1");
   await w.evaluate(() => window.aero.savePreference("favorites", ["w-z2-base-60"]));
   assert.equal((await call("status")).fitDir, join(dir, "rides", "Ben"));
@@ -122,7 +150,13 @@ try {
   await w.evaluate(() => window.aero.ride(true, false));
   for (const change of ["switchRider", "addRider"])
     await assert.rejects(w.evaluate((change) => window.aero[change](), change), /Finish the ride first/);
-  await w.evaluate(() => window.aero.ride(false, false));
+  // A page that loads again has no ride. Nothing does that by a key.
+  const keys = await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().items.flatMap(({ submenu }) => submenu.items.map(({ role }) => role)),
+  );
+  assert.ok(keys.includes("copy") && !keys.some((role) => /reload/i.test(role)), keys.join());
+  await w.reload();
+  await w.locator(".side .rider", { hasText: "Ann" }).waitFor();
   await shot("riders-menu");
   await click("Switch rider");
   await asks();

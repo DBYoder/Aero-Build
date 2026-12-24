@@ -500,8 +500,9 @@ function handlers() {
     wanted = next;
     main.webContents.reload();
   }
-  // The page asks this first.
+  // The page asks this first, also after a reload, which closes a ride.
   ipc("riders", async () => {
+    rideShown(false);
     const { add, remove } = wanted;
     let problem = "";
     wanted = {};
@@ -663,7 +664,7 @@ function handlers() {
   });
   ipc("switch", toggle);
   ipc("media", media);
-  ipc("ride", (active, quick) => {
+  function rideShown(active: boolean, quick = false) {
     const starting = active && !riding;
     riding = active;
     updates?.ride(active);
@@ -671,7 +672,8 @@ function handlers() {
     diagnostic.log("window", { active, quick });
     if ((!active || quick || starting) && mediaFocus) setFocus(false);
     if (starting && config.plexEnabled !== false && config.autoOpen && !hasPlayer()) openPlayer();
-  });
+  }
+  ipc("ride", rideShown);
   ipc("displays", snapshot);
   // Not at once: the answer to the page comes first.
   ipc("close", () => void setTimeout(() => main.close()));
@@ -855,11 +857,23 @@ app
       diagnostic.log("suspend");
       if (riding) route("pause");
     });
-    // Without one, Mac apps get no copy and paste.
-    if (mac)
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]),
-      );
+    // Electron's own has Reload, which would close a ride. Without any, Mac apps get no
+    // copy and paste, and Windows no zoom.
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        ...(mac ? [{ role: "appMenu" } as const] : []),
+        { role: "editMenu" },
+        ...(mac
+          ? []
+          : [
+              {
+                label: "View",
+                submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }],
+              } as Electron.MenuItemConstructorOptions,
+            ]),
+        { role: "windowMenu" },
+      ]),
+    );
     await backend();
     const local = session.defaultSession;
     local.webRequest.onBeforeSendHeaders(

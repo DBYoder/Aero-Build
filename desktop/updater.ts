@@ -121,6 +121,7 @@ export class Updater {
     this.download?.abort();
     const { folder } = this;
     this.folder = "";
-    if (folder && this.parts.installsOnQuit && !this.riding) await this.parts.install(folder, false);
+    const agreed = this.parts.auto() || this.state.asked;
+    if (folder && agreed && this.parts.installsOnQuit && !this.riding) await this.parts.install(folder, false);
   }
 }

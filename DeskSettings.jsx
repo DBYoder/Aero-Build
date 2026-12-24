@@ -198,6 +198,7 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
 function About({ hw, version, update, onCheck, onUpdate, locked }) {
   const { ready, percent, canInstall, checking, restarting } = update;
   const latest = update.latest?.replace(/^v/, "");
+  const onQuit = update.onQuit && (update.asked || hw.desktop.config.autoUpdate !== false);
   return (
     <div className="stack">
       <div className="menu-rows">
@@ -207,7 +208,7 @@ function About({ hw, version, update, onCheck, onUpdate, locked }) {
             <span className="menu-note" role="status">
               {update.error ||
                 (ready
-                  ? latest + (update.onQuit ? " installs when Aero closes" : " is ready")
+                  ? latest + (onQuit ? " installs when Aero closes" : " is ready")
                   : percent != null
                     ? `Downloading ${latest} · ${percent}%`
                     : latest
