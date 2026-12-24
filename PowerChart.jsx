@@ -14,13 +14,15 @@ export const PowerChart = React.memo(function PowerChart({ intervals, ftp, scale
   const [size, setSize] = useState({ width: 300, height: height || 150 });
   useEffect(() => {
     if (still) return;
+    // The last measurement can come after the chart is gone.
+    const el = plot.current;
     const measure = () => {
-      const { width, height } = plot.current.getBoundingClientRect();
+      const { width, height } = el.getBoundingClientRect();
       if (width && height) setSize({ width, height });
     };
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(plot.current);
+    watch.observe(el);
     return () => watch.disconnect();
   }, [still]);
   const top = topWatts(intervals, ftp, scale);
