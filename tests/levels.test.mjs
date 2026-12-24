@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN } from "../builtin.mjs";
-import { difficulty, EFFORTS, feltEasy, intervalEffort, kindOf, PROGRESS, riddenLevel, USUAL_EFFORT } from "../levels.mjs";
+import { difficulty, EFFORTS, feltEasy, intervalEffort, kindOf, PROGRESS, riddenLevel, shortfall, USUAL_EFFORT } from "../levels.mjs";
 import { defaultProgressionLevels, evaluatePostRideAdaptation, LEVEL_RULES, recountLevels } from "../planner.mjs";
 import { fitWorkout, rideSummary, workout } from "../training.mjs";
 
@@ -91,17 +91,49 @@ test("A finished ride at or above the level raises it, one level at most", () =>
 });
 
 test("The level drops by how far the rider fell short", () => {
-  const drop = (options) => +(4.6 - after(4.6, options).level).toFixed(1);
+  const drop = (options) => +(4.6 - after(4.6, { failureCauseCode: "too_hard", ...options }).level).toFixed(1);
   const last = drop({ scale: (i) => (i === 5 ? 90 : 100) });
   const all = drop({ scale: () => 93 });
   assert.ok(last > 0 && all > last && all <= 1, `${last} ${all}`);
-  assert.ok(drop({ held: (i) => (i === 5 ? 0.85 : 1) }) > 0);
   assert.ok(drop({ stop: 2400, rpe: 10 }) > 0);
+  // Power that wasn't held, in a ride that was finished, needs no answer.
+  assert.ok(drop({ held: (i) => (i === 5 ? 0.85 : 1), failureCauseCode: null }) > 0);
   assert.ok(drop({ stop: 2400, pauses: [2300] }) > 0);
   assert.equal(drop({ stop: 30, rpe: 10 }), 1);
   // An easier warm-up or a short pause changes nothing.
   assert.equal(drop({ scale: (i) => (i ? 100 : 80) }), 0);
-  assert.equal(drop({ pauses: [900] }), 0);
+  assert.equal(drop({ pauses: [900], failureCauseCode: null }), 0);
+});
+
+test("After a ride that was cut short or turned down, only “Too hard” or a very hard effort counts against the rider", () => {
+  const said = { failureCauseCode: "too_hard" };
+  for (const options of [
+    ...[1, 5, 7].flatMap((rpe) => [{ stop: 30, rpe }, { stop: 2400, rpe }, { scale: () => 95, rpe }, { scale: () => 85, rpe }]),
+    { stop: 2400, pauses: [2300] },
+    { stop: 2400, scale: () => 85 },
+  ]) {
+    const { level, tooHard } = after(4.6, options);
+    assert.deepEqual([level, tooHard], [4.6, false], JSON.stringify(options));
+    assert.deepEqual([after(4.6, { ...options, ...said }).level < 4.6, after(4.6, { ...options, ...said }).tooHard], [true, true], JSON.stringify(options));
+    assert.deepEqual(after(4.6, { ...options, ...said, feeling: "tired" }).level, 4.6);
+  }
+  // Without a reason, the effort answers. Any other reason excuses the rider.
+  for (const options of [{ stop: 2400, rpe: 10 }, { scale: () => 85, rpe: 8 }, { scale: () => 85, rpe: 10 }]) {
+    assert.ok(after(4.6, options).tooHard && after(4.6, options).level < 4.6, JSON.stringify(options));
+    for (const failureCauseCode of ["time", "hardware", "nutrition", "sleep", "illness"])
+      assert.deepEqual([after(4.6, { ...options, failureCauseCode }).level, after(4.6, { ...options, failureCauseCode }).tooHard], [4.6, false]);
+  }
+  // It never raises the level. And what was done still counts.
+  assert.equal(after(3, { pauses: [900], ...said }).level, 3);
+  assert.ok(after(2, { stop: 2400 }).level > 2);
+});
+
+test("What a ride lacked decides which question its end asks", () => {
+  const is = (options) => shortfall(ride(threshold, options).log, threshold);
+  assert.deepEqual(
+    [{}, { stop: 2400 }, { scale: () => 90 }, { scale: () => 95 }, { scale: () => 99 }, { pauses: [900] }].map(is),
+    ["", "early", "eased", "eased", "", "paused"],
+  );
 });
 
 test("Leaving early, a tired day and a bad day don't lower the level", () => {

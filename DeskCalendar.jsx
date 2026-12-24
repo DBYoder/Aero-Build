@@ -7,8 +7,9 @@ import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { aboutOf, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
+import { causeText } from "./MobileDialogs.jsx";
 import { feltText } from "./StartSurvey.jsx";
-import { findWorkout, rideKcal } from "./training.mjs";
+import { findWorkout, rideKcal, workoutKcal } from "./training.mjs";
 
 const weekday = (key) => (new Date(key + "T12:00:00").getDay() + 6) % 7; // From Monday
 export const monday = (key) => addDaysStr(key, -weekday(key));
@@ -16,7 +17,7 @@ export const weekOf = (key) => Array.from({ length: 7 }, (_, i) => addDaysStr(mo
 const minutes = (seconds) => span(seconds / 60);
 const sum = (list, value) => list.reduce((n, item) => n + (value(item) || 0), 0);
 
-function RideMenu({ ride, busy, uploads, onExport, onForget }) {
+function RideMenu({ ride, busy, uploads, onExport, onDelete, onForget }) {
   const save = (label, format, close) => (
     <Item
       label={label}
@@ -43,7 +44,7 @@ function RideMenu({ ride, busy, uploads, onExport, onForget }) {
       </Popover>
     );
   return (
-    <Popover name={"Export " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
+    <Popover name={"Export or delete " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
       {(close) => (
         <>
           {save("Save FIT", "fit", close)}
@@ -62,6 +63,16 @@ function RideMenu({ ride, busy, uploads, onExport, onForget }) {
               />
             </>
           )}
+          <hr />
+          <Item
+            label="Delete ride"
+            className="item danger"
+            disabled={busy}
+            onClick={() => {
+              close();
+              onDelete(ride);
+            }}
+          />
         </>
       )}
     </Popover>
@@ -167,6 +178,7 @@ export default function DeskCalendar({
   openRide,
   setOpenRide,
   outside,
+  onDelete,
 }) {
   const [kept, keep] = useRemembered("calendarView", "month");
   const [view, show] = useState(at?.view || kept);
@@ -188,7 +200,9 @@ export default function DeskCalendar({
     show(next);
     keep(next);
   };
-  const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} onForget={outside.forget} />;
+  const menu = (ride) => (
+    <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} onDelete={onDelete} onForget={outside.forget} />
+  );
   const opened = logs.find((log) => log.id === openRide);
   const [year, month] = selected.split("-").map(Number);
   const first = selected.slice(0, 8) + "01";
@@ -283,6 +297,7 @@ export default function DeskCalendar({
                       r.avgWatts != null && r.avgWatts + " W",
                       r.rpe && "Effort " + r.rpe + "/10",
                       feltText(r),
+                      causeText(r),
                       r.outside ? "Intervals.icu · " + r.outside : uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
                     ]
                       .filter(Boolean)
@@ -361,7 +376,7 @@ export default function DeskCalendar({
                               {name} {done && <Check size={15} strokeWidth={3} />}
                             </span>
                             <span className="sub">{d.plan ? span(d.plan.durationMin) : seconds ? minutes(seconds) : ""}</span>
-                            {d.plan && <span className="sub amount">{d.plan.tss} TSS</span>}
+                            {d.plan && <span className="sub amount">{workoutKcal(d.plan, ftp)} kcal</span>}
                           </>
                         ) : (
                           <span className="sub">Rest</span>

@@ -9,7 +9,6 @@ import { title } from "./Desk.jsx";
 import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
-import { speed } from "./services.mjs";
 import { COLORS } from "./space/colors.js";
 import { Earning } from "./space/Earning.jsx";
 import { Flight } from "./space/Flight.jsx";
@@ -156,12 +155,7 @@ export default function MobileRide({
           unit="rpm"
           color={COLORS.cadence}
         />
-        <Tile
-          label="Speed"
-          value={speed(state.kph, profile.imperial)}
-          unit={profile.imperial ? "mph" : "km/h"}
-          color="#a5b4fc"
-        />
+        <Tile label="Calories" value={ride.kcal ?? "–"} unit="kcal" color="#a5b4fc" />
       </section>
 
       <section className="ride-chart">

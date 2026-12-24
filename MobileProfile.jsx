@@ -5,6 +5,7 @@ import { Sheet } from "./AndroidShell";
 import { title } from "./Desk.jsx";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
+import { causeText } from "./MobileDialogs.jsx";
 import { RideReview, useRecording } from "./RideReview.jsx";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
@@ -19,7 +20,7 @@ const exports = [
   ["erg", "Interval report", "CSV, target and actual power"],
 ];
 
-function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClose }) {
+function RideSheet({ log, workout, ftp, busy, uploads, onExport, onDelete, onForget, onClose }) {
   const [sharing, setSharing] = useState(false);
   const ride = useRecording(log, ftp);
   // Until it's read, and for rides without power.
@@ -29,7 +30,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClo
   return (
     <Sheet label={title(workout)} onClose={onClose}>
       <p className="menu-note">
-        {[date(log.dateLabel), log.outside, log.rpe && `Effort ${log.rpe}/10`, feltText(log)].filter(Boolean).join(" • ")}
+        {[date(log.dateLabel), log.outside, log.rpe && `Effort ${log.rpe}/10`, feltText(log), causeText(log)].filter(Boolean).join(" • ")}
       </p>
       <RideReview ride={ride} table other={plan || null} />
       <dl className="ride-facts">
@@ -64,6 +65,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClo
           exports.map(([format, name, note]) => (
             <Row key={format} label={name} note={note} disabled={busy} onClick={() => onExport(log, false, format)} />
           ))}
+        {!log.outside && <Row label="Delete ride" tone="danger" disabled={busy} onClick={() => onDelete(log)} />}
       </div>
     </Sheet>
   );
@@ -91,6 +93,7 @@ export default function MobileProfile({
   openRide,
   setOpenRide,
   onForget,
+  onDelete,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
@@ -251,6 +254,7 @@ export default function MobileProfile({
             setOpenRide("");
             onForget(log);
           }}
+          onDelete={onDelete}
           onClose={() => setOpenRide("")}
         />
       )}

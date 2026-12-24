@@ -90,10 +90,11 @@ export function PhonePanel() {
   );
 }
 
-const summary = ({ received, sent, workouts, skipped }) =>
+const summary = ({ received, sent, workouts, skipped, deleted }) =>
   [
     received && `${count(received, "ride")} received`,
     sent && `${count(sent, "ride")} sent`,
+    deleted && `${count(deleted, "ride")} deleted`,
     workouts && `${count(workouts, "workout")} updated`,
     skipped && `${count(skipped, "ride")} couldn’t be copied`,
   ]
