@@ -596,10 +596,45 @@
   height: 48px;
   padding: 0 32px;
 }
+/* The buildings are beside the picture. */
+:where([data-space]) .desk .sp-base {
+  display: grid;
+  grid-template: "view name" auto "view parts" auto "view part" 1fr / minmax(0, 1fr) minmax(360px, 400px);
+  gap: 0;
+  margin: 0;
+  scroll-margin-top: 16px;
+}
+:where([data-space]) .desk .sp-outpost {
+  grid-area: view;
+}
+:where([data-space]) .desk .sp-outpost > .sp-art:first-child {
+  bottom: 36px;
+  margin: 0 6%;
+}
+:where([data-space]) .desk .sp-base > .sp-line {
+  padding: 18px 24px;
+}
+:where([data-space]) .desk .sp-base .sp-parts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+}
+:where([data-space]) .desk .sp-base .sp-parts button {
+  height: 40px;
+}
+:where([data-space]) .desk .sp-base .sp-part:not(.sp-finished) {
+  height: 244px;
+}
 :where([data-space]) .desk .sp-reached {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
   column-gap: 40px;
+}
+:where([data-space]) .desk .sp-reached li:nth-child(n) button {
+  height: 100%;
+  border-top: 1px solid var(--line);
+}
+:where([data-space]) .desk .sp-reached button:hover b {
+  color: var(--tint);
 }
 :where([data-space]) .desk .sp-page {
   max-width: 1160px;

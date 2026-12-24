@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fromItems, toItems } from "../shared/account.ts";
 import { readItem, readSettings } from "../shared/checks.ts";
+import { BUILDINGS, cost, PLACES, SUPPLY } from "../space/outposts.mjs";
 import { patches } from "../space/patches.mjs";
 import {
-  blocked, build, BURN, distance, GUIDE, LEVELS, PARTS, perk, price, rideWork, settle, SHIPS, shipState, STOPS, weekGoal, weekStart, weekState,
+  affordable, blocked, build, BURN, distance, GUIDE, LEVELS, outposts, PARTS, perk, price, rideWork, settle, settleIn, SHIPS, shipState, STOPS, weekGoal,
+  weekStart, weekState,
 } from "../space/rules.mjs";
 
 const DAY = 86400000;
@@ -328,6 +330,76 @@ describe("The trip", () => {
     const state = shipState(book, at("2026-12-01"));
     assert.deepEqual([state.next, state.last.id, state.progress, state.days], [null, "centauri", 1, 0]);
     assert.equal(patches(book, []).find((p) => p.id === "centauri").at > 0, true);
+  });
+});
+
+describe("the outposts", () => {
+  const now = at("2026-12-01");
+  const there = { ...start, "stop-centauri": { at: at("2026-11-01"), alloy: 0, crystal: 0 } };
+  const gift = { "week-gift": { at: at("2026-11-01"), fuel: 20000, alloy: 5000, crystal: 5000, far: 20000 } };
+  /** Everything at one star. */
+  const all = (book, place) => BUILDINGS.reduce((book, _, i) => ({ ...book, ...settleIn(book, place, i, now) }), book);
+
+  test("fuel moves the ship until Alpha Centauri, and is kept from then on", () => {
+    const fire = (day) => ({ ["ride-" + day]: { at: at(day), week: "2026-11-02", fuel: 700, alloy: 0, crystal: 0, far: 700 } });
+    const fuel = (book, day) => shipState(book, at(day)).has.fuel;
+    assert.equal(fuel({ ...start, ...fire("2026-11-02") }, "2026-11-04"), 500);
+    assert.equal(fuel({ ...start, ...fire("2026-11-02") }, "2026-11-20"), 0);
+    // It arrives with 500 left, and then there's another ride.
+    const book = { ...start, ...fire("2026-11-02"), "stop-centauri": { at: at("2026-11-04") }, ...fire("2026-11-05") };
+    assert.equal(fuel(book, "2026-11-06"), 1200);
+    assert.equal(fuel(book, "2027-11-06"), 1200);
+  });
+
+  test("open when the rider reaches a star, first at Alpha Centauri", () => {
+    assert.deepEqual(outposts({ ...start, ...gift }), []);
+    assert.deepEqual(settleIn({ ...start, ...gift }, "centauri", 0, now), {});
+    const book = { ...there, ...gift, "stop-sirius": { at: at("2026-11-20") }, "stop-barnard": { at: at("2026-11-10") }, "stop-moon": { at: 1 } };
+    assert.deepEqual(outposts(book).map((base) => [base.id, base.number, base.count]), [["centauri", 0, 0], ["barnard", 1, 0], ["sirius", 2, 0]]);
+    assert.deepEqual(settleIn(book, "vega", 0, now), {});
+  });
+
+  test("cost fuel, alloy and crystal, once", () => {
+    const book = { ...there, ...gift };
+    const added = settleIn(book, "centauri", 2, now);
+    assert.deepEqual(added, { "base-centauri-garden": { at: now, paid: cost(2, 0) } });
+    const has = shipState({ ...book, ...added }, now).has;
+    assert.deepEqual(has, { fuel: 20000 - 800, alloy: 5000 - 160, crystal: 5000 - 200 });
+    assert.deepEqual(settleIn({ ...book, ...added }, "centauri", 2, now), {});
+    // Nothing is sold to somebody who misses a little of one of them.
+    for (const name of ["fuel", "alloy", "crystal"]) {
+      const exact = { ...there, "week-gift": { ...gift["week-gift"], ...cost(2, 0) } };
+      assert.equal(affordable(shipState(exact, now).has, 2, 0), true);
+      exact["week-gift"] = { ...exact["week-gift"], [name]: cost(2, 0)[name] - 1 };
+      assert.deepEqual(settleIn(exact, "centauri", 2, now), {}, name);
+    }
+    // Later ones cost more.
+    for (let i = 0; i < BUILDINGS.length; i++)
+      for (let n = 1; n < PLACES.length; n++)
+        for (const name of ["fuel", "alloy", "crystal"]) assert.ok(cost(i, n)[name] >= cost(i, n - 1)[name]);
+  });
+
+  test("send crystal once they are finished, in a week with a ride", () => {
+    const crate = (book) => settle(book, { rides: [ride("2026-12-01")], plans: {}, planMeta: null, now, today: "2026-12-01" })["crate-2026-11-30"];
+    const book = all({ ...there, ...gift }, "centauri");
+    assert.equal(outposts(book)[0].count, 5);
+    assert.deepEqual(crate(book), { at: at("2026-12-01", 19), alloy: 0, crystal: SUPPLY });
+    const { "base-centauri-dish": _, ...four } = book;
+    assert.equal(crate(four), undefined);
+    // It comes in the crate of the radio.
+    const radio = { "part-plane-comms": { at: 1, paid: {} } };
+    assert.deepEqual(crate({ ...four, ...radio }), { at: at("2026-12-01", 19), alloy: 15, crystal: 5 });
+    assert.deepEqual(crate({ ...book, ...radio }), { at: at("2026-12-01", 19), alloy: 15, crystal: 5 + SUPPLY });
+    // Without a ride nothing comes.
+    const resting = settle(book, { rides: [], plans: {}, planMeta: null, now, today: "2026-12-01" });
+    assert.deepEqual(Object.keys(resting).filter((id) => id.startsWith("crate-")), []);
+  });
+
+  test("go to every device, and each star has its own", () => {
+    const book = all({ ...there, ...gift, "stop-sirius": { at: at("2026-11-20") } }, "sirius");
+    assert.deepEqual(outposts(book).map((base) => base.count), [0, 5]);
+    for (const [id, entry] of Object.entries(book)) assert.deepEqual(readItem("space/" + id, entry), entry);
+    assert.equal(new Set(PLACES.map(({ id }) => id)).size, PLACES.length);
   });
 });
 

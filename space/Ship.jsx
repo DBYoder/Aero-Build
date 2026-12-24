@@ -6,13 +6,15 @@ import { Art, artSize, Blocks, count, Face, Find, SHIP_SIZE, ShipArt } from "./A
 import { atlas, FINDS, scanned } from "./atlas.mjs";
 import { CREW, crew, promoted } from "./crew.mjs";
 import { SETS } from "./finds.mjs";
+import Outposts from "./Outposts.jsx";
+import { BUILDINGS } from "./outposts.mjs";
 import { patches } from "./patches.mjs";
-import { blocked, LEVELS, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
+import { affordable, blocked, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import "./space.css";
 
 export const the = (stop) => (["moon", "belt", "oort"].includes(stop.id) ? "the " : "") + stop.name;
-const shortDate = (at) => {
+export const shortDate = (at) => {
   const year = new Date(at).getFullYear() === new Date().getFullYear() ? undefined : "numeric";
   return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year });
 };
@@ -33,6 +35,8 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const earned = useMemo(() => patches(book, logs), [book, logs]);
   const sky = useMemo(() => atlas(book), [book]);
   const people = useMemo(() => crew(book, logs, workoutOf), [book, logs]);
+  const bases = useMemo(() => outposts(book), [book]);
+  const canSettle = bases.some((base) => BUILDINGS.some((_, i) => !base.built[i] && affordable(state.has, i, base.number)));
   const aside = {
     ship: "Level " + state.level,
     trip: state.beyond ? `${state.beyond.reached.length} of ${STARS.length} stars` : `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
@@ -56,7 +60,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
           onClick={() => open(id)}
         >
           {name}
-          {id === "trip" && !!state.beyond?.choice.length && <i className="sp-ready" />}
+          {id === "trip" && (!!state.beyond?.choice.length || canSettle) && <i className="sp-ready" />}
         </button>
       ))}
     </nav>
@@ -71,7 +75,10 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {android && tabs}
       {page === "ship" && <Yard state={state} onBuild={space.build} onTrip={() => open("trip")} />}
       {page === "trip" && state.beyond && (
-        <Voyage beyond={state.beyond} flying={flying(state)} planned={planWeeks(planMeta, today)} onDepart={space.depart} />
+        <div className="sp-page sp-voyage">
+          <Voyage beyond={state.beyond} flying={flying(state)} planned={planWeeks(planMeta, today)} onDepart={space.depart} />
+          <Outposts bases={bases} has={state.has} onBuild={space.settleIn} />
+        </div>
       )}
       {page === "trip" && <Trip state={state} book={book} />}
       {page === "atlas" && <Atlas sky={sky} />}
@@ -331,8 +338,7 @@ function planWeeks(planMeta, today) {
   return last > today ? Math.round((new Date(last) - new Date(today)) / 604800000) : 0;
 }
 
-/** After Alpha Centauri: the way to the next star, or three to choose from. Below them are
- * the stars that the rider has reached, the latest one first. */
+/** After Alpha Centauri: the way to the next star, or three to choose from. */
 function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onDepart }) {
   const [picked, setPicked] = useState(null);
   const from = reached.at(-1);
@@ -342,7 +348,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
   const chosen = choice.find((star) => star.id === picked) ?? fits ?? choice[0];
   const away = (star) => `${star.lightYears} light-years from home`;
   return (
-    <div className="sp-page sp-voyage">
+    <>
       {next && (
         <section className="sp-card">
           <div className="sp-way" style={{ "--part": next.part }}>
@@ -406,23 +412,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
           <h2>You’ve been to every star</h2>
         </section>
       )}
-      {!!reached.length && (
-        <ul className="sp-reached" aria-label="Stars you reached">
-          {reached.toReversed().map((star) => (
-            <li key={star.id}>
-              <Art name={"star-" + star.id} />
-              <div>
-                <h2>{star.name}</h2>
-                <p>{star.fact}</p>
-                <small>
-                  {shortDate(star.at)} · {away(star)}
-                </small>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -529,7 +519,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
         "Fuel",
         "Easy riding, zones 1 and 2",
         state.next && state.progress,
-        state.next ? `${Math.floor(state.progress * 100)}% to ${the(state.next)}` : "",
+        state.next ? `${Math.floor(state.progress * 100)}% to ${the(state.next)}` : "for outposts",
       )}
       {store("alloy", "Alloy", "Harder riding, zone 3 and up", goal ? state.has.alloy / goal.cost.alloy : 1, goal && "of " + count(goal.cost.alloy))}
       {store("crystal", "Crystal", "Finished workouts", goal ? state.has.crystal / goal.cost.crystal : 1, goal && "of " + count(goal.cost.crystal))}

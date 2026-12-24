@@ -1032,6 +1032,22 @@ try {
   await click("Build");
   await w.waitForFunction((n) => +document.querySelectorAll(".sp-has .sp-num")[1].textContent === n, alloy - 100);
   await waitText("Built");
+  // At Alpha Centauri there's room for an outpost.
+  await w.evaluate(async () => {
+    const book = JSON.parse(localStorage.getItem("aero:space"));
+    const gift = { at: Date.now() - 1000, fuel: 5000, far: 5000, alloy: 500, crystal: 500 };
+    const space = { ...book, "week-more": gift, "stop-centauri": { at: Date.now() - 2000 } };
+    localStorage.setItem("aero:space", JSON.stringify(space));
+    await window.aero.savePreference("space", space);
+  });
+  await w.reload();
+  await shipPage.click();
+  await click("Trip");
+  await w.getByRole("heading", { name: "Landing pad" }).waitFor();
+  await click("Build");
+  await waitText("1 of 5 built");
+  await shot("space-outpost");
+  assert.ok(await w.evaluate(() => JSON.parse(localStorage.getItem("aero:space"))["base-centauri-pad"].paid.fuel === 500));
   // Off, Aero is as before. The ship keeps its part.
   await settings("Ride");
   await w.getByLabel("Space game").uncheck();

@@ -1,7 +1,8 @@
 // Simulated riders who play the space game for years, by its real rules.
 import { atlas } from "../space/atlas.mjs";
 import { CREW, crew } from "../space/crew.mjs";
-import { blocked, build, depart, PARTS, price, settle, shipState, voyages } from "../space/rules.mjs";
+import { BUILDINGS, cost } from "../space/outposts.mjs";
+import { affordable, blocked, build, depart, outposts, PARTS, price, settle, settleIn, shipState, voyages } from "../space/rules.mjs";
 import { LENGTHS } from "../space/stars.mjs";
 import { dayKey } from "../training.mjs";
 
@@ -80,15 +81,19 @@ function simulate(rides, share, weeks) {
         book = { ...book, ...depart(book, star.id, now) };
       }
       // On Sunday the rider builds everything that they can pay for: new parts first, and
-      // then the cheapest upgrades.
+      // then the cheapest upgrades and buildings.
       for (;;) {
         const { ships, ...state } = shipState(book, now);
-        const [next] = ships
+        const parts = ships
           .flatMap((ship) => PARTS.map((_, p) => ({ s: ship.index, p, level: ship.levels[p] + 1 })))
           .filter(({ s, p }) => !blocked({ ships, ...state }, s, p))
-          .sort((a, b) => (a.level > 1) - (b.level > 1) || price(a.s, a.p, a.level).alloy - price(b.s, b.p, b.level).alloy);
+          .map((part) => ({ ...part, alloy: price(part.s, part.p, part.level).alloy, make: () => build(book, part.s, part.p, now) }));
+        const buildings = outposts(book)
+          .flatMap((base) => BUILDINGS.map((_, i) => ({ base, i, level: 2, ...cost(i, base.number), make: () => settleIn(book, base.id, i, now) })))
+          .filter(({ base, i }) => !base.built[i] && affordable(state.has, i, base.number));
+        const [next] = [...parts, ...buildings].sort((a, b) => (a.level > 1) - (b.level > 1) || a.alloy - b.alloy);
         if (!next) break;
-        const added = build(book, next.s, next.p, now);
+        const added = next.make();
         book = { ...book, ...added };
         note(w, Object.keys(added)[0]);
       }

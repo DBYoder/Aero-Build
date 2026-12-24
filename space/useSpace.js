@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { save, setting, useSaved } from "../saved.mjs";
 import { recordings } from "../services.mjs";
 import { seat } from "./crew.mjs";
-import { build, depart, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
+import { build, depart, firstDay, GUIDE, HEAD_START, rideWork, settle, settleIn, STOPS } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import { dayKey } from "../training.mjs";
 
@@ -88,5 +88,6 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     meet: () => save({ space: { ...setting("space"), [GUIDE]: { at: Date.now() } } }),
     build: (ship, part) => write((book) => build(book, ship, part)),
     depart: (star) => write((book) => depart(book, star)),
+    settleIn: (place, building) => write((book) => settleIn(book, place, building)),
   };
 }

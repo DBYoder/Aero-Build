@@ -9,6 +9,7 @@
 // no crystal, and an easy week pays as much as any other. docs/space-game.md has more.
 import { dayKey, targetPower, zone } from "../training.mjs";
 import { share, WHOLE } from "./atlas.mjs";
+import { BUILDINGS, cost, PLACES, SUPPLY } from "./outposts.mjs";
 import { LENGTHS, STARS } from "./stars.mjs";
 
 const DAY = 86400000;
@@ -236,9 +237,13 @@ export function settle(book, { rides, plans, planMeta, now = Date.now(), today =
   }
   for (const [monday, { done, last }] of weeks) {
     const end = new Date(later(monday, 7) + "T00:00:00").getTime();
-    const radio = all["crate-" + monday] ? 0 : power(all, 5, end);
-    if (radio)
-      add("crate-" + monday, { at: last, alloy: Math.round(CRATE.alloy * radio), crystal: Math.round(CRATE.crystal * radio) });
+    if (!all["crate-" + monday]) {
+      const radio = power(all, 5, end);
+      const sent = outposts(all, end).filter((base) => base.count === BUILDINGS.length).length;
+      if (radio || sent) {
+        add("crate-" + monday, { at: last, alloy: Math.round(CRATE.alloy * radio), crystal: Math.round(CRATE.crystal * radio) + SUPPLY * sent });
+      }
+    }
     if (all["week-" + monday]) continue;
     const { goal, easy } = weekGoal(monday, plans, planMeta);
     const over = later(monday, 7) <= today;
@@ -349,13 +354,40 @@ export function voyages(book, now = Date.now()) {
 export const depart = (book, id, now = Date.now()) =>
   voyages(book)?.choice.some((star) => star.id === id) ? { ["voyage-" + id]: { at: now } } : {};
 
+const baseId = (place, building) => `base-${place}-${BUILDINGS[building].id}`;
+/** The outposts, in the order in which the rider reached their stars, with what each one
+ * had at a moment. */
+export function outposts(book, when = Infinity) {
+  return PLACES.filter(({ id }) => book["stop-" + id])
+    .sort((a, b) => book["stop-" + a.id].at - book["stop-" + b.id].at)
+    .map((place, number) => {
+      const built = BUILDINGS.map((_, i) => book[baseId(place.id, i)]?.at <= when);
+      return { ...place, number, at: book["stop-" + place.id].at, built, count: built.filter(Boolean).length };
+    });
+}
+/** Whether the rider can pay for a building. */
+export const affordable = (has, building, number) => {
+  const paid = cost(building, number);
+  return RESOURCES.every((name) => paid[name] <= has[name]);
+};
+/** The entry for a building at an outpost. */
+export function settleIn(book, place, building, now = Date.now()) {
+  const { has } = shipState(book, now);
+  const base = outposts(book).find(({ id }) => id === place);
+  if (!base || base.built[building]) return {};
+  if (!affordable(has, building, base.number)) return {};
+  return { [baseId(place, building)]: { at: now, paid: cost(building, base.number) } };
+}
+
 /** What the screens show. */
 export function shipState(book, now = Date.now()) {
   const has = { fuel: 0, alloy: 0, crystal: 0 };
   for (const entry of Object.values(book))
     for (const name of ["alloy", "crystal"]) has[name] += (entry[name] ?? 0) - (entry.paid?.[name] ?? 0);
-  // Fuel is what still burns.
-  for (const e of burns(book)) has.fuel += e.fuel * (1 - burnt(e, now));
+  // Fuel is what still burns. From Alpha Centauri on, it's kept for the outposts.
+  const there = book["stop-centauri"]?.at ?? Infinity;
+  for (const e of burns(book)) has.fuel += e.fuel * (1 - burnt(e, Math.min(now, there)));
+  for (const entry of Object.values(book)) has.fuel -= entry.paid?.fuel ?? 0;
   for (const name of RESOURCES) has[name] = Math.max(0, Math.round(has[name]));
 
   const ships = SHIPS.map((ship, i) => {

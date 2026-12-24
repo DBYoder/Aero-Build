@@ -4,9 +4,11 @@ import React from "react";
 import crew from "./art/crew.png";
 import findNames from "./art/finds.json";
 import finds from "./art/finds.png";
+import grounds from "./art/grounds.png";
 import haulerA from "./art/hauler-a.png";
 import haulerB from "./art/hauler-b.png";
 import haulerLevels from "./art/levels-hauler.png";
+import bases from "./art/outposts.png";
 import planeLevels from "./art/levels-plane.png";
 import ringLevels from "./art/levels-ring.png";
 import rocketLevels from "./art/levels-rocket.png";
@@ -134,6 +136,47 @@ export function Face({ index, rank, size = 1 }) {
         backgroundPosition: `${-rank * side}px ${-index * side}px`,
       }}
     />
+  );
+}
+/** An outpost with its star. It has a ground and a style of its own, which follow from its
+ * number, so that two in a row never look alike. `ghost` is a building that isn't there
+ * yet, and `spark` one that was built just now. */
+export function OutpostArt({ base: { id, name, number, built }, ghost, spark, size = 2 }) {
+  const [wide, high] = [48 * size, 64 * size];
+  const style = number % 3;
+  return (
+    <span className="sp-outpost" role="img" aria-label={`The outpost at ${name}`} style={{ minHeight: 90 * size }}>
+      <Art name={id === "centauri" ? id : "star-" + id} size={id === "centauri" ? 0.75 * size : size} className={number % 2 ? "sp-left" : ""} />
+      <span
+        className="sp-art"
+        style={{
+          height: 84 * size,
+          backgroundImage: `url(${grounds})`,
+          backgroundSize: `${360 * size}px ${84 * 4 * size}px`,
+          backgroundPosition: `50% ${-(number % 4) * 84 * size}px`,
+        }}
+      />
+      {built.map(
+        (there, i) =>
+          (there || i === ghost) && (
+            <span
+              key={i}
+              className={"sp-art sp-building" + (there ? "" : " sp-plan")}
+              style={{
+                width: wide,
+                height: high,
+                marginLeft: ((i - 2) * 34 - 24) * size,
+                bottom: [9, 10, 7, 10, 8][i] * size,
+                backgroundImage: `url(${bases})`,
+                backgroundSize: `${wide * 5}px ${high * 3}px`,
+                backgroundPosition: `${-i * wide}px ${-style * high}px`,
+              }}
+            >
+              {i === spark && <Art name="build" size={size} />}
+            </span>
+          ),
+      )}
+    </span>
   );
 }
 export const artSize = (name) => DRAWINGS[name].slice(2, 4);

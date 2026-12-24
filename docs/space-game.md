@@ -34,7 +34,7 @@ The training plan comes first, so the rules follow it:
 
 Two years of simulated plans gave these times: the first part after 5 to 10 days, the first ship after 3 to 6 weeks, and the end of the trip after about a year with 3 to 5 hours a week.
 
-Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` proves it with simulated riders who play by the real rules, also when they skip half of their rides. The same file has the longest wait for the big things: ships, parts, upgrades, stops and stars. A change may only make these numbers better.
+Nobody waits longer than 4 weeks for something new, for 3 years. `tests/space-years.test.mjs` checks it with simulated riders who play by the real rules, also when they skip half of their rides. Somebody with only three rides a week who skips half of them can have a few weeks without any ride, and then it can take 5 or 6. The same file has the longest wait for the big things: ships, parts, upgrades, stars and outposts. In five years it's 2 weeks with 8 hours or more a week, and 5 or 6 weeks with less. A change may only make these numbers better.
 
 ## The voyages
 
@@ -47,6 +47,17 @@ After Alpha Centauri the rider chooses the next star. There are always three to 
 - `space/stars.mjs` has the 24 stars. They're real, and their facts follow the rules of the atlas. That's about five years of full weeks. A new star goes at the end of its length.
 - The choice is the entry `voyage-<star>`, and the arrival is `stop-<star>`. Two devices without a connection can each choose one, and then the ship flies to both, one after the other.
 - `space/art/stars.py` draws them, 96 by 96 pixels each, into `stars.png`.
+
+## The outposts
+
+Alpha Centauri and every star after it can have an outpost with five buildings: a landing pad, homes, a garden, a power plant and an observatory.
+
+- They cost fuel, alloy and crystal. From Alpha Centauri on, **fuel no longer burns** and is kept for them, because it no longer moves the ship. So easy riding stays useful.
+- The first outpost costs 3,900 fuel, 840 alloy and 1,030 crystal in all, and every further one 5% more. Crystal decides how fast it goes, and only planned rides pay that.
+- A finished outpost sends 5 crystal in every week with a ride. It comes in the supply crate.
+- With 24 stars there are 125 buildings. Riders who do all their rides need more than five years for them.
+- `space/outposts.mjs` has the buildings and their prices, and `rules.mjs` the rest. A building is the entry `base-<star>-<building>`.
+- `space/art/outposts.py` draws them: four kinds of ground into `grounds.png`, and three styles of the buildings into `outposts.png`. The number of the outpost decides which ones it has, so two in a row never look alike.
 
 ## The parts
 
@@ -103,7 +114,7 @@ Six people, one for each kind of riding. The first finished ride of their kind b
 
 - `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.
 - `space/on.jsx` has the switch.
-- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
+- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `base-<star>-<building>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
 - What a ride paid stays, also when the FTP, the plan or the ship changes later.
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.
