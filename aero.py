@@ -133,6 +133,7 @@ async def api(req):
         "control",
         "calibrate",
         "connect",
+        "seek",
         "connect-zwift",
         "route",
         "coach",
@@ -222,6 +223,8 @@ async def api(req):
                 if left_addr and trainer.wanted.get("playLeft") != left_addr:
                     with suppress(Exception):
                         await trainer.connect("playLeft", left_addr)
+        elif op == "seek":
+            trainer.seek()
         elif op == "connect-zwift":
             linked = await trainer.auto_link_zwift()
             return web.json_response({**state(), "linked": linked})

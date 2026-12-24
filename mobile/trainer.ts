@@ -582,6 +582,7 @@ export class Trainer {
       throw new Refusal("Choose a compatible ANT+ device");
     return this.setup.run(async () => {
       const start = this.clock();
+      const previous = this.wanted[kind];
       if (!auto) {
         delete this.waitingSince[kind];
         delete this.nextRetry[kind];
@@ -655,7 +656,8 @@ export class Trainer {
           delete this.nextRetry[kind];
           return;
         }
-        if (auto || !(ant || err instanceof Refusal)) {
+        // A sensor that has worked before is never forgotten here.
+        if (auto || address === previous || !(ant || err instanceof Refusal)) {
           this.wanted[kind] = address;
           this.waitingSince[kind] ??= start;
           this.nextRetry[kind] = this.clock() + 15;
@@ -670,7 +672,11 @@ export class Trainer {
         throw err;
       } finally {
         this.connecting.delete(kind);
-        if (!auto) this.assigned();
+        if (!auto) {
+          // The sensor before stays until another one has taken its place.
+          if (address && previous) this.wanted[kind] ??= previous;
+          this.assigned();
+        }
       }
     });
   }
@@ -696,6 +702,16 @@ export class Trainer {
         "No Zwift Ride or Play controllers found. Wake both handlebars and scan Bluetooth first.",
       );
     return linked;
+  }
+
+  /** The rider is back. Look again for sensors that Aero had given up on. */
+  seek() {
+    for (const kind of Object.keys(this.wanted))
+      if (this.nextRetry[kind] === Infinity) {
+        delete this.nextRetry[kind];
+        delete this.waitingSince[kind];
+        delete this.errors[kind];
+      }
   }
 
   /** Reconnects assigned sensors that were heard again. */

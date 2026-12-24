@@ -49,6 +49,9 @@ export function createService(
         if (body.on && trainer.owner) throw new Refusal("Pause before scanning");
         await finder?.scan(body.on);
         break;
+      case "seek":
+        trainer.seek();
+        return status();
       case "connect":
         await trainer.connect(body.kind, body.address);
         if (body.kind === "playRight") await linkLeftHalf(body.address);
