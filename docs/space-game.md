@@ -64,7 +64,7 @@ Alpha Centauri and every star after it can have an outpost with five buildings: 
 **Paint** on the Ship page opens it. A look has a color, a pattern and flames, and all ships wear it. Tapping a paint shows it on the ship right away, also one that the rider doesn't have yet.
 
 - Paint changes nothing but the look.
-- **Some are for sale**, for 100 to 400 alloy and some crystal. Riders who buy all of them first get their ships a few weeks later, and still something new at least every 4 weeks.
+- **Some are for sale**, for 100 to 400 alloy and some crystal. Riders who buy all of them before anything else get their second ship up to 4 weeks later. With 3 hours a week the last ship then comes in week 54 instead of 40, because alloy is short. There's still something new at least every 4 weeks.
 - **The best ones come from training**: hours, planned rides, full weeks, easy weeks done as planned, a finished training plan, and a ramp test that beats an earlier one. None asks for more than the plan does. They're never lost.
 - A training plan is finished after its last day, or with the ride on it, when three of every four rides are done. It has at least four weeks. That's the entry `plan-<last day>`. The rest follows from the log book and the rides, so it also counts what happened before the paint shop.
 - `space/paint.mjs` has the paints, what they ask for, and the painter. The app colors the ships' own pictures when it shows them, so a new paint needs one line there and no drawing. Upgraded parts keep their carbon and gold.
