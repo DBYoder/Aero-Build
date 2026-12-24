@@ -1,6 +1,6 @@
 // The Athlete profile screen of the Android app.
 import React, { useState } from "react";
-import { AlertCircle, Check, CloudUpload } from "lucide-react";
+import { AlertCircle, Check, CloudUpload, TrendingUp } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
@@ -81,6 +81,7 @@ export default function MobileProfile({
   library,
   sending,
   exportRide,
+  onProgress,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
@@ -113,6 +114,9 @@ export default function MobileProfile({
             <AlertCircle size={20} /> {profile.ftp} W is an estimate. Set your FTP or do the ramp test.
           </p>
         )}
+        <Group>
+          <Row icon={TrendingUp} label="Your progress" note="FTP, levels, best powers" onClick={onProgress} />
+        </Group>
         <Group title="You">
           <Field label="Name" type="text" value={profile.name} disabled={syncing} onChange={(name) => change({ name })} />
           <Field

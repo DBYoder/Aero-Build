@@ -1054,13 +1054,14 @@ export const KINDS = {
 };
 
 /** `samples` are the seconds of the ride. Without them, its summary has to do. `lost` is
- * what the rider had lost before it. */
-export function evaluatePostRideAdaptation(log, workout, profile, samples, lost = 0) {
+ * what the rider had lost before it, and `did` the level of the ride, if it is known. */
+export function evaluatePostRideAdaptation(log, workout, profile, samples, lost = 0, did = undefined) {
   const levels = riderLevels(profile, { lost });
   const kind = kindOf(workout);
   const before = levels[kind];
   // Riding easier on a tired day is the right choice, and says nothing about FTP.
-  const { level, tooHard, did } = levelAfter(before, log, workout, { samples, tired: isTired(log.feeling) });
+  const after = levelAfter(before, log, workout, { samples, did, tired: isTired(log.feeling) });
+  const { level, tooHard } = after;
   let note = "Ride saved";
   if (before != null) {
     levels[kind] = level;
@@ -1072,30 +1073,32 @@ export function evaluatePostRideAdaptation(log, workout, profile, samples, lost 
     levelDelta: before == null ? 0 : +(level - before).toFixed(1),
     updatedLevels: levels,
     uncorroboratedHard: tooHard,
-    ridden: did ?? null,
+    ridden: after.did ?? null,
     summary: note,
   };
 }
 
 /** Which rules the saved levels follow. Levels from before have to be counted again. */
 export const LEVEL_RULES = 2;
-/** The levels from all rides, oldest first, as { log, workout, samples }. */
-export function recountLevels(profile, rides) {
+/** The levels from all rides, oldest first, as { log, workout, samples }, or with `did`
+ * instead of samples. `each` gets the levels after every ride that counts. */
+export function recountLevels(profile, rides, each) {
   let now = { ...profile, progressionLevels: undefined, levelsFtp: undefined };
   let lost = 0; // Since the last ride that counted
   let before;
   let counted;
-  for (const { log, workout, samples } of rides) {
+  for (const { log, workout, samples, did } of rides) {
     if (before && log.dateLabel) lost += lostIn(daysBetween(before, log.dateLabel));
     before = log.dateLabel ?? before;
     // A recording from another device can hold anything.
     if (!workout?.intervals?.length || workout.isTrainerTest || workout.isRampTest || log.avgWatts == null) continue;
     now.ftp = log.ftp || profile.ftp;
-    const { updatedLevels } = evaluatePostRideAdaptation(log, workout, now, samples, lost);
+    const { updatedLevels, zoneKey } = evaluatePostRideAdaptation(log, workout, now, samples, lost, did);
     if (!Object.values(updatedLevels).every(Number.isFinite)) continue;
     lost = 0;
     counted = log.dateLabel;
     now = { ...now, progressionLevels: updatedLevels, levelsFtp: now.ftp };
+    each?.(log, zoneKey, updatedLevels);
   }
   return {
     progressionLevels: riderLevels({ ...now, ftp: profile.ftp }),

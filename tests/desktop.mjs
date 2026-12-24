@@ -1038,6 +1038,13 @@ try {
   await shipPage.waitFor({ state: "detached" });
   assert.equal(await inSpace(), 0);
   assert.ok(await w.evaluate(() => "part-plane-engine" in JSON.parse(localStorage.getItem("aero:space"))));
+  // The ride is too short for a best power. Its seconds are read once.
+  await open("progress");
+  await w.getByRole("heading", { name: "Levels", exact: true }).waitFor();
+  assert.match(await w.locator(".progress").innerText(), /^FTP\s+\d+ W/);
+  const digests = await w.evaluate(() => Object.values(JSON.parse(localStorage.getItem("aero:digests"))));
+  assert.equal(digests.length, 1);
+  await shot("progress");
   await open("calendar");
   await click("Rides");
   await click(/^Export /);

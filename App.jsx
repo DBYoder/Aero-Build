@@ -24,6 +24,7 @@ import MobileProfile from "./MobileProfile.jsx";
 import MobileDevices from "./MobileDevices.jsx";
 import MobileSettings, { CoachSheet, IntervalsSheet } from "./MobileSettings.jsx";
 import MobileToday from "./MobileToday.jsx";
+import Progress from "./Progress.jsx";
 import PlanChange, { planQuestion } from "./PlanChange.jsx";
 import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
@@ -134,7 +135,7 @@ class ErrorBoundary extends React.Component {
 // ============================================================================
 function AeroTrainerApp({ notice, onRestore }) {
   const spaceOn = useLook();
-  const [activeTab, setActiveTab] = useState("today"); // or planner, calendar, library, ship, devices, settings; on Android also profile
+  const [activeTab, setActiveTab] = useState("today"); // or planner, calendar, library, progress, ship, devices, settings; on Android also profile
   // On Android each tab keeps its scroll position, and tapping the open tab
   // returns to the top.
   const scrolls = useRef({});
@@ -146,13 +147,13 @@ function AeroTrainerApp({ notice, onRestore }) {
       return;
     }
     scrolls.current[activeTab] = window.scrollY;
-    if (id === "profile" && activeTab !== "settings") profileFrom.current = activeTab;
+    if (id === "profile" && !["settings", "progress"].includes(activeTab)) profileFrom.current = activeTab;
     if (id === "devices") devicesFrom.current = activeTab;
     setActiveTab(id);
   }
   const goUp = () =>
     openTab(
-      activeTab === "settings"
+      ["settings", "progress"].includes(activeTab)
         ? "profile"
         : activeTab === "profile"
           ? profileFrom.current
@@ -1377,6 +1378,17 @@ function AeroTrainerApp({ notice, onRestore }) {
       onClose={() => setShowTimeOff(false)}
     />
   );
+  const progress = (
+    <Progress
+      desk={!android}
+      logs={logs}
+      library={CALENDAR_LIBRARY}
+      profile={profile}
+      levels={levels}
+      lost={lost}
+      today={today}
+    />
+  );
   const bankedScreen = banked && (
     <RideBanked
       {...banked}
@@ -1496,6 +1508,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onUploadAll={uploadUnsyncedRides}
             />
           )}
+          {activeTab === "progress" && progress}
           {activeTab === "planner" && (
             <DeskPlan
               today={today}
@@ -1792,8 +1805,10 @@ function AeroTrainerApp({ notice, onRestore }) {
               library={WORKOUT_LIBRARY}
               sending={sending}
               exportRide={exportRide}
+              onProgress={() => openTab("progress")}
             />
           )}
+          {activeTab === "progress" && progress}
         </div>}
       </main>
 

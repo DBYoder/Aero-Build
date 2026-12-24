@@ -150,10 +150,9 @@ const EXCUSES = ["sleep", "nutrition", "illness", "time", "hardware"];
 const MOST = 1; // The most that one ride changes.
 
 /** What a ride says about a rider with this `level` for its kind. */
-export function levelAfter(level, log, w, { samples, tired } = {}) {
+export function levelAfter(level, log, w, { samples, tired, did = riddenLevel(log, w, samples) } = {}) {
   const kind = kindOf(w);
   if (kind === "recovery") return { level, tooHard: false };
-  const did = riddenLevel(log, w, samples);
   const rpe = Number(log.rpe) || 6;
   const limit = FEELS[kind]?.[1] ?? LIMIT;
   const excused = tired || EXCUSES.includes(log.failureCauseCode || "");

@@ -1,11 +1,11 @@
 // What the desktop screens share: the menu, the page head, small menus that open
 // from a button, charts without an axis, and the names of workouts.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Sun, X, Zap } from "lucide-react";
+import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Sun, TrendingUp, X, Zap } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { Art } from "./space/Art.jsx";
-import { CalendarIcon, LibraryIcon, PlanIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
+import { CalendarIcon, LibraryIcon, PlanIcon, ProgressIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
 import { useSpaceOn } from "./space/on.jsx";
 import { workoutKcal } from "./training.mjs";
 
@@ -48,6 +48,7 @@ const pages = [
   ["today", "Today", Sun],
   ["calendar", "Calendar", CalendarDays],
   ["planner", "Plan", ChartNoAxesColumn],
+  ["progress", "Progress", TrendingUp],
   ["library", "Library", BookOpen],
   ["devices", "Devices", Bluetooth],
 ];
@@ -55,6 +56,7 @@ const spacePages = [
   ["today", "Today", TodayIcon],
   ["calendar", "Calendar", CalendarIcon],
   ["planner", "Plan", PlanIcon],
+  ["progress", "Progress", ProgressIcon],
   ["library", "Library", LibraryIcon],
   ["ship", "Ship", ShipIcon],
   ["devices", "Devices", Bluetooth],
