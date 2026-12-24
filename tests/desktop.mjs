@@ -186,6 +186,25 @@ try {
   assert.deepEqual(await app.evaluate(() => globalThis.pages), [
     "https://platform.claude.com/settings/keys",
   ]);
+  // OpenStreetMap gets the name of the app, and nothing that is only for Aero's service.
+  // The request stops here.
+  const mapRequest = await app.evaluate(async ({ BrowserWindow, session }) => {
+    const { webRequest } = session.defaultSession;
+    const about = { urls: ["https://tile.openstreetmap.org/*"] };
+    const headers = new Promise((done) => webRequest.onSendHeaders(about, (details) => done(details.requestHeaders)));
+    await session.defaultSession.setProxy({ proxyRules: "127.0.0.1:9" });
+    const page = BrowserWindow.getAllWindows()[0].webContents;
+    await page.executeJavaScript(`new Promise((done) => {
+      const picture = new Image();
+      picture.onload = picture.onerror = () => done();
+      picture.src = "https://tile.openstreetmap.org/0/0/0.png";
+    })`);
+    const sent = await Promise.race([headers, new Promise((done) => setTimeout(done, 1000, {}))]);
+    await session.defaultSession.setProxy({ mode: "system" });
+    return sent;
+  });
+  assert.match(mapRequest["User-Agent"] ?? "", /^AeroIndoor\/\d+\.\d+\.\d+$/);
+  assert.ok(!Object.keys(mapRequest).some((name) => /referer|x-aero/i.test(name)), Object.keys(mapRequest).join());
   await setup.getByLabel("API key").fill("");
   await setup.getByLabel("Service").selectOption("Gemini");
   await next("Later");

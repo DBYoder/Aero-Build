@@ -19,13 +19,11 @@ const BREAK = 60;
 
 export const outsideId = (activity) => "icu-" + String(activity.id).replace(/[^\w-]/g, "");
 
-/** What to call a ride of another app, and what is known about it. Strava doesn't let
- * Intervals.icu share anything but the day. */
+/** What to call a ride of another app. */
 export const nameOf = ({ name, source }) => name || (source === "STRAVA" ? "Strava ride" : "Ride");
-export const aboutOf = ({ seconds, tss, source }) =>
-  source === "STRAVA" && !seconds
-    ? ["Strava doesn’t share the details"]
-    : ["Intervals.icu", seconds && Math.round(seconds / 60) + " min", tss != null && tss + " TSS"].filter(Boolean);
+/** Strava doesn't let Intervals.icu share anything but the day. */
+export const isSecret = ({ seconds, source }) => source === "STRAVA" && !seconds;
+export const SECRET = "Strava doesn’t share the details";
 
 export const BIKES = /Ride$|^(Cyclocross|Handcycle|Velomobile)$/;
 /** Whether the rider was on a bike. Strava doesn't say what it was, so it can be. */

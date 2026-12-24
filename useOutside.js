@@ -97,6 +97,8 @@ export function useOutside({ ready, apiKey, activities, logs, plans, find, rideD
 
   return {
     busy,
+    /** The places of an activity, for its map. */
+    track: (id, signal) => api("track", { key: apiKey, id }, signal),
     /** The rider says that a ride is the planned one. */
     async count(activity, workout) {
       setBusy(true);

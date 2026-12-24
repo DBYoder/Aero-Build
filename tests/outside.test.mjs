@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { levelAfter, levelOf } from "../levels.mjs";
-import { aboutOf, asPlanned, candidates, dayShows, daysRidden, findIntervals, isDone, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
+import { asPlanned, candidates, dayShows, daysRidden, findIntervals, isDone, isSecret, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
 import { digest } from "../progress.mjs";
 import { reviewRide } from "../review.mjs";
 import { readRide } from "../shared/checks.ts";
@@ -154,8 +154,9 @@ test("best powers count outside, but the heart rate doesn't", () => {
 
 test("rides of Strava only show their day", () => {
   assert.equal(nameOf({ name: "", source: "STRAVA" }), "Strava ride");
-  assert.deepEqual(aboutOf({ source: "STRAVA", seconds: null }), ["Strava doesn’t share the details"]);
-  assert.deepEqual(aboutOf({ seconds: 3600, tss: 0 }), ["Intervals.icu", "60 min", "0 TSS"]);
+  assert.equal(isSecret({ source: "STRAVA", seconds: null }), true);
+  assert.equal(isSecret({ source: "STRAVA", seconds: 3600 }), false);
+  assert.equal(isSecret({ source: "GARMIN_CONNECT", seconds: null }), false);
 });
 
 test("a day shows its plan, or what was ridden instead", () => {

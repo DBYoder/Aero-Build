@@ -1670,6 +1670,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               at={calendarAt}
               today={today}
               ftp={profile.ftp}
+              imperial={profile.imperial}
               plans={plans}
               planMeta={planMeta}
               logs={logs}
@@ -1912,6 +1913,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               outside={outside}
               library={CALENDAR_LIBRARY}
               ftp={profile.ftp}
+              imperial={profile.imperial}
               launch={launch}
               onAdd={(day) => chooseFor(day, "calendar")}
               waiting={intervalsApiKey ? logs.filter((l) => !l.uploaded).length : 0}

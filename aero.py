@@ -85,7 +85,7 @@ async def local_only(req, handler):
     response = await handler(req)
     response.headers.update(
         {
-            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+            "Content-Security-Policy": "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
             "Referrer-Policy": "no-referrer",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
@@ -177,6 +177,7 @@ async def api(req):
         "upload",
         "activities",
         "streams",
+        "track",
         "import-files",
         "sync",
         "account",
@@ -281,7 +282,7 @@ async def api(req):
                 body["owner"], body["watts"], start=body.get("start") is True, motion=body.get("motion")
             )
             return web.json_response({**state(), "powerFrame": frame})
-        elif op in ("athlete", "wellness", "upload", "activities", "streams"):
+        elif op in ("athlete", "wellness", "upload", "activities", "streams", "track"):
             key = body["key"].strip()
             if not key:
                 raise ValueError("Enter the Intervals.icu API key")
@@ -316,19 +317,38 @@ async def api(req):
                                 "type": row.get("type"),
                                 "trainer": row.get("trainer") is True,
                                 "source": row.get("source"),
+                                "meters": row.get("distance")
+                                or row.get("icu_distance"),
+                                "kcal": row.get("calories"),
+                                "map": "latlng"
+                                in (row.get("stream_types") or ["latlng"]),
                             }
                             for row in recent
                             if row.get("start_date_local")
                         ]
                     )
-                if op == "streams":
+                if op in ("streams", "track"):
                     ride = str(body["id"])
                     if not re.fullmatch(r"[\w-]{1,40}", ride, re.ASCII):
                         raise ValueError("Unknown ride")
+                    ride = f"{ICU.removesuffix('/athlete/0')}/activity/{ride}"
+                if op == "track":
+                    data = await fetch(session, "GET", ride + "/map", headers=headers)
+                    points = data.get("latlngs") if isinstance(data, dict) else None
+                    return web.json_response(
+                        [
+                            point
+                            for point in points or []
+                            if isinstance(point, list)
+                            and len(point) == 2
+                            and all(type(v) in (int, float) for v in point)
+                        ]
+                    )
+                if op == "streams":
                     rows = await fetch(
                         session,
                         "GET",
-                        f"{ICU.removesuffix('/athlete/0')}/activity/{ride}/streams.json",
+                        ride + "/streams.json",
                         headers=headers,
                         params={"types": ",".join(STREAMS)},
                     )

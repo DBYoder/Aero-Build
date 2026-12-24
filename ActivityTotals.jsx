@@ -1,8 +1,8 @@
-// The rider's activities in a month or a week, by what they were. On both calendars.
+// What the rider did in a month, a week or a day, by its kind. On both calendars.
 import React, { useMemo } from "react";
 import { Activity, Bike, Dumbbell, Footprints, Snowflake, Waves } from "lucide-react";
-import { sameRide } from "./outside.mjs";
-import { KINDS, totals } from "./totals.mjs";
+import { span } from "./PlanFields.jsx";
+import { deeds, distance, KINDS, totals } from "./totals.mjs";
 
 /** Lucide has nobody who runs. */
 const Runner = ({ size }) => (
@@ -13,26 +13,58 @@ const Runner = ({ size }) => (
 );
 const ICONS = { indoor: Bike, outdoor: Bike, run: Runner, swim: Waves, walk: Footprints, strength: Dumbbell, ski: Snowflake };
 
-/** Nothing until Aero knows all activities since `from`. `since` is the first day it knows. */
-export function ActivityTotals({ logs, activities, since, from, to }) {
-  const known = !!since && since <= from;
-  const rows = useMemo(
-    () => (known ? totals({ logs, activities, same: sameRide, from, to }) : []),
-    [known, logs, activities, from, to],
+/** ["1 h 05", "22.4 mi"], or what is known of it */
+export const amounts = ({ kind, seconds, meters }, imperial) =>
+  [seconds > 0 && span(Math.round(seconds / 60)), distance(meters, imperial, kind)?.join(" ")].filter(Boolean);
+
+/** The time and the distance of what was done on a day. `most` is how many lines there are. */
+export function Done({ list, imperial, most = 2 }) {
+  const shown = list.length > most ? list.slice(0, most - 1) : list;
+  return (
+    <ul className="done-list">
+      {shown.map((deed) => {
+        const Icon = ICONS[deed.kind] ?? Activity;
+        const known = amounts(deed, imperial);
+        return (
+          <li key={deed.id} title={KINDS[deed.kind]}>
+            <Icon size={15} />
+            <p>
+              {(known.length ? known : [KINDS[deed.kind]]).map((text) => (
+                <span key={text}>{text}</span>
+              ))}
+            </p>
+          </li>
+        );
+      })}
+      {shown.length < list.length && <li>+{list.length - shown.length}</li>}
+    </ul>
   );
+}
+
+/** Nothing until Aero knows all activities since `from`. `since` is the first day it knows. */
+export function ActivityTotals({ logs, activities, since, from, to, imperial }) {
+  const known = !!since && since <= from;
+  const rows = useMemo(() => (known ? totals(deeds({ logs, activities, from, to })) : []), [known, logs, activities, from, to]);
   if (!rows.length) return null;
-  const all = rows.reduce((sum, [, count]) => sum + count, 0);
+  const sum = (key) => rows.reduce((n, row) => n + row[key], 0);
+  const all = sum("count");
   return (
     <ul className="activity-totals" aria-label="Activities">
       <li>
-        <b>{all}</b> {all === 1 ? "activity" : "activities"}
+        <p>
+          <b>{all}</b> {all === 1 ? "activity" : "activities"}
+        </p>
+        <small>{amounts({ seconds: sum("seconds") })[0]}</small>
       </li>
-      {rows.map(([kind, count]) => {
+      {rows.map(({ kind, count, ...row }) => {
         const Icon = ICONS[kind] ?? Activity;
         return (
           <li key={kind}>
-            <Icon size={17} />
-            {KINDS[kind]} <b>{count}</b>
+            <p>
+              <Icon size={17} />
+              {KINDS[kind]} <b>{count}</b>
+            </p>
+            <small>{amounts({ kind, ...row }, imperial).join(" · ")}</small>
           </li>
         );
       })}

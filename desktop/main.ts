@@ -877,9 +877,11 @@ app
     await backend();
     const local = session.defaultSession;
     local.webRequest.onBeforeSendHeaders(
-      { urls: [base + "/*"] },
+      { urls: [base + "/*", "https://tile.openstreetmap.org/*"] },
       (details, cb) => {
-        details.requestHeaders["X-Aero-Session"] = secret;
+        if (details.url.startsWith(base + "/")) details.requestHeaders["X-Aero-Session"] = secret;
+        // OpenStreetMap wants to know which app asks for its maps.
+        else details.requestHeaders["User-Agent"] = "AeroIndoor/" + app.getVersion();
         cb({ requestHeaders: details.requestHeaders });
       },
     );
