@@ -678,44 +678,63 @@ try {
   );
   await nextStep();
   await shot("plan-review");
-  await planSetup.getByRole("button", { name: "See every week" }).click();
-  // The same settings, and importing the profile doesn't change the FTP by itself.
-  const fitness = async () => {
-    await click("Step by step");
-    await nextStep();
-    await nextStep();
-    return planSetup.locator(".menu-row", { hasText: "FTP" }).locator("input.menu-input").first();
-  };
-  const seeWeeks = async () => {
-    await nextStep();
-    await planSetup.getByRole("button", { name: "See every week" }).click();
-  };
-  let draft = await fitness();
+  // The last step has every week.
+  await planSetup.getByRole("button", { name: /^Week 2, / }).click();
+  await planSetup.getByRole("heading", { name: /^Week 2/ }).waitFor();
+  const back = () => planSetup.getByRole("button", { name: "Back" }).click();
+  await back();
+  const draft = planSetup.locator(".menu-row", { hasText: "FTP" }).locator("input.menu-input").first();
   await draft.fill("215");
   await draft.blur();
-  await seeWeeks();
-  await click("More settings");
-  await b(/^Import from Intervals\.icu/).click();
-  await w.waitForFunction(() => !document.body.innerText.includes("Importing…"));
-  await waitText("FTP unchanged • 235 W");
-  await shot("plan-more");
-  await w.keyboard.press("Escape");
-  assert.equal(athleteCalls, 2);
-  draft = await fitness();
   await planSetup.getByRole("button", { name: /Use 235 W/ }).waitFor();
   assert.equal(await draft.inputValue(), "215");
   await draft.fill("200");
   await draft.blur();
-  await seeWeeks();
-  await shot("plan-builder");
-  await click("Add to calendar");
+  await nextStep();
+  await planSetup.getByRole("button", { name: "Add to calendar" }).click();
   await waitText("workouts added");
+  // With a plan: a pause, an edit, or another plan.
   await open("planner");
-  await clickWait(w, "Edit plan");
+  await b("Pause plan").waitFor();
+  await b("Replace plan").waitFor();
   await shot("plan");
+  await click("Edit plan");
+  assert.ok(await b("Save").isDisabled()); // Nothing changed yet
+  await b(/^Days/).click();
+  const editDays = w.getByRole("region", { name: "Edit plan" });
+  await editDays.getByRole("slider", { name: "Tue" }).fill("60");
+  await editDays.getByRole("button", { name: "Done" }).click();
+  await shot("plan-edit");
+  await click("Save");
+  await waitText("Plan changed");
+  await b("Replace plan").click();
+  await waitText("Step 1 of 4");
+  await click("Cancel");
+  await b("Pause plan").click();
+  const pause = w.getByRole("dialog", { name: "Pause plan" });
+  await pause.getByRole("button", { name: "Illness or injury" }).click();
+  await shot("plan-pause");
+  await w.keyboard.press("Escape");
   const planned = await w.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("aero:plans"))));
   assert.deepEqual([...new Set(planned.map((d) => new Date(d + "T12:00").getDay()))].sort(), [2, 4, 6]);
+  // A ride that was removed comes back with Undo.
+  const plansNow = () => w.evaluate(() => JSON.parse(localStorage.getItem("aero:plans")));
+  const before = await plansNow();
+  const gone = planned.sort()[0];
+  await open("calendar");
+  await click("Month");
+  while (!(await w.locator(`[data-day="${gone}"]`).count())) await click("Next month");
+  await w.locator(`[data-day="${gone}"]`).click();
+  await click("Remove");
+  assert.ok(!(await plansNow())[gone]);
+  await click("Undo");
+  assert.deepEqual(await plansNow(), before);
   await settings("Profile");
+  // Importing the profile doesn't change the FTP by itself.
+  await b(/^Import from Intervals\.icu/).click();
+  await w.waitForFunction(() => !document.body.innerText.includes("Importing…"));
+  await waitText("FTP unchanged • 235 W");
+  assert.equal(athleteCalls, 2);
   await holds("FTP", "200");
   await b(/^Use 235 W/).click();
   await holds("FTP", "235");
@@ -757,9 +776,11 @@ try {
   lateProfile.resolve();
   await waitText("FTP 235W");
   assert.equal((await savedRider()).ftp, 235);
-  await click("Start");
-  await waitText("Open Quick settings");
   await shot("no-signal");
+  await click("Connect");
+  await w.getByRole("dialog").waitFor();
+  await w.keyboard.press("Escape");
+  await w.getByRole("dialog").waitFor({ state: "detached" });
   await key("Q");
   await w.getByRole("dialog").waitFor();
   await shot("quick");
@@ -838,6 +859,12 @@ try {
   await clickWait(w, "Pause");
   await w.waitForTimeout(1200);
   await shot("ride");
+  // Without input the bars go away, and the mouse brings them back.
+  await w.locator('.ride-frame[data-bars="rest"]').waitFor();
+  await shot("ride-rest");
+  await w.mouse.move(300, 300);
+  await w.mouse.move(340, 300);
+  await w.locator('.ride-frame[data-bars="over"]').waitFor();
   const onRide = await w.locator(".ride-frame").innerText();
   assert.match(onRide, /\d+ kcal/);
   assert.doesNotMatch(onRide, /km\/h|mph/);
@@ -1000,7 +1027,7 @@ try {
   assert.equal((await savedRider()).ftp, 250);
   await open("today");
   await click("Resume paused");
-  await waitText("Confirm FTP 235 W");
+  await waitText("FTP 235W"); // Of the ride, not of the profile
   assert.ok((await body()).includes("105%"));
   assert.equal(calls.length, paused);
   await click("Quick settings");

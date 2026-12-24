@@ -41,7 +41,7 @@ function Chips({ label, options, value, onSelect }) {
 }
 
 function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
-  const { workout, planned, original, suggested, done, scale } = ride;
+  const { workout, original, suggested, done, scale } = ride;
   const zone = ZONES[workout.zone];
   const space = useSpaceOn();
   const kcal = workoutKcal(workout, ftp, scale);
@@ -54,8 +54,8 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
   return (
     <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
       <p style={{ color: zone.color }}>
-        {done && <Check size={16} strokeWidth={3} aria-hidden="true" />}
-        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Chosen"} • {workout.isRampTest ? "FTP test" : zone.name}
+        {done && !ride.short && <Check size={16} strokeWidth={3} aria-hidden="true" />}
+        {original ? "Chosen" : ride.kicker} • {workout.isRampTest ? "FTP test" : zone.name}
       </p>
       <h2>{title(workout)}</h2>
       {space ? (
@@ -112,10 +112,10 @@ function RestDay({ kicker, next }) {
   );
 }
 
-const minutes = (w) => `${w.durationMin} min • Level ${w.level}`;
+const about = (w, ftp) => `${w.durationMin} min • ${workoutKcal(w, ftp)} kcal • Level ${w.level}`;
 
 /** Another workout for today, or another day for this one. */
-function ChangeSheet({ ride, onAlternatives, onClose }) {
+function ChangeSheet({ ride, ftp, onAlternatives, onClose }) {
   const { workout, original, planned } = ride;
   const pick = (work) => () => {
     onClose();
@@ -124,9 +124,9 @@ function ChangeSheet({ ride, onAlternatives, onClose }) {
   return (
     <Sheet label="Change workout" onClose={onClose}>
       <div className="menu-rows">
-        {original && <Row workout={original} label={title(original)} note={`Planned • ${minutes(original)}`} onClick={pick(() => ride.onUse(original))} />}
+        {original && <Row workout={original} label={title(original)} note={`Planned • ${about(original, ftp)}`} onClick={pick(() => ride.onUse(original))} />}
         {ride.options().map(([note, w]) => (
-          <Row key={w.id} workout={w} label={title(w)} note={`${note.replace(/\.$/, "")} • ${minutes(w)}`} onClick={pick(() => ride.onUse(w))} />
+          <Row key={w.id} workout={w} label={title(w)} note={`${note.replace(/\.$/, "")} • ${about(w, ftp)}`} onClick={pick(() => ride.onUse(w))} />
         ))}
         <Row label="Similar workouts" onClick={pick(() => onAlternatives(workout))} />
         <Row label="Choose from Library" onClick={pick(ride.onLibrary)} />
@@ -225,9 +225,9 @@ export default function MobileToday({
         )}
         {offUntil && (
           <div className="menu-rows">
-            <Row label="Time off" note={`Until ${offUntil}`}>
+            <Row label="Plan paused" note={`Until ${offUntil}`}>
               <button type="button" className="menu-action" onClick={onBack}>
-                I’m back
+                Resume
               </button>
             </Row>
           </div>
@@ -279,7 +279,7 @@ export default function MobileToday({
         )}
       </div>
       {changing && workout && (
-        <ChangeSheet ride={ride} onAlternatives={onAlternatives} onClose={() => setChanging(false)} />
+        <ChangeSheet ride={ride} ftp={profile.ftp} onAlternatives={onAlternatives} onClose={() => setChanging(false)} />
       )}
 
       <div className="menus">
@@ -292,7 +292,7 @@ export default function MobileToday({
           />
           <Chips label="Focus" options={focuses} value={focus} onSelect={(id) => onAdjust("focus", id)} />
           {!suggested && suggestion && suggestion.id !== workout?.id && (
-            <Row workout={suggestion} label={title(suggestion)} note={minutes(suggestion)}>
+            <Row workout={suggestion} label={title(suggestion)} note={about(suggestion, profile.ftp)}>
               <button type="button" className="menu-action" onClick={() => ride.onUse(suggestion)}>
                 Choose
               </button>
@@ -334,7 +334,7 @@ export default function MobileToday({
           {offerIntervals && (
             <Row label="Connect Intervals.icu" note="Adds fitness, sleep and HRV" onClick={onConnect} />
           )}
-          <Row label={hasPlan ? "Change plan" : "Make a plan"} onClick={onPlan} />
+          <Row label={hasPlan ? "Plan" : "Make a plan"} onClick={onPlan} />
         </Group>
       </div>
     </div>

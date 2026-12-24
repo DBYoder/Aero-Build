@@ -2,7 +2,7 @@
 // styles.css, so turning the phone never restarts anything. WorkoutHUD.jsx
 // keeps all ride state and the desktop layout.
 import React from "react";
-import { Check, FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
+import { Bluetooth, Check, FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
 import { title } from "./Desk.jsx";
@@ -12,6 +12,7 @@ import { haptic } from "./platform.mjs";
 import { COLORS } from "./space/colors.js";
 import { Earning } from "./space/Earning.jsx";
 import { Flight } from "./space/Flight.jsx";
+import { wattsOf } from "./training.mjs";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -36,8 +37,8 @@ export default function MobileRide({
   intervals,
   currentIdx,
   currentBlock,
-  nextBlock,
-  blockRemaining,
+  part,
+  partLeft,
   elapsedSec,
   totalSec,
   remaining,
@@ -54,7 +55,9 @@ export default function MobileRide({
   profile,
   message,
   inRamp,
+  unpaired,
   act,
+  bars,
 }) {
   const { state } = hw;
   const { route } = state;
@@ -67,9 +70,9 @@ export default function MobileRide({
     haptic();
     act(action);
   };
-  const nextSoon = ride.isPlaying && blockRemaining <= 10;
+  const nextSoon = ride.isPlaying && partLeft <= 10;
   return (
-    <div className="ride tabular" onContextMenu={(e) => e.preventDefault()}>
+    <div className="ride tabular" data-bars={bars} onContextMenu={(e) => e.preventDefault()}>
       <header className="ride-head">
         <div className="min-w-0 flex-1">
           <h1>{title(workout)}</h1>
@@ -79,9 +82,8 @@ export default function MobileRide({
               style={{ "--zone": zone.color }}
             >
               {zone.short}
-            </b> Interval {currentIdx + 1} of{" "}
-            {intervals.length}
-            {currentBlock?.name ? " • " + currentBlock.name : ""}
+            </b> Interval {part.at} of {part.of}
+            {part.name ? " • " + part.name : ""}
           </p>
         </div>
         <Earning samples={ride.samples} ftp={ftp} workout={workout} />
@@ -118,9 +120,10 @@ export default function MobileRide({
           />
         </div>
         <span className="ride-target">
-          Target{" "}
-          <b style={{ color: zone.color }}>
-            {targetWatts} W
+          <span className="ride-label">Target</span>
+          <b>
+            {targetWatts}
+            <small className="ride-unit">W</small>
           </b>
           <span style={{ color: lock.color }}>
             {watts == null
@@ -133,7 +136,7 @@ export default function MobileRide({
       </section>
 
       <section className="ride-time">
-        <Tile label="Interval" value={formatTime(blockRemaining)} />
+        <Tile label="Interval" value={formatTime(partLeft)} />
         <Tile
           label={remaining ? "Total left" : "Elapsed"}
           value={formatTime(remaining ? totalSec - elapsedSec : elapsedSec)}
@@ -160,10 +163,8 @@ export default function MobileRide({
 
       <section className="ride-chart">
         <p className={nextSoon ? "ride-next ride-next-soon" : "ride-next"}>
-          {nextBlock
-            ? `Next • ${formatTime(nextBlock.durationSec)} ${nextBlock.name} • ${Math.round(
-                (ftp * nextBlock.pctFtp * intensityPct) / 10000,
-              )} W`
+          {part.next
+            ? `Next • ${formatTime(part.next.durationSec)} ${part.next.name} • ${wattsOf(part.next, ftp, intensityPct)}`
             : "Final interval"}
         </p>
         <Flight seconds={totalSec} elapsed={elapsedSec} moving={ride.isPlaying} />
@@ -173,12 +174,9 @@ export default function MobileRide({
             ftp={ftp}
             intensityScale={intensityPct}
             mode="live"
-            showNext={false}
             elapsedSec={elapsedSec}
             currentIdx={currentIdx}
             tracePoints={ride.tracePoints}
-            nextBlock={nextBlock}
-            blockRemaining={blockRemaining}
           />
         </div>
       </section>
@@ -204,14 +202,16 @@ export default function MobileRide({
         <button
           className={"ride-play " + (ride.isPlaying ? "ride-pause" : "")}
           disabled={ride.releasing}
-          onClick={press("playPause")}
+          onClick={unpaired ? ride.settings : press("playPause")}
         >
-          {ride.isPlaying ? (
+          {unpaired ? (
+            <Bluetooth size={24} />
+          ) : ride.isPlaying ? (
             <Pause size={26} className="fill-current" />
           ) : (
             <Play size={26} className="fill-current" />
           )}
-          {ride.isPlaying ? "Pause" : ride.hasPoints ? "Resume" : "Start"}
+          {unpaired ? "Connect" : ride.isPlaying ? "Pause" : ride.hasPoints ? "Resume" : "Start"}
         </button>
         <button
           className="ride-end"

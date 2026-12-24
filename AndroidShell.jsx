@@ -77,8 +77,10 @@ export function NavBar({ active, onSelect, connected }) {
   );
 }
 
-export function AppBar({ active, profile, status, ready, onSelect, onUp }) {
-  const title = (useSpaceOn() ? spaceInner : inner)[active];
+/** `inside` is the name of a page within a tab, such as the editor of the plan. */
+export function AppBar({ active, inside, profile, status, ready, onSelect, onUp }) {
+  const page = (useSpaceOn() ? spaceInner : inner)[active];
+  const title = inside || page;
   return (
     <header className="app-bar">
       {title && (

@@ -1,11 +1,12 @@
 // The desktop's Library: one row of filters, cards, and the details of one workout.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Heart, Play, Search, X } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { Connected, Facts, Head, Item, longDay, onDay, Popover, span, Tabs, title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
+import { workoutKcal } from "./training.mjs";
 
 const any = (text) => (text === "Off" ? "Any" : text);
 const SORTS = [
@@ -21,7 +22,6 @@ const SOURCES = [
   ["Trainer tests", "Trainer tests"],
   ["Local", "Imported"],
 ];
-const types = { 1: "Recovery", 2: "Endurance", 3: "Tempo and sweet spot", 4: "Threshold", 5: "VO2 max", 6: "Anaerobic", 7: "Sprint" };
 
 /** A slider for a length, a level or a load, and its exact limits. */
 function RangeField({ id, label, ranges, setRanges }) {
@@ -110,7 +110,7 @@ function Pick({ label, value, options, onChange }) {
 
 function Details({ workout: w, ftp, day, favorite, onFavorite, onRide, onAdd, onSchedule, onSimilar, onRemove, onClose }) {
   return (
-    <aside className="details" aria-label={title(w)}>
+    <aside className="details" aria-label={title(w)} tabIndex={-1}>
       <div className="line">
         <h2 className="grow">{title(w)}</h2>
         <button type="button" className="text-btn" aria-label="Close" onClick={onClose}>
@@ -183,11 +183,26 @@ export default function DeskLibrary({
   useEffect(() => setShown(24), [list]);
   const workout = selected && list.find((w) => w.id === selected);
   const close = () => {
-    const card = document.querySelector('.card[aria-pressed="true"]');
-    setSelected(null);
-    card?.focus({ preventScroll: true });
+    const card = page.current.querySelector('.card[aria-pressed="true"]');
+    if (!card) return setSelected(null);
+    choose(card, null);
+    card.focus({ preventScroll: true });
   };
   useBack(!!workout, close);
+  // The cards get another width beside the details. The chosen one stays where it was.
+  const clicked = useRef(null);
+  const page = useRef(null);
+  useLayoutEffect(() => {
+    if (!clicked.current) return;
+    const [card, top] = clicked.current;
+    clicked.current = null;
+    window.scrollBy(0, card.getBoundingClientRect().top - top);
+    if (selected) page.current.querySelector(".details")?.focus({ preventScroll: true });
+  }, [selected]);
+  const choose = (card, id) => {
+    clicked.current = [card, card.getBoundingClientRect().top];
+    setSelected(id);
+  };
   const filtered = filterCount > 0 || !!search.trim();
   const favorite = (id) => setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
   return (
@@ -235,7 +250,7 @@ export default function DeskLibrary({
           <Popover
             name="Type"
             className={filterClass(f.zones.length)}
-            label={!f.zones.length ? "Type" : f.zones.length > 1 ? f.zones.length + " types" : types[f.zones[0]]}
+            label={!f.zones.length ? "Type" : f.zones.length > 1 ? f.zones.length + " types" : ZONES[f.zones[0]].name}
           >
             {Object.values(ZONES).map((z) => (
               <button
@@ -246,7 +261,7 @@ export default function DeskLibrary({
                 onClick={() => f.setZones((old) => (old.includes(z.id) ? old.filter((id) => id !== z.id) : [...old, z.id]))}
               >
                 <i style={{ background: z.color }} />
-                <span className="grow">{types[z.id]}</span>
+                <span className="grow">{z.name}</span>
                 {f.zones.includes(z.id) && <Check size={17} />}
               </button>
             ))}
@@ -305,7 +320,13 @@ export default function DeskLibrary({
           </button>
         )}
       </div>
-      <div className={workout ? "split" : ""}>
+      <div
+        ref={page}
+        className={workout ? "split" : ""}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && workout) close();
+        }}
+      >
         <div>
           <div className="cards">
             {list.slice(0, shown).map((w) => (
@@ -315,12 +336,12 @@ export default function DeskLibrary({
                 className="card"
                 data-workout-seconds={w.durationSec}
                 aria-pressed={w === workout}
-                onClick={() => setSelected(w === workout ? null : w.id)}
+                onClick={(e) => choose(e.currentTarget, w === workout ? null : w.id)}
               >
                 <b title={w.name}>{title(w)}</b>
                 <PowerChart intervals={w.intervals} ftp={ftp} height={76} still />
                 <small>
-                  {span(w.durationMin)} · Level {w.level}
+                  {span(w.durationMin)} · {workoutKcal(w, ftp)} kcal · Level {w.level}
                 </small>
               </button>
             ))}

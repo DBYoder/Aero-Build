@@ -40,6 +40,7 @@ export default function DeskToday({
   onSchedule,
   onRideAnyway,
   onPlan,
+  onDayOpen,
   open,
 }) {
   const change = (
@@ -135,24 +136,27 @@ export default function DeskToday({
         </div>
         <ol className="week-strip">
           {week.map(({ key, workout: w, name, minutes, done }) => (
-            <li
-              key={key}
-              aria-current={key === today ? "date" : undefined}
-              style={{ borderColor: w ? ZONES[w.zone].color : undefined }}
-            >
-              <small>
-                {onDay(key, { weekday: "short" })} {+key.slice(8)}
-                {done && <Check size={14} strokeWidth={3} aria-label="done" />}
-              </small>
-              {w || name ? (
-                <>
-                  {w && <Bars intervals={w.intervals} />}
-                  <span title={w ? w.name : name}>{w ? title(w) : name}</span>
-                  {minutes != null && <small>{span(minutes)}</small>}
-                </>
-              ) : (
-                <span className="sub">{hasPlan ? "Rest" : "–"}</span>
-              )}
+            <li key={key}>
+              <button
+                type="button"
+                aria-current={key === today ? "date" : undefined}
+                style={{ borderColor: w ? ZONES[w.zone].color : undefined }}
+                onClick={() => onDayOpen(key)}
+              >
+                <small>
+                  {onDay(key, { weekday: "short" })} {+key.slice(8)}
+                  {done && <Check size={14} strokeWidth={3} aria-label="done" />}
+                </small>
+                {w || name ? (
+                  <>
+                    {w && <Bars intervals={w.intervals} />}
+                    <span title={w ? w.name : name}>{w ? title(w) : name}</span>
+                    {minutes != null && <small>{span(minutes)}</small>}
+                  </>
+                ) : (
+                  <span className="sub">{hasPlan ? "Rest" : "–"}</span>
+                )}
+              </button>
             </li>
           ))}
         </ol>

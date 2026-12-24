@@ -1,6 +1,7 @@
 """Exercise imports and ride recovery against a disposable database."""
 
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -12,7 +13,7 @@ from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import EventType
 
 from catalog import local_files
-from storage import change_account_data, fit_bytes, fit_dir, record
+from storage import change_account_data, connect, fit_bytes, fit_dir, record
 
 
 class RidesFolder(unittest.TestCase):
@@ -60,6 +61,17 @@ class Recordings(unittest.TestCase):
         # A ride from Intervals.icu that counts again is saved again.
         record({"action": "put", "id": "a", "data": saved})
         self.assertEqual(record({"action": "deleted"}), [])
+
+    def test_a_damaged_ride_does_not_stop_the_others(self):
+        ride = {"ftp": 225, "samples": [], "log": {"id": "a", "start": 1710000000000}}
+        record({"action": "put", "id": "a", "data": ride})
+        with closing(connect()) as conn, conn:
+            conn.execute("DROP INDEX logs")
+            conn.execute("INSERT INTO records VALUES ('local','bad',1,'{\"log\":')")
+        # The database opens without its index, and the ride is there.
+        self.assertEqual(record({"action": "get", "id": "a"}), ride)
+        record({"action": "put", "id": "b", "data": ride})
+        self.assertEqual(record({"action": "get", "id": "b"}), ride)
 
     def test_invalid_finish_rolls_back_without_losing_checkpoint(self):
         record({"action": "put", "id": "pending", "data": {"ftp": 240}})

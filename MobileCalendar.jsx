@@ -1,12 +1,12 @@
 // The Calendar screen of the Android app: the next seven days, or a month.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { Shape, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
-import { aboutOf, isDone, nameOf } from "./outside.mjs";
+import { aboutOf, dayShows, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, workoutKcal } from "./training.mjs";
 
@@ -15,11 +15,15 @@ const format = (key, options) => at(key).toLocaleDateString(undefined, options);
 const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default function MobileCalendar({
+  openAt, // A day
   today,
   monthly,
   setMonthly,
   plans,
-  setPlans,
+  onMove,
+  onRemove,
+  onOpen,
+  timeOff,
   hasPlan,
   onPlan,
   logs,
@@ -29,13 +33,11 @@ export default function MobileCalendar({
   ftp,
   launch,
   onAdd,
-  uploads,
   waiting,
   uploading,
   onUpload,
-  exportRide,
 }) {
-  const [selected, select] = useState(today);
+  const [selected, select] = useState(openAt ?? today);
   const [open, setOpen] = useState("");
   const find = (id) => findWorkout(library, id);
   const day = (key) => ({
@@ -43,7 +45,16 @@ export default function MobileCalendar({
     plan: find(plans[key]),
     rides: logs.filter((l) => l.dateLabel === key),
     other: activities.filter((a) => a.day === key),
+    off: !!timeOff && key >= timeOff.from && key <= timeOff.to,
   });
+  // On a small phone, the rides of a chosen day are below the screen.
+  const list = useRef(null);
+  const chosen = useRef(selected);
+  useEffect(() => {
+    if (chosen.current === selected) return;
+    chosen.current = selected;
+    if (monthly) list.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected]);
   const week = Array.from({ length: 7 }, (_, i) => day(addDaysStr(today, i)));
   const planned = week.map((d) => d.plan).filter(Boolean);
 
@@ -63,7 +74,9 @@ export default function MobileCalendar({
         <Shape workout={plan} />
         <span className="menu-text">
           <span className="menu-label">{title(plan)}</span>
-          <span className="menu-note">{plan.durationMin} min</span>
+          <span className="menu-note">
+            {plan.durationMin} min • {workoutKcal(plan, ftp)} kcal
+          </span>
         </span>
         <ChevronRight size={18} className="menu-more" />
       </button>
@@ -71,13 +84,7 @@ export default function MobileCalendar({
   const details = (d) => (
     <>
       {d.rides.map((ride) => (
-        <Row key={ride.id} icon={Check} label={title(ride)} note={[ride.outside, `${Math.round(ride.seconds / 60)} min`, `${ride.tss ?? "—"} TSS`].filter(Boolean).join(" • ")}>
-          {uploads && !ride.uploaded && (
-            <button type="button" className="menu-action" disabled={uploading} onClick={() => exportRide(ride, true)}>
-              Upload
-            </button>
-          )}
-        </Row>
+        <Row key={ride.id} icon={Check} onClick={() => onOpen(ride.id)} label={title(ride)} note={[ride.outside, `${Math.round(ride.seconds / 60)} min`, `${ride.tss ?? "—"} TSS`].filter(Boolean).join(" • ")} />
       ))}
       {d.other.map((ride) => (
         <Row
@@ -93,9 +100,10 @@ export default function MobileCalendar({
           )}
         </Row>
       ))}
-      {planRow(d)}
-      {!d.plan && d.key >= today && <Row icon={Plus} label="Add a workout" onClick={() => onAdd(d.key)} />}
-      {!d.plan && d.key < today && !d.rides.length && !d.other.length && <Row label="No rides" />}
+      {!isDone(d.plan, d.key, d.rides) && planRow(d)}
+      {d.off && !d.plan && <Row label="Paused" />}
+      {!d.off && !d.plan && d.key >= today && <Row icon={Plus} label="Add a workout" onClick={() => onAdd(d.key)} />}
+      {!d.off && !d.plan && d.key < today && !d.rides.length && !d.other.length && <Row label="No rides" />}
     </>
   );
 
@@ -114,7 +122,7 @@ export default function MobileCalendar({
             ))}
           </span>
           <button type="button" className="menu-action" onClick={onPlan}>
-            {hasPlan ? "Edit plan" : "Make a plan"}
+            {hasPlan ? "Plan" : "Make a plan"}
           </button>
         </div>
         {waiting > 0 && (
@@ -156,7 +164,7 @@ export default function MobileCalendar({
                 >
                   {i + 1}
                   <i>
-                    {d.plan && <b style={{ background: ZONES[d.plan.zone].color }} />}
+                    {dayShows({ ...d, external: d.other }, today).plan && <b style={{ background: ZONES[d.plan.zone].color }} />}
                     {(d.rides.length > 0 || d.other.length > 0) && <Check size={12} strokeWidth={4} />}
                   </i>
                 </button>
@@ -168,16 +176,20 @@ export default function MobileCalendar({
             {planned.length
               ? `${(planned.reduce((n, w) => n + w.durationMin, 0) / 60).toFixed(1)} h • ` +
                 `${planned.reduce((n, w) => n + w.tss, 0)} TSS planned`
-              : "Nothing planned in the next 7 days"}
+              : timeOff?.from <= today
+                ? "Paused until " + format(timeOff.to, { month: "short", day: "numeric" })
+                : "Nothing planned in the next 7 days"}
           </p>
         )}
       </div>
 
       <div className="menus">
         {monthly ? (
-          <Group title={format(selected, { weekday: "long", month: "short", day: "numeric" })}>
-            {details(day(selected))}
-          </Group>
+          <div ref={list} className="day-list">
+            <Group title={format(selected, { weekday: "long", month: "short", day: "numeric" })}>
+              {details(day(selected))}
+            </Group>
+          </div>
         ) : (
           <div className="menu-rows">
             {week.map((d) => (
@@ -198,7 +210,9 @@ export default function MobileCalendar({
           label={title(openDay.plan)}
           onClose={() => setOpen("")}
           footer={
-            <button onClick={() => launch({ workout: openDay.plan, scale: 100, layout: "single" })}>Start</button>
+            open >= today && (
+              <button onClick={() => launch({ workout: openDay.plan, scale: 100, layout: "single" })}>Start</button>
+            )
           }
         >
           <p className="menu-note">
@@ -207,15 +221,28 @@ export default function MobileCalendar({
           </p>
           <PowerChart intervals={openDay.plan.intervals} ftp={ftp} height={160} />
           <div className="menu-rows">
-            <Row label="Change" onClick={() => onAdd(open)} />
-            <Row
-              label="Remove"
-              tone="danger"
-              onClick={() => {
-                setPlans((old) => ({ ...old, [open]: null }));
-                setOpen("");
-              }}
-            />
+            {open < today ? (
+              <Row label="Not done" />
+            ) : (
+              <>
+                <Row label="Change" onClick={() => onAdd(open)} />
+                <Row
+                  label="Move"
+                  onClick={() => {
+                    setOpen("");
+                    onMove(openDay.plan, open);
+                  }}
+                />
+                <Row
+                  label="Remove"
+                  tone="danger"
+                  onClick={() => {
+                    setOpen("");
+                    onRemove(open);
+                  }}
+                />
+              </>
+            )}
           </div>
         </Sheet>
       )}

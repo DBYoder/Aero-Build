@@ -17,6 +17,7 @@ import {
   selectedChips,
   recommend,
   alternativesFor,
+  copyOf,
 } from "../search.mjs";
 import { workout } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
@@ -403,4 +404,19 @@ test("Alternatives keep focus and obey the selected direction", () => {
     assert.ok(!ids.includes("original") && !ids.includes("endurance"));
     if (kind !== "Similar") assert.equal(ids.length, 1);
   }
+});
+
+test("“FTP test” looks for the test, not for threshold", () => {
+  const focus = (text) => parseQuery(text).branches[0].focus;
+  assert.deepEqual(focus("threshold"), [4]);
+  assert.deepEqual(focus("ftp intervals"), [4]);
+  assert.deepEqual(focus("ftp test"), []);
+});
+
+test("alternatives show a workout that the library has twice only once", () => {
+  const [anchor, other] = [lib[1], lib[2]]; // Both at threshold
+  const copies = [anchor, { ...anchor, id: "copy" }, { ...other, id: "one" }, { ...other, id: "two" }];
+  assert.deepEqual(alternativesFor(copies, anchor).map((w) => w.id), ["one"]);
+  assert.equal(copyOf(copies[2]), copyOf(copies[3]));
+  assert.notEqual(copyOf(anchor), copyOf({ ...anchor, tss: anchor.tss + 1 }));
 });

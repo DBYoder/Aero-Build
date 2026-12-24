@@ -1,20 +1,9 @@
-// The setup of a training plan, one question at a time. The Plan screen behind it
-// has the same settings, and shows every week.
+// The setup of a training plan, one question at a time.
 import React, { useState } from "react";
 import { useBack } from "./back.mjs";
 import { Group } from "./Menu.jsx";
-import {
-  DayFields,
-  dayNames,
-  FitnessFields,
-  GoalFields,
-  HowBuilt,
-  Phases,
-  ReplaceField,
-  shortDate,
-  span,
-  WeekDays,
-} from "./PlanFields.jsx";
+import { DayFields, dayNames, FitnessFields, GoalFields, Phases, ReplaceField, shortDate, span } from "./PlanFields.jsx";
+import { PlanWeeks } from "./PlanPage.jsx";
 import Setup from "./Setup.jsx";
 
 /** What the chosen days make of a week. */
@@ -30,29 +19,29 @@ function weekText({ days, preview }) {
   return parts.filter(Boolean).join(" • ");
 }
 
-/** `onLeave` goes to where the rider was before. A setup opened from the plan's own
- * screen closes to that screen instead. */
-export const leaveSetup = (plan, onLeave) => (plan.seen ? () => plan.setGuided(false) : onLeave);
+/** The names of the steps with settings. The last one shows the plan. */
+export const STEPS = ["Goal", "Days", "Fitness"];
 
-/** `inPage` is for the desktop. Its page has the way out. */
-export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, inPage }) {
-  const [step, setStep] = useState(0);
+/** `only` is the one step that an edited plan opens. `inPage` is for the desktop, whose
+ * page has the way out. */
+export default function PlanSetup({ plan, profile, importedFtp, busy, only, onLeave, inPage }) {
+  const [at, setStep] = useState(0);
+  const step = only ?? at;
   const { preview } = plan;
-  const leave = leaveSetup(plan, onLeave);
-  const back = () => (step ? setStep(step - 1) : leave());
-  useBack(step > 0 || !!leave, back);
-  const next = (disabled) => ({ label: "Continue", run: () => setStep(step + 1), disabled });
+  const back = () => (at ? setStep(at - 1) : onLeave());
+  useBack(at > 0 || !!onLeave, back);
+  const next = (disabled) =>
+    only == null ? { label: "Continue", run: () => setStep(at + 1), disabled } : { label: "Done", run: onLeave, disabled };
   const view = [
     {
-      title: "Goal",
       body: (
         <>
           <Group>
-            <GoalFields plan={plan} />
+            <GoalFields plan={plan} all={only != null} />
           </Group>
           {!plan.dateError && (
             <Group title="How it builds">
-              <Phases phases={preview.phases} notes />
+              <Phases phases={preview.phases} />
             </Group>
           )}
         </>
@@ -61,7 +50,6 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
       main: next(!!plan.dateError),
     },
     {
-      title: "Days",
       body: (
         <Group>
           <DayFields plan={plan} />
@@ -71,7 +59,6 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
       main: next(!plan.days.length),
     },
     {
-      title: "Fitness",
       body: (
         <Group>
           <FitnessFields plan={plan} profile={profile} importedFtp={importedFtp} />
@@ -80,15 +67,9 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
       main: next(!plan.validFtp),
     },
     {
-      title: "Plan",
       body: (
         <>
-          <Group>
-            <HowBuilt preview={preview} />
-          </Group>
-          <Group title="Week 1">
-            <WeekDays week={preview.weeks[0]} />
-          </Group>
+          <PlanWeeks weeks={preview.weeks} ftp={plan.ftp} />
           {plan.conflicts > 0 && (
             <Group>
               <ReplaceField plan={plan} />
@@ -96,19 +77,18 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
           )}
         </>
       ),
-      status: plan.hasPlan && `Replaces the current plan from ${shortDate(preview.config.startDate)}.`,
+      status: plan.hasPlan && `Replaces the current plan from ${shortDate(preview.from)}.`,
       main: { label: "Add to calendar", run: plan.handleApply, disabled: !!plan.error || !plan.validFtp || busy },
-      other: { label: "See every week", run: () => plan.setGuided(false) },
     },
   ][step];
   return (
     <Setup
-      name="Make a plan"
-      head={`Step ${step + 1} of 4`}
+      name={only == null ? "Make a plan" : "Edit plan"}
+      head={only == null ? `Step ${step + 1} of 4` : ""}
       page={step}
-      view={view}
-      onBack={step > 0 && back}
-      onClose={!inPage && leave}
+      view={{ title: STEPS[step] ?? "Plan", ...view }}
+      onBack={(at > 0 || only != null) && back}
+      onClose={!inPage && only == null && onLeave}
       inPage={inPage}
     />
   );

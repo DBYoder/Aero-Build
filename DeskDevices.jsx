@@ -56,8 +56,8 @@ function Readings({ hw, imperial }) {
                         (!["powerB", "powerC"].includes(role) || s.wanted[role] || r[key] === role),
                     )
                     .map((role) => (
-                      <option key={role} value={role}>
-                        {roleNames[role] + (s.devices[role] ? " · " + s.devices[role] : "")}
+                      <option key={role} value={role} data-device={s.devices[role] || undefined}>
+                        {roleNames[role]}
                       </option>
                     ))}
                   {key === "watts" && r.mode === "free" && (
@@ -136,7 +136,7 @@ function state(s, kind) {
   if (s.devices[kind]) return ["Connected", "on"];
   if (s.connecting?.includes(kind)) return ["Connecting…", ""];
   if (s.manualRetry?.includes(kind)) return ["Retry needed", "warn"];
-  if (s.waiting?.[kind] != null) return [`Offline · ${Math.ceil(s.waiting[kind] / 60)} min to reconnect`, "warn"];
+  if (s.waiting?.[kind] != null) return ["Looking…", ""];
   return ["Offline", "warn"];
 }
 

@@ -189,3 +189,10 @@ export function candidates({ activities, logs, plans, find, today, from, compare
 }
 /** Whether the planned ride of a day is done already. */
 export const isDone = (workout, day, logs) => logs.some((log) => log.dateLabel === day && log.workoutId === workout.id);
+/** What a day stands for: its planned ride, or what was ridden instead once the day is over. */
+export function dayShows({ key, plan, rides, external }, today) {
+  const ridden = rides[0] ?? external[0];
+  const done = !!plan && isDone(plan, key, rides);
+  if (plan && (done || !ridden || key >= today)) return { plan, done };
+  return { ridden, done: !!ridden };
+}

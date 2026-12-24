@@ -1,4 +1,4 @@
-// Holidays, illness and long breaks: the dates, and what they do to the plan. timeoff.mjs
+// A paused plan (vacation, illness, injury) and long breaks: the dates, and what they do to the plan. timeoff.mjs
 // has the rules.
 import React, { useMemo, useState } from "react";
 import { Sheet } from "./AndroidShell";
@@ -50,7 +50,7 @@ export default function TimeOff({ desk, away, current, first, today, plan, onApp
     () => (error ? null : comeBack({ ...plan, today, from, to, ill, instead: away ? away.instead : !!current })),
     [plan, today, from, to, ill, error],
   );
-  const label = away ? "Ease back in?" : "Time off";
+  const label = away ? "Ease back in?" : "Pause plan";
   const body = (
     <>
       {away && <p className={desk ? "sub" : "change-note"}>{daysBetween(away.from, away.to) + 1} days without a ride.</p>}
@@ -59,8 +59,8 @@ export default function TimeOff({ desk, away, current, first, today, plan, onApp
           label="Reason"
           value={ill}
           options={[
-            [false, away ? "Break" : "Holiday"],
-            [true, "Illness"],
+            [false, away ? "Break" : "Vacation"],
+            [true, "Illness or injury"],
           ]}
           onChange={setIll}
         />
@@ -87,11 +87,11 @@ export default function TimeOff({ desk, away, current, first, today, plan, onApp
   const buttons = (
     <>
       <button type="button" className={desk ? "btn go grow" : undefined} disabled={!result} onClick={() => onApply(result)}>
-        {away || current ? "Change plan" : "Take time off"}
+        {away ? "Change plan" : current ? "Save" : "Pause plan"}
       </button>
       {(away || current) && (
         <button type="button" className={desk ? "btn" : "quiet"} onClick={away ? onKeep : onRemove}>
-          {away ? "Keep as is" : "Remove"}
+          {away ? "Keep as is" : current.from <= today ? "Resume plan" : "Remove"}
         </button>
       )}
     </>

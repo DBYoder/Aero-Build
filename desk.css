@@ -31,6 +31,14 @@
   padding: 24px 36px 28px;
   background: none;
 }
+/* A tall window has room to spare. The pages take their share of it at the top and
+   between their parts, instead of leaving all of it at the bottom. The library fills
+   every window anyway. */
+.desk main:not([data-page="library"]) {
+  --air: clamp(0px, 15vh - 100px, 72px);
+  gap: calc(20px + var(--air) * 0.4);
+  padding-block: calc(24px + var(--air)) calc(28px + var(--air));
+}
 .desk main > *,
 .desk main > section > * {
   min-width: 0;
@@ -456,6 +464,11 @@
   padding: 0 12px;
 }
 
+/* The parts of a plan, two in a row */
+.desk .phase-names {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 /* Workouts */
 .desk .facts {
   display: flex;
@@ -487,7 +500,7 @@
      its frame was before. */
   flex: 1 1 0px;
   min-height: 150px;
-  max-height: 44vh;
+  max-height: 46vh;
 }
 .desk .hint {
   margin-left: auto;
@@ -499,13 +512,19 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
 }
-.desk .week-strip li {
+.desk .week-strip button {
   display: grid;
   align-content: start;
   gap: 2px;
+  width: 100%;
+  height: 100%;
   padding-top: 9px;
   border-top: 3px solid var(--line);
   line-height: 1.35;
+  text-align: left;
+}
+.desk .week-strip button:hover {
+  background: var(--panel);
 }
 .desk .week-strip small:first-child {
   display: flex;
@@ -513,7 +532,7 @@
   gap: 6px;
 }
 .desk .week-strip .bars {
-  height: 34px;
+  height: calc(34px + var(--air, 0px) * 0.4);
   margin: 5px 0 3px;
 }
 .desk .week-strip .lucide,
@@ -523,7 +542,7 @@
   display: inline;
   color: var(--go);
 }
-.desk .week-strip li > span {
+.desk .week-strip button > span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -622,7 +641,7 @@
 }
 .desk .details {
   position: sticky;
-  top: 24px;
+  top: calc(24px + var(--air, 0px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
@@ -662,7 +681,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  height: clamp(84px, 13.2vh, 118px);
+  height: clamp(84px, 13.2vh, 142px);
   padding: 9px 8px;
   background: #0f1215;
   color: var(--soft);
@@ -715,7 +734,7 @@
   align-items: center;
   gap: 16px;
   width: 100%;
-  min-height: 60px;
+  min-height: calc(60px + var(--air, 0px) * 0.25);
   padding: 9px 2px;
   text-align: left;
 }
@@ -750,7 +769,8 @@
 }
 .desk .list .amount {
   flex: none;
-  width: 66px;
+  width: 76px;
+  white-space: nowrap;
   text-align: right;
 }
 .desk .list .mini {
@@ -776,52 +796,6 @@
 }
 
 /* Plan */
-.desk .load {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.desk .load button {
-  display: grid;
-  flex: 1;
-  gap: 5px;
-  min-width: 0;
-  color: var(--soft);
-  font-size: 14px;
-  text-align: center;
-}
-.desk .load i {
-  display: block;
-  border-radius: 5px 5px 2px 2px;
-}
-.desk .load button:hover {
-  color: var(--text);
-}
-.desk .load button[aria-pressed="true"] {
-  color: var(--text);
-  font-weight: 600;
-}
-.desk .load button[aria-pressed="true"] i {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.desk .load button[aria-current] > :last-child {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-.desk .keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-}
-.desk .keys i {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 3px;
-}
 .desk .pop .fields {
   width: 340px;
 }
@@ -833,7 +807,7 @@
   gap: 14px;
 }
 .desk .live > div {
-  padding: 17px 18px;
+  padding: calc(17px + var(--air, 0px) * 0.15) 18px;
   border-radius: 13px;
   background: var(--panel);
 }
@@ -861,6 +835,11 @@
   width: 100%;
   margin-top: 10px;
 }
+/* Only in the open list. The closed menu has the device above it. */
+.desk .live option[data-device]::after {
+  content: attr(data-device);
+  color: var(--soft);
+}
 
 /* Settings */
 .desk .settings {
@@ -871,7 +850,7 @@
 }
 .desk .groups {
   position: sticky;
-  top: 24px;
+  top: calc(24px + var(--air, 0px));
   display: grid;
   gap: 2px;
 }
@@ -1130,6 +1109,12 @@
   top: 74px;
   bottom: auto;
 }
+.desk .toast button,
+.desk.toast button {
+  margin-left: 14px;
+  color: var(--go);
+  font-weight: 600;
+}
 
 /* The setup on first start, and the steps of a plan */
 .desk .welcome {
@@ -1191,10 +1176,6 @@
 .desk .quiet-button:hover {
   color: var(--text);
 }
-.desk .week-days {
-  padding: 0;
-  background: none;
-}
 .desk .day-picks button {
   border-radius: 10px;
   background: var(--key);
@@ -1218,6 +1199,7 @@
   user-select: none;
 }
 .ride-frame {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1254,84 +1236,118 @@
 .desk .hold span {
   position: relative;
 }
+/* The target in the middle, and what the rider does close around it. */
+.ride-mid {
+  display: grid;
+  flex: 1.15;
+  align-content: center;
+  gap: clamp(10px, 2.6vh, 32px);
+  min-height: 0;
+  container-type: inline-size;
+}
 .ride-boxes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: 1fr 1.7fr 2fr 1.7fr 1fr;
+  align-items: center;
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
 }
 .ride-box {
-  padding: 14px 20px 12px;
-  border-top: 3px solid var(--zone, transparent);
-  border-radius: 14px;
-  background: var(--panel);
-}
-.ride-box :is(.line, .under) {
+  min-width: 0;
   color: var(--soft);
+  text-align: center;
+  --size: clamp(34px, min(4.9cqw, 10vh), 92px);
 }
-.ride-box small {
-  overflow: hidden;
-  max-width: 55%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ride-box:is(.power, .time) {
+  --size: clamp(52px, min(7.6cqw, 15vh), 144px);
 }
+.ride-box.target {
+  --size: clamp(76px, min(11cqw, 21vh), 210px);
+}
+/* The unit hangs at the side, so the number itself is in the middle. */
 .ride-box > b {
-  display: block;
-  font-size: clamp(40px, 5.1vw, 84px);
+  position: relative;
+  display: table;
+  margin: 0 auto;
+  color: var(--text);
+  font-size: var(--size);
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.08;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.ride-box .kcal {
-  display: block;
-}
-.ride-box .kcal strong {
-  color: var(--text);
-  font-size: clamp(22px, 2.2vw, 36px);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.ride-box > b.hours {
-  font-size: clamp(34px, 4vw, 66px);
+.ride-box > b.long {
+  font-size: calc(var(--size) * 0.74);
+  line-height: 1.46;
 }
 .ride-box > b span {
+  position: absolute;
+  bottom: 0.75em;
+  left: 100%;
+  margin-left: 6px;
   color: var(--soft);
-  font-size: 17px;
+  font-size: clamp(15px, 1.3cqw, 22px);
   font-weight: 500;
   letter-spacing: 0;
+  line-height: 1;
 }
-.ride-box em {
-  flex: none;
-  font-style: normal;
-}
-/* One line each, so that changing numbers never move the chart. */
-.ride-box :is(.line, .line .grow, .under, .text-btn) {
+/* One line each, so that changing numbers never move anything. */
+.ride-box .under {
+  display: block;
   min-height: 1.5em;
   overflow: hidden;
+  font-size: clamp(15px, 1.5cqw, 24px);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ride-box .text-btn {
-  font-variant-numeric: tabular-nums;
+.ride-box .under i {
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--zone) 32%, transparent);
+  color: var(--text);
+  font-size: 0.8em;
+  font-style: normal;
 }
 .ride-box .lock {
   position: relative;
   display: block;
-  height: 6px;
-  margin: 6px 0;
-  border-radius: 3px;
+  width: min(100%, 300px);
+  height: 8px;
+  margin: 8px auto 4px;
+  border-radius: 4px;
   background: linear-gradient(90deg, #2a2f36 42%, #1f6b50 42% 58%, #2a2f36 58%);
 }
 .ride-box .lock i {
   position: absolute;
-  top: -4px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
+  top: -5px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
   border-radius: 50%;
   transition: left 200ms;
+}
+.ride-sums {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px 40px;
+  color: var(--soft);
+  font-size: clamp(16px, 1.5cqw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+.ride-sums .text-btn {
+  color: inherit;
+  font-size: inherit;
+}
+.ride-sums strong {
+  color: var(--text);
+  font-size: 1.5em;
+  font-weight: 600;
 }
 .ride-plot {
   display: flex;
@@ -1350,7 +1366,8 @@
 .ride-plot > p {
   overflow: hidden;
   color: var(--soft);
-  font-size: 17px;
+  font-size: clamp(18px, 1.7vw, 28px);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1374,6 +1391,44 @@
 .ride-frame > footer {
   display: flex;
   gap: 10px;
+}
+/* While riding, the buttons lie over the workout for a moment. The numbers stay where they are. */
+.ride-frame > :is(header, footer) {
+  transition:
+    opacity 250ms,
+    transform 250ms;
+}
+.ride-frame:not([data-bars="still"]) > footer {
+  position: absolute;
+  right: 32px;
+  bottom: 24px;
+  left: 32px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #0b0d10e6;
+  box-shadow: 0 10px 40px #000a;
+}
+.ride-frame[data-bars="rest"] > :is(header, footer) {
+  opacity: 0;
+  pointer-events: none;
+}
+.ride-frame[data-bars="rest"] > header {
+  transform: translateY(-16px);
+}
+.ride-frame[data-bars="rest"] > footer {
+  transform: translateY(24px);
+}
+.ride-desk:has([data-bars="rest"]) {
+  cursor: none;
+}
+/* The mouse lies somewhere. It isn't pointing at the workout any more. */
+.ride-desk:has([data-bars="rest"]) .ride-plot {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ride-frame > :is(header, footer) {
+    transition: none;
+  }
 }
 .desk .ride-frame > footer .btn {
   min-height: 56px;
@@ -1417,15 +1472,30 @@
     bottom: 16px;
     box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgb(0 0 0 / 0.55);
   }
+  /* The month and the chosen day fit in the window together. */
+  .desk .month > :is(button, div) {
+    height: clamp(66px, (100vh - 276px) / var(--weeks), 142px);
+  }
+  .desk .month b {
+    margin-top: 4px;
+    -webkit-line-clamp: 2;
+  }
+  /* A message lies above the buttons of the day. */
+  .desk.app:has(.month) .toast {
+    bottom: 148px;
+  }
   .desk .split:has(.month) .details:has(> .power-chart) {
-    grid-template-columns: minmax(0, 1fr) 290px;
-    gap: 8px 20px;
+    grid-template-columns: 150px minmax(0, 1fr) 270px;
+    gap: 6px 18px;
+    padding: 14px 16px;
   }
   .desk .split:has(.month) .details > .power-chart {
-    display: none;
+    grid-area: 1 / 1 / 4 / 2;
+    align-self: center;
+    height: 88px;
   }
   .desk .split:has(.month) .details:has(> .power-chart) > :is(.btn, .line) {
-    grid-column: 2;
+    grid-column: 3;
   }
   .desk .split:has(.month) .details:has(> .power-chart) > .btn {
     grid-row: 1 / 3;
@@ -1436,6 +1506,10 @@
   /* What was ridden on the left, the plan on the right. */
   .desk .split:has(.month) .details:has(> .power-chart):has(> .recorded) {
     grid-auto-flow: dense;
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .desk .split:has(.month) .details:has(> .recorded) > .power-chart {
+    display: none;
   }
   .desk .split:has(.month) .details:has(> .power-chart):has(> .recorded) > * {
     grid-area: auto / 2;
@@ -1468,9 +1542,6 @@
   }
   .ride-frame {
     padding-inline: 20px;
-  }
-  .ride-box {
-    padding-inline: 14px;
   }
   .desk .list .facts {
     gap: 4px 12px;
@@ -1506,8 +1577,7 @@
   .desk .groups .nav-item {
     width: auto;
   }
-  .desk .live,
-  .ride-boxes {
+  .desk .live {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .desk .list .mini {
@@ -1518,9 +1588,6 @@
   .ride-frame {
     gap: 12px;
     padding-block: 12px;
-  }
-  .ride-box {
-    padding-block: 8px;
   }
   .desk .ride-frame > footer .btn {
     min-height: 46px;

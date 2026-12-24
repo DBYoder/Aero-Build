@@ -13,7 +13,6 @@ export function stepAt(intervals, elapsedSec) {
       return {
         currentIdx,
         currentBlock,
-        nextBlock: intervals[currentIdx + 1] ?? null,
         blockRemaining: Math.max(0, end - elapsedSec),
       };
     }
@@ -21,14 +20,45 @@ export function stepAt(intervals, elapsedSec) {
   throw Error("The workout contains no intervals");
 }
 
+/** What a rider calls an interval. The catalog cuts a slope into many short blocks: up to 15
+ * seconds each, and 60 at most. For the clock, the beeps and Skip, it's one. A block that got
+ * an extra minute still belongs to it. */
+export function partsOf(intervals) {
+  const same = (a, b) => a.name === b.name && a.cadenceTarget === b.cadenceTarget;
+  const short = (b) => (b.durationSec - 1) % 60 < 15;
+  const parts = [];
+  for (let from = 0, start = 0; from < intervals.length; ) {
+    const first = intervals[from];
+    const rise = intervals[from + 1]?.pctFtp - first.pctFtp;
+    let next = from + 1;
+    while (
+      rise && next < intervals.length && same(first, intervals[next]) &&
+      Math.abs(intervals[next].pctFtp - intervals[next - 1].pctFtp - rise) < 0.03
+    ) next++;
+    let blocks = intervals.slice(from, next);
+    if (blocks.length < 60 && !(blocks.length > 2 && blocks.every(short))) blocks = [first];
+    const durationSec = blocks.reduce((sum, b) => sum + b.durationSec, 0);
+    parts.push({ name: first.name, start, end: start + durationSec, durationSec, pct: [first.pctFtp, blocks.at(-1).pctFtp] });
+    start += durationSec;
+    from += blocks.length;
+  }
+  return parts;
+}
+
 export function targetPower(block, ftp, intensityPct) {
   return Math.max(1, Math.round((ftp * block.pctFtp * intensityPct) / 10000));
+}
+/** The watts of one of partsOf(): one number, or both ends of a slope. */
+export function wattsOf(part, ftp, intensityPct) {
+  const [first, last] = part.pct.map((pctFtp) => targetPower({ pctFtp }, ftp, intensityPct));
+  return first === last ? `${first} W` : `${first}–${last} W`;
 }
 
 // Normalized power estimate from a 1 Hz series. Skip duplicate full windows on flat steps.
 export function stats(steps, ftp) {
   const window = new Float64Array(30);
   let n = 0,
+    at = 0,
     sum = 0,
     total = 0,
     fourth = 0;
@@ -36,10 +66,12 @@ export function stats(steps, ftp) {
     total += seconds * power;
     const edge = Math.min(seconds, 30);
     for (let j = 0; j < edge; j++) {
-      sum += power - window[n % 30];
-      window[n % 30] = power;
-      n++;
-      if (n >= 30) fourth += (sum / 30) ** 4;
+      sum += power - window[at];
+      window[at] = power;
+      if (++at === 30) at = 0;
+      // Not `** 4`: it takes ten times as long, and the library has six million seconds.
+      const square = (sum / 30) * (sum / 30);
+      if (++n >= 30) fourth += square * square;
     }
     if (seconds > edge) {
       fourth += (seconds - edge) * power ** 4;
@@ -196,12 +228,26 @@ export function fitWorkout(w, minutes) {
   return full;
 }
 
+const indexes = new WeakMap();
+/** The workouts of a library by id, made once for each library. */
+function byId(library) {
+  let known = indexes.get(library);
+  if (!known) {
+    known = new Map();
+    for (const w of library) if (!known.has(w.id)) known.set(w.id, w);
+    indexes.set(library, known);
+  }
+  return known;
+}
+
 /** A planned or ridden workout by its id. */
 export function findWorkout(library, id) {
   if (!id) return undefined;
-  const exact = library.find((w) => w.id === id);
-  if (exact || libraryId(id) === id) return exact;
-  const short = library.find((w) => w.id === libraryId(id));
+  const known = byId(library);
+  const exact = known.get(id);
+  const first = exact ? id : libraryId(id);
+  if (first === id) return exact;
+  const short = known.get(first);
   return short && fitWorkout(short, Number(id.slice(id.lastIndexOf("@") + 1)));
 }
 

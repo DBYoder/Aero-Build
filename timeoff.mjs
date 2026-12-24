@@ -106,6 +106,29 @@ export function takeTimeOff({ plans: from0, planMeta: meta0, library, experience
   };
 }
 
+/** When a plan started, if it still runs on this day, without the weeks that waited for a
+ * time off. So its weeks count on from where the rider is. */
+export function runningSince(planMeta, day) {
+  const { startDate, eventDate, totalWeeks } = planMeta?.config ?? {};
+  if (!startDate || !planMeta.phases || day <= startDate) return null;
+  if (day >= (eventDate || addDaysStr(startDate, totalWeeks * 7))) return null;
+  const { base, build, specialty, taper } = planMeta.phases;
+  const { timeOff } = planMeta;
+  const later = timeOff?.to >= day ? timeOff.weeks : 0;
+  const waited = Math.max(0, totalWeeks - (base + build + specialty + taper) - later);
+  const since = addDaysStr(startDate, waited * 7);
+  return since > day ? null : { startDate: since, totalWeeks: totalWeeks - waited - later };
+}
+
+/** A new plan keeps the time off that the one before had, unless it's over. `old` is the
+ * meta of that plan, or null. */
+export function keepTimeOff(old, { plans, planMeta, library, experience, day }) {
+  const timeOff = old?.timeOff;
+  if (!timeOff || timeOff.to < day) return { plans, planMeta };
+  const { from, to, ill } = timeOff;
+  return takeTimeOff({ plans, planMeta, library, experience, from, to, ill });
+}
+
 /** An easy ride of the same length. */
 export function easyRide({ durationMin: limit }, library, experience) {
   const [found] = pickWorkout({
@@ -127,7 +150,7 @@ export function comeBack({ levels, today, ...rest }) {
   const back = takeTimeOff(rest);
   if (back.planMeta.timeOff.to !== addDaysStr(today, -1)) return { ...back, easier: 0 };
   const all = adaptPlan({ ...rest, plans: back.plans, planMeta: back.planMeta, levels, today, tired: true });
-  const kinds = all?.kinds.filter((k) => k.to < k.from) ?? [];
+  const kinds = all?.kinds.filter((k) => k.easier) ?? [];
   if (!kinds.length) return { ...back, easier: 0 };
   const changes = all.changes.filter((c) => kinds.some((k) => k.kind === c.kind));
   return { ...back, ...applyChanges(back.plans, back.planMeta, { ...all, kinds, changes }), easier: changes.length };

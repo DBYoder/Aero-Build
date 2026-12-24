@@ -166,6 +166,19 @@ export function useHardware(notify, active) {
       clearTimeout(timeout);
     };
   }, []);
+  // Back at the app, or on the way into a ride: look for lost sensors again.
+  useEffect(() => {
+    const seek = () => {
+      if (document.visibilityState === "visible") api("seek").then(update).catch(() => {});
+    };
+    if (active) seek();
+    window.addEventListener("focus", seek);
+    document.addEventListener("visibilitychange", seek);
+    return () => {
+      window.removeEventListener("focus", seek);
+      document.removeEventListener("visibilitychange", seek);
+    };
+  }, [active, update]);
   const lock = useRef(false);
   async function work(label, fn) {
     if (lock.current) return;

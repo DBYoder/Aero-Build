@@ -6,38 +6,30 @@ import {
   mergeSchedule,
   riderLevels,
 } from "./planner.mjs";
-import { dayKey } from "./training.mjs";
+import { runningSince } from "./timeoff.mjs";
+import { dayKey, findWorkout } from "./training.mjs";
 
 /** What the rider chose for a plan, and the plan it makes. */
 export function usePlan({
   profile,
   setProfile,
   library,
-  intervalsApiKey,
-  onPullIntervals,
   onApplyPlan,
   activePlanMeta,
   plans,
-  showToast,
   today,
+  rode, // Something today, so a plan starts tomorrow
   lost = 0, // Levels that a break has cost (levelsLost)
-  guide = !activePlanMeta, // A rider without a plan starts with the setup.
   fresh, // Starts without the choices of the plan before.
 }) {
   const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
-  const [guided, showGuide] = useState(guide);
-  const [seen, setSeen] = useState(!guide); // The screen behind the setup
-  const setGuided = (on) => {
-    showGuide(on);
-    if (!on) setSeen(true);
-  };
+  const [soon] = useState(() => dayKey(rode ? 1 : 0));
+  // A plan that runs goes on: its weeks stay what they are.
+  const [began] = useState(() => (fresh ? null : runningSince(activePlanMeta, soon)));
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [retest, setRetest] = useState(saved?.retest ?? true); // A ramp test in easy weeks
   const [ftp, setFtp] = useState(profile.ftp || 200);
-  const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
-  const [lthr, setLthr] = useState(
-    profile.lthr || Math.round((profile.maxHr || 184) * 0.9),
-  );
+  const weightKg = profile.weightKg || 75;
   const [experience, setExperience] = useState(
     profile.experience || "intermediate",
   );
@@ -49,17 +41,14 @@ export function usePlan({
   const [baseStyle, setBaseStyle] = useState(
     saved?.baseStyle || "general",
   );
-  const [lengthMode, setLengthMode] = useState(
-    saved?.eventDate ? "event" : "weeks",
-  );
+  const event = saved?.eventDate > soon ? saved.eventDate : ""; // Not one that is over
+  const [lengthMode, setLengthMode] = useState(event ? "event" : "weeks");
   const [totalWeeks, setTotalWeeks] = useState(
-    Math.min(28, saved?.totalWeeks || 12), // Time off can have made it longer.
+    began?.totalWeeks ?? Math.min(28, saved?.totalWeeks || 12), // Time off can have made it longer.
   );
-  const [eventDate, setEventDate] = useState(
-    saved?.eventDate || "",
-  );
+  const [eventDate, setEventDate] = useState(event);
 
-  const [startDate, setStartDate] = useState(dayKey());
+  const [startDate, setStartDate] = useState(began?.startDate ?? soon);
   // A day that is off keeps its limit for when it is on again.
   const [first] = useState(() => saved?.dayMinutes || defaultDayMinutes(saved));
   const [days, setDays] = useState(() => saved?.rideDays || Object.keys(first).map(Number));
@@ -84,6 +73,8 @@ export function usePlan({
   const weeklyHours = Math.max(minHours, Math.min(maxHours, wanted));
   const [replaceFuture, setReplaceFuture] = useState(false);
 
+  const before = addDaysStr(soon, -1);
+  const hardBefore = !!(activePlanMeta?.dayMeta?.[before]?.isRampTest || findWorkout(library, plans[before] ?? "")?.isKeyStress);
   const preview = useMemo(() => {
     const levels = riderLevels(profile, { ftp, weightKg, experience, lost });
     return generateTrainingPlan(
@@ -105,8 +96,11 @@ export function usePlan({
       },
       library,
       levels,
+      { from: soon, hardBefore },
     );
   }, [
+    soon,
+    hardBefore,
     startDate,
     timeMode,
     dayMinutes,
@@ -129,19 +123,6 @@ export function usePlan({
     lost,
   ]);
 
-  async function handleIntervalsPull() {
-    if (!intervalsApiKey) {
-      showToast(
-        "Add your Intervals.icu key in Settings first",
-      );
-      return;
-    }
-    const pulled = await onPullIntervals();
-
-    if (pulled?.weightKg) setWeightKg(pulled.weightKg);
-    if (pulled?.lthr) setLthr(pulled.lthr);
-  }
-
   const validFtp = Number.isInteger(ftp) && ftp >= 50 && ftp <= 600;
   const minEvent = startDate && addDaysStr(startDate, 28);
   const maxEvent = startDate && addDaysStr(startDate, 196);
@@ -152,6 +133,12 @@ export function usePlan({
       ? "Choose an event 4 to 28 weeks after the start."
       : "";
   const error = dateError || (days.length ? "" : "Choose at least one day.");
+  const choices = JSON.stringify([
+    ftp, powerSource, retest, experience, mastersMode, disciplineId, baseStyle, lengthMode, totalWeeks,
+    eventDate, startDate, days, limits, timeMode, hours, longDays,
+  ]);
+  const [unchanged] = useState(choices);
+  const changed = choices !== unchanged;
   /** Days where the rider has planned something else. */
   const conflicts = useMemo(
     () => mergeSchedule(plans, preview, false, activePlanMeta).kept,
@@ -162,11 +149,6 @@ export function usePlan({
     setProfile({
       ...profile,
       ftp: Math.max(50, Math.min(600, Number(ftp) || profile.ftp)),
-      weightKg: Math.max(
-        30,
-        Math.min(300, Number(weightKg) || profile.weightKg),
-      ),
-      lthr: Number(lthr) || profile.lthr,
       experience,
       mastersMode,
       progressionLevels: riderLevels(profile, { ftp, weightKg, experience, lost }),
@@ -180,8 +162,6 @@ export function usePlan({
   return {
     powerSource,
     ftp,
-    weightKg,
-    lthr,
     experience,
     mastersMode,
     disciplineId,
@@ -198,14 +178,11 @@ export function usePlan({
     maxHours,
     longDays: longDays.filter((day) => days.includes(day)),
     replaceFuture,
-    guided,
-    seen,
+    changed,
     setPowerSource,
     retest,
     setRetest,
     setFtp,
-    setWeightKg,
-    setLthr,
     setExperience,
     setMastersMode,
     setDisciplineId,
@@ -215,7 +192,6 @@ export function usePlan({
     setEventDate,
     setStartDate,
     setReplaceFuture,
-    setGuided,
     toggleDay,
     setLimit,
     setTimeMode,
@@ -226,7 +202,6 @@ export function usePlan({
     conflicts,
     dateError,
     preview,
-    handleIntervalsPull,
     validFtp,
     minEvent,
     maxEvent,

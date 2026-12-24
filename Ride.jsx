@@ -305,8 +305,6 @@ export function useRide({
   };
 }
 
-const pages = android ? ["Sensors", "Workout", "Controls"] : ["Sensors", "Workout", "Plex", "Controls"];
-
 export function QuickSettings({ ride, hw, profile, setProfile, wide, setWide }) {
   const dialog = useRef(null);
   const [page, setPage] = useState("Sensors");
@@ -367,7 +365,7 @@ export function QuickSettings({ ride, hw, profile, setProfile, wide, setWide }) 
           </button>
         </div>
         <div className="segments">
-          {pages.map((name) => (
+          {["Sensors", "Workout", !android && hw.desktop.config?.plexEnabled !== false && "Plex", "Controls"].filter(Boolean).map((name) => (
             <button
               key={name}
               data-pad-page={name}
