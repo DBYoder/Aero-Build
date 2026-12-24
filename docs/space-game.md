@@ -61,6 +61,15 @@ Every month has one: four weeks from its first Monday on, named after a real mis
 - `space/expeditions.mjs` has the twelve missions, and `rules.mjs` the rule. The patch is the entry `expedition-<year>-<month>`. Two weeks after its end a month can't be earned anymore, because a new plan may have replaced the one that it had.
 - `space/art/expeditions.py` draws them, 72 by 72 pixels each, into `expeditions.png`: a column for each month and a row for each edge.
 
+## The flight report
+
+A year on one picture, to share or to keep: rides, hours, what was built and found, the hours of every week, the patches, and the ship in its paint. It opens from Patches.
+
+- It shows the ship, the place and the counts as they were at the end of that year. In January the year that just ended comes first.
+- **No power, heart rate, weight or name is on it**, because it's made for others to see.
+- It pays nothing and saves nothing. Everything on it follows from the rides and the log book.
+- `space/report.mjs` has the numbers and `space/Report.jsx` the drawing, 1080 by 1350 pixels. Android shares it as a file; the desktop saves or copies it.
+
 ## The outposts
 
 Alpha Centauri and every star after it can have an outpost with five buildings: a landing pad, homes, a garden, a power plant and an observatory.

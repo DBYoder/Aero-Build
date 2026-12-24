@@ -1398,6 +1398,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       today={today}
       workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
       onGuide={() => setReading(true)}
+      notify={showToast}
     />
   );
   const changeScreen = showChange && planChange && (

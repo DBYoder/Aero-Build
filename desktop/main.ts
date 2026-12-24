@@ -15,13 +15,16 @@ import {
 } from "./updates";
 import { position, restoreFullscreen } from "./display";
 import { Diagnostics, diagnosticsFilename } from "./diagnostics";
+import { checkPicture } from "./picture";
 import {
   app,
   powerMonitor,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   safeStorage,
   screen,
   session,
@@ -579,6 +582,23 @@ function handlers() {
       { mode: 0o600 },
     );
     return true;
+  });
+  // The space game's flight report (space/Report.jsx).
+  ipc("savePicture", async (name, png) => {
+    const picture = checkPicture(png);
+    const decision = await dialog.showSaveDialog(main, {
+      title: "Save picture",
+      defaultPath: path.join(app.getPath("pictures"), path.basename(String(name))),
+      filters: [{ name: "PNG", extensions: ["png"] }],
+    });
+    if (decision.canceled || !decision.filePath) return false;
+    await fs.promises.writeFile(decision.filePath, picture);
+    return true;
+  });
+  ipc("copyPicture", (png) => {
+    const picture = nativeImage.createFromBuffer(checkPicture(png));
+    if (picture.isEmpty()) throw Error("Not a picture");
+    clipboard.writeImage(picture);
   });
   ipc("openRidesFolder", async () => {
     const home = app.getPath("home");

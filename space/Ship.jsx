@@ -11,6 +11,8 @@ import { BUILDINGS } from "./outposts.mjs";
 import { KINDS, newPaints, readLook } from "./paint.mjs";
 import Paint, { useLook } from "./Paint.jsx";
 import { patches } from "./patches.mjs";
+import Report from "./Report.jsx";
+import { firstYear, years } from "./report.mjs";
 import { affordable, blocked, expedition, expeditions, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import "./space.css";
@@ -30,8 +32,9 @@ export const PAGES = [
   ["patches", "Patches"],
 ];
 
-export default function Ship({ space, logs, plans, planMeta, today, workoutOf, onGuide }) {
+export default function Ship({ space, logs, plans, planMeta, today, workoutOf, onGuide, notify }) {
   const [page, setPage] = useState("ship");
+  const [reporting, setReporting] = useState(false);
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
@@ -51,6 +54,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   function open(id) {
     haptic();
     setPage(id);
+    setReporting(false);
     window.scrollTo(0, 0);
   }
   const tabs = (
@@ -89,7 +93,22 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
-      {page === "patches" && <Patches list={earned} flown={flown} now={expedition(book, plans, planMeta, today)} />}
+      {page === "patches" &&
+        (reporting ? (
+          <Report book={book} logs={logs} notify={notify} onClose={() => setReporting(false)} />
+        ) : (
+          <Patches
+            list={earned}
+            flown={flown}
+            now={expedition(book, plans, planMeta, today)}
+            year={firstYear(years(logs))}
+            onReport={() => {
+              haptic();
+              setReporting(true);
+              window.scrollTo(0, 0);
+            }}
+          />
+        ))}
     </div>
   );
 }
@@ -629,8 +648,9 @@ function Profile({ intervals }) {
   );
 }
 
-/** The current expedition or the next one, the patches of all twelve, and the milestones. */
-function Patches({ list, flown, now }) {
+/** The current expedition or the next one, the year's flight report, the patches of all
+ * twelve expeditions, and the milestones. */
+function Patches({ list, flown, now, year, onReport }) {
   const month = +now.month.slice(5) - 1;
   const day = (key, shift = 0) => shortDate(new Date(key + "T12:00:00").getTime() + shift * 86400000);
   return (
@@ -658,6 +678,14 @@ function Patches({ list, flown, now }) {
           </p>
         </div>
       </section>
+      {year && (
+        <button type="button" className="sp-card sp-to-report" onClick={onReport}>
+          <Art name="plane" size={2} />
+          <h2>Flight report</h2>
+          <span className="sp-num">{year}</span>
+          <ChevronRight size={18} />
+        </button>
+      )}
       <h2 className="sp-heading">Expeditions</h2>
       <ul className="sp-flown">
         {flown.map((one, i) => (

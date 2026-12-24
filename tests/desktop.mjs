@@ -1073,6 +1073,23 @@ try {
   await shot("space-paint");
   await click("Close the paint shop");
   assert.equal(await w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")).look), "cherry plain flame");
+  // The year on one picture. It must reach the clipboard and a file whole.
+  await click("Patches");
+  await w.getByRole("button", { name: /^Flight report/ }).click();
+  await w.getByRole("img", { name: /^\d{4}: 1 rides?, / }).waitFor();
+  await click("Copy");
+  await waitText("Copied");
+  assert.deepEqual(await app.evaluate(({ clipboard }) => clipboard.readImage().getSize()), { width: 1080, height: 1350 });
+  const pictureFile = join(dir, "report.png");
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, pictureFile);
+  await click("Save");
+  await waitText("Saved");
+  assert.equal(readFileSync(pictureFile).subarray(1, 4).toString(), "PNG");
+  await assert.rejects(w.evaluate(() => window.aero.savePicture("x.png", new Uint8Array([1, 2, 3]))), /Not a picture/);
+  await shot("space-report");
+  await click("Close the flight report");
   // Off, Aero is as before. The ship keeps its part.
   await settings("Ride");
   await w.getByLabel("Space game").uncheck();
