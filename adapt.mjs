@@ -91,7 +91,7 @@ export function adaptPlan({ plans, planMeta, library, levels, experience = "inte
       // Only in the right direction.
       if ((picked.level - workout.level) * off > 0) changes.push({ day, kind, from: workout, to: picked });
     }
-    if (changes.length > before) kinds.push({ kind, from: +expected.toFixed(1), to: levels[kind] });
+    if (changes.length > before) kinds.push({ kind, from: +expected.toFixed(1), to: levels[kind], easier: off < 0 });
   }
   if (!changes.length) return null;
   return { kinds, changes: changes.sort((a, b) => (a.day < b.day ? -1 : 1)), from };

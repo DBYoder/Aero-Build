@@ -153,7 +153,7 @@ const focusMap = [
   ],
   [2, /\b(?:endurance|base|aerobic)\b/g],
   [3, /\btempo\b/g],
-  [4, /\b(?:threshold|ftp)\b/g],
+  [4, /\b(?:threshold|ftp(?! test))\b/g],
   [5, /\b(?:vo2|attack)\b/g],
   [6, /\banaerobic\b/g],
   [7, /\b(?:sprints?|sprinting|neuromuscular)\b/g],
@@ -555,7 +555,8 @@ function category(w) {
 }
 
 function evaluate(w, b, levels) {
-  const minutes = w.durationSec == null ? w.durationMin : w.durationSec / 60;
+  // As on the card, which rounds up.
+  const minutes = w.durationMin ?? Math.ceil(w.durationSec / 60);
   for (const key in b.limits)
     if (!fits(key === "minutes" ? minutes : w[key], b.limits[key])) return;
   if (b.avoid.some((id) => excludes(w, id))) return;
@@ -604,6 +605,13 @@ function evaluate(w, b, levels) {
 
 /** The id in the library of a workout that `fitWorkout` in training.mjs made longer. */
 export const libraryId = (id) => String(id).replace(/@\d+$/, "");
+const copies = new WeakMap();
+/** The same for workouts with the same name and blocks. The library has some up to four times. */
+export function copyOf(w) {
+  if (!copies.has(w))
+    copies.set(w, [w.name, w.source, ...w.intervals.map((b) => `${b.durationSec}@${b.pctFtp}/${b.cadenceTarget ?? ""}`)].join("|"));
+  return copies.get(w);
+}
 
 export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
@@ -627,8 +635,11 @@ export function alternativesFor(library, anchor, kind = "Similar") {
   const fraction = (w) =>
     workSeconds(w, focus === "sweet" ? "sweet" : anchor.zone) / w.durationSec;
   const rows = [];
+  const own = libraryId(anchor.id);
+  const seen = new Set([copyOf(anchor)]);
   for (const w of library) {
-    if (w.id === libraryId(anchor.id) || category(w) !== focus || isTest(w)) continue;
+    if (w.id === own || category(w) !== focus || isTest(w) || seen.has(copyOf(w))) continue;
+    seen.add(copyOf(w));
     const seconds = w.durationSec - anchor.durationSec;
     const level = w.level - anchor.level;
     if (
@@ -668,7 +679,7 @@ export function searchLibrary(library, q, { duration, zones, levels, level } = {
       if (
         duration &&
         duration !== b.limits.minutes &&
-        !fits(w.durationSec / 60, duration)
+        !fits(w.durationMin ?? Math.ceil(w.durationSec / 60), duration)
       )
         continue;
       if (q.lookup && details(w).title === q.lookup) {
@@ -879,12 +890,5 @@ export function recommend(
     intensityScale: 100,
     query,
     summary: readable,
-    rationale:
-      (recovery ? reason + " Consider rest or an easy spin. " : "") +
-      readable +
-      " • " +
-      (list.length
-        ? list.length + " " + (list.length === 1 ? "match" : "matches")
-        : "No matching workouts. Adjust time or focus, or browse the library."),
   };
 }

@@ -826,7 +826,6 @@ button.sp-eta span {
 .sp-profile {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
   height: 72px;
   border-bottom: 1px solid #58585b;
 }

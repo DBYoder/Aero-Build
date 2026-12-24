@@ -227,7 +227,7 @@ const DAY = 86400000;
 /** What a rider has lost since the last ride that counted for the levels. `rides` are the
  * days of all rides, also of those in other apps, and `counted` is the day of that one. */
 export function levelsLost(rides, counted, today) {
-  if (!counted) return 0;
+  if (!counted || today <= counted) return 0; // An older ride, saved late
   const days = [counted, ...rides.filter((day) => day > counted && day <= today), today].sort();
   const lost = days.slice(1).reduce((sum, day, i) => sum + lostIn(Math.round((Date.parse(day) - Date.parse(days[i])) / DAY)), 0);
   return Math.min(4, lost);

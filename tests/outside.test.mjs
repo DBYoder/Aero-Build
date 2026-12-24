@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { levelAfter, levelOf } from "../levels.mjs";
-import { aboutOf, asPlanned, candidates, findIntervals, isDone, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
+import { aboutOf, asPlanned, candidates, dayShows, findIntervals, isDone, nameOf, outsideId, sameRide, toSamples } from "../outside.mjs";
 import { digest } from "../progress.mjs";
 import { reviewRide } from "../review.mjs";
 import { readRide } from "../shared/checks.ts";
@@ -156,4 +156,19 @@ test("rides of Strava only show their day", () => {
   assert.equal(nameOf({ name: "", source: "STRAVA" }), "Strava ride");
   assert.deepEqual(aboutOf({ source: "STRAVA", seconds: null }), ["Strava doesn’t share the details"]);
   assert.deepEqual(aboutOf({ seconds: 3600, tss: 0 }), ["Intervals.icu", "60 min", "0 TSS"]);
+});
+
+test("a day shows its plan, or what was ridden instead", () => {
+  const today = "2026-12-24";
+  const ride = { id: "r", workoutId: "easy", dateLabel: "2026-12-20", seconds: 3600 };
+  const day = (key, more) => dayShows({ key, plan: undefined, rides: [], external: [], ...more }, today);
+  assert.deepEqual(day("2026-12-20", { plan: LONG }), { plan: LONG, done: false }); // Missed
+  assert.deepEqual(day("2026-12-20", { plan: LONG, rides: [ride] }), { ridden: ride, done: true });
+  assert.deepEqual(day("2026-12-20", { plan: EASY, rides: [ride] }), { plan: EASY, done: true });
+  assert.deepEqual(day(today, { plan: LONG, rides: [{ ...ride, dateLabel: today }] }), { plan: LONG, done: false }); // Still to come
+  assert.deepEqual(day("2026-12-20", { external: [{ id: "o" }] }), { ridden: { id: "o" }, done: true });
+  assert.deepEqual(day("2026-12-20"), { ridden: undefined, done: false });
+  // Cut short: tried, but not done.
+  assert.deepEqual(day("2026-12-20", { plan: EASY, rides: [{ ...ride, seconds: 600 }] }), { plan: EASY, done: false });
+  assert.equal(isDone(undefined, "2026-12-20", [ride]), false);
 });

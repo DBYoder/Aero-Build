@@ -101,15 +101,15 @@ function Filters({ f, count, onClose, importing, onFiles }) {
                 style={on ? { background: z.color } : undefined}
                 onClick={() => f.setZones((old) => (on ? old.filter((id) => id !== z.id) : [...old, z.id]))}
               >
-                {z.id === 4 ? "Threshold" : z.id === 1 ? "Recovery" : z.name.split(" ")[0]}
+                {z.name}
               </button>
             );
           })}
         </div>
         <Choice label="Sort by" value={f.sort} options={sorts} onChange={f.setSort} />
         <Choice label="Source" value={f.source} options={sources} onChange={f.setSource} />
-        <Switch label="Favorites only" checked={f.favorites} onChange={f.setFavorites} />
-        <Switch label="Coach’s matches only" checked={f.matches} onChange={f.setMatches} />
+        <Switch label="Favorites" checked={f.favorites} onChange={f.setFavorites} />
+        <Switch label="Suggested today" checked={f.matches} onChange={f.setMatches} />
         <Row label="Clear filters" tone="danger" onClick={f.clear} />
       </div>
       <Group title="Add workouts">
@@ -234,7 +234,14 @@ export default function MobileLibrary({
         </>
       )}
       {!list.length && (
-        <p className="menu-status">{alternatives ? "None. Try Similar." : "No workouts match."}</p>
+        <p className="menu-status">
+          {alternatives ? "None. Try Similar." : "No workouts match."}
+          {!alternatives && filterCount > 0 && (
+            <button type="button" className="menu-action" onClick={filters.clear}>
+              Clear filters
+            </button>
+          )}
+        </p>
       )}
       <div className="workout-cards">
         {list.slice(0, shown).map((w) => (
@@ -253,7 +260,7 @@ export default function MobileLibrary({
             onRemove={
               w.source === "Local" &&
               (() => {
-                if (confirm("Remove this workout? Rides stay.")) onRemove(w.id);
+                if (confirm("Remove this workout and its dates? Rides stay.")) onRemove(w.id);
               })
             }
           />

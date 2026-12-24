@@ -65,6 +65,11 @@ def connect():
     conn.execute("CREATE TABLE IF NOT EXISTS deleted (rider TEXT, id TEXT, PRIMARY KEY(rider,id))")
     # What this computer knows of the rider's account (account.py).
     conn.execute("CREATE TABLE IF NOT EXISTS account (state TEXT)")
+    # The list of rides needs the short log of each, not its every second.
+    try:
+        conn.execute("CREATE INDEX IF NOT EXISTS logs ON records (rider, id, updated, json_extract(data,'$.log'))")
+    except sqlite3.Error:
+        pass  # Without it, or with a damaged ride, the list only takes longer.
     return conn
 
 

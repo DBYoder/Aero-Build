@@ -115,6 +115,7 @@ export default function Guide({ space, week, onDone }) {
       page={step}
       view={view[step]}
       onBack={step ? back : null}
+      onClose={() => onDone(false)}
     />
   );
 }

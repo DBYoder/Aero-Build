@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 export const ZONES = {
   1: {
     id: 1,
     short: "Z1",
-    name: "Active Recovery",
+    name: "Recovery",
     color: "#8E95A5",
     pctMin: 0,
     pctMax: 55,
@@ -19,7 +19,7 @@ export const ZONES = {
   3: {
     id: 3,
     short: "Z3",
-    name: "Tempo / Sweet Spot",
+    name: "Tempo and sweet spot",
     color: "#22C55E",
     pctMin: 76,
     pctMax: 90,
@@ -27,7 +27,7 @@ export const ZONES = {
   4: {
     id: 4,
     short: "Z4",
-    name: "Lactate Threshold",
+    name: "Threshold",
     color: "#F59E0B",
     pctMin: 91,
     pctMax: 105,
@@ -35,7 +35,7 @@ export const ZONES = {
   5: {
     id: 5,
     short: "Z5",
-    name: "VO2 Max",
+    name: "VO2 max",
     color: "#F97316",
     pctMin: 106,
     pctMax: 120,
@@ -43,7 +43,7 @@ export const ZONES = {
   6: {
     id: 6,
     short: "Z6",
-    name: "Anaerobic Capacity",
+    name: "Anaerobic",
     color: "#EF4444",
     pctMin: 121,
     pctMax: 150,
@@ -51,12 +51,18 @@ export const ZONES = {
   7: {
     id: 7,
     short: "Z7",
-    name: "Neuromuscular Sprint",
+    name: "Sprint",
     color: "#DC2626",
     pctMin: 151,
     pctMax: 220,
   },
 };
+/** The watts of a zone. Each starts right after the one before. */
+export function zoneWatts({ id, pctMax }, ftp) {
+  const top = (percent) => Math.round((ftp * percent) / 100);
+  const from = id === 1 ? 0 : top(ZONES[id - 1].pctMax) + 1;
+  return id === 7 ? from + "+" : `${from}–${top(pctMax)}`;
+}
 
 // Timer formatting
 // ============================================================================
@@ -72,7 +78,8 @@ export const formatTime = (sec) => {
 
 // Interval profile with a wattage axis
 // ============================================================================
-export const IntervalProfileChart = ({
+// The ride screen renders more often than the ride changes.
+export const IntervalProfileChart = memo(function IntervalProfileChart({
   intervals = [],
   ftp = 200,
   intensityScale = 100,
@@ -83,11 +90,8 @@ export const IntervalProfileChart = ({
   currentIdx = 0,
   tracePoints = [],
   line = null, // The ridden power after the ride, as [second, watts]
-  nextBlock = null,
-  blockRemaining = 0,
-  showNext = true,
   className = "",
-}) => {
+}) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const hideTimer = useRef(null);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
@@ -123,7 +127,7 @@ export const IntervalProfileChart = ({
     [intervals],
   );
   const plotW = Math.max(1, dims.w);
-  const plotH = Math.max(40, dims.h);
+  const plotH = Math.max(10, dims.h);
 
   // Enrich blocks with startSec, endSec, actual target watts, and exact pixel geometry
   const enrichedBlocks = useMemo(() => {
@@ -182,7 +186,7 @@ export const IntervalProfileChart = ({
     });
 
     const minGapPx = mode === "compact" ? 14 : mode === "live" ? 20 : 16;
-    const minGapPct = (minGapPx / Math.max(50, plotH)) * 100;
+    const minGapPct = (minGapPx / Math.max(10, plotH)) * 100;
     const kept = [items[0]];
     const others = items.slice(1).sort((a, b) => b.watts - a.watts);
     for (const candidate of others) {
@@ -209,21 +213,6 @@ export const IntervalProfileChart = ({
     >
       {/* MAIN SVG PLOT AREA (1:1 PIXEL RATIO VIA RESIZEOBSERVER) */}
       <div ref={plotWrapRef} className="relative flex-1 h-full min-h-0">
-        {/* Live Mode UP NEXT Pinned Pill */}
-        {mode === "live" && showNext && (
-          <div
-            className={`absolute top-2 right-2 z-20 px-3 py-1 rounded-full text-[11px] font-bold border transition ${
-              blockRemaining <= 10 && nextBlock
-                ? "bg-orange-500 text-white border-orange-300 animate-pulse shadow-lg"
-                : "glass-2 text-white/95 border-white/15"
-            }`}
-          >
-            {nextBlock
-              ? `UP NEXT: ${formatTime(nextBlock.durationSec)} ${nextBlock.name} @ ${Math.round((ftp * nextBlock.pctFtp * intensityScale) / 10000)}W`
-              : "FINAL INTERVAL"}
-          </div>
-        )}
-
         {/* Interactive Floating Hover Tooltip */}
         {hovered && (
           <div
@@ -452,4 +441,4 @@ export const IntervalProfileChart = ({
       </div>}
     </div>
   );
-};
+});

@@ -285,19 +285,34 @@ export const Numbers = ({ rows, large }) => (
   </p>
 );
 
+/** Everything next to a dialog and its parents, but no message (its Undo still works). */
+function pageBehind(dialog) {
+  const found = [];
+  for (let node = dialog; node.parentElement && node !== document.body; node = node.parentElement)
+    for (const other of node.parentElement.children)
+      if (other !== node && !other.inert && !other.matches("[role=status]")) found.push(other);
+  return found;
+}
+
 /** A question over the page. Without onClose it needs an answer. */
-export function Dialog({ label, onClose, children }) {
+export function Dialog({ label, onClose, wide, children }) {
   const panel = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
   useBack(!!onClose, onClose);
   useEffect(() => {
     const from = document.activeElement;
+    const page = pageBehind(panel.current);
+    for (const part of page) part.inert = true;
     panel.current.focus({ preventScroll: true });
-    if (!onClose) return;
+    const leave = () => {
+      for (const part of page) part.inert = false;
+      if (from?.isConnected) from.focus({ preventScroll: true });
+    };
+    if (!onClose) return leave;
     // An open list of a menu in here takes the key first.
     const key = (e) => {
-      if (e.key !== "Escape" || e.target.matches?.("option")) return;
+      if (e.key !== "Escape" || e.target.matches?.("option") || panel.current.closest("[inert]")) return;
       // Quick settings below this stay open.
       e.preventDefault();
       close.current();
@@ -305,11 +320,11 @@ export function Dialog({ label, onClose, children }) {
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);
-      if (from?.isConnected) from.focus({ preventScroll: true });
+      leave();
     };
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label={label} className="dialog">
+    <div role="dialog" aria-modal="true" aria-label={label} className="dialog" data-wide={wide || undefined}>
       <div ref={panel} tabIndex={-1}>
         <div className="line">
           <h2 className="grow">{label}</h2>

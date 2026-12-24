@@ -32,7 +32,8 @@ public class LibraryTest {
     public void workoutsComeWithTheApp() throws Exception {
         try (AppScreen app = new AppScreen()) {
             app.run("[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent === 'Library').click()");
-            app.waitFor("parseInt(document.querySelector('.library .menu-status')?.textContent.replace(/\\D/g, '')) > 4000", "true");
+            // More than 4,000 files. The same workout is listed once.
+            app.waitFor("parseInt(document.querySelector('.library .menu-status')?.textContent.replace(/\\D/g, '')) > 3500", "true");
             app.waitFor("performance.getEntriesByType('resource')" +
                 ".some((r) => r.name.startsWith(location.origin) && r.name.endsWith('.dat'))", "true");
         }

@@ -53,8 +53,7 @@ export function useOutside({ ready, apiKey, activities, logs, plans, find, rideD
     const profile = setting("profile");
     let change = null;
     if (log.level != null && log.avgWatts != null) {
-      const late = log.dateLabel <= (profile.levelsDay ?? "");
-      const lost = late ? 0 : levelsLost(latest.current.rideDays, profile.levelsDay, log.dateLabel);
+      const lost = levelsLost(latest.current.rideDays, profile.levelsDay, log.dateLabel);
       change = evaluatePostRideAdaptation(log, workout, profile, samples, lost, log.level);
       log.uncorroboratedHard = change.uncorroboratedHard;
     }

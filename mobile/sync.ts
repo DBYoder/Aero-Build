@@ -314,5 +314,3 @@ export function createSync({
 
   return { status, pair, move, run, leave };
 }
-
-export type Sync = ReturnType<typeof createSync>;

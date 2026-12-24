@@ -5,7 +5,8 @@ import { findIntervals } from "./outside.mjs";
 
 const hasPower = (row) => Number.isFinite(row[1]);
 const mean = (list) => (list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null);
-const zoneOf = (pct) => [55, 75, 90, 105, 120, 150].findIndex((top) => pct <= top) + 1 || 7;
+/** Targets are whole watts, so 55% can come back as 55.2%. */
+const zoneOf = (pct, ftp) => [55, 75, 90, 105, 120, 150].findIndex((top) => pct <= top + 60 / ftp) + 1 || 7;
 /** A trainer needs some seconds to get to a new target. */
 const SETTLE = 10;
 /** An interval with less than this share of its power wasn't held. */
@@ -70,7 +71,7 @@ function reviewOutside(samples, workout, ftp) {
   const chart = [];
   const add = (durationSec, pctFtp, from) => {
     const watts = mean(samples.slice(from, from + durationSec).filter(hasPower).map((row) => row[1]));
-    if (durationSec) chart.push({ name: "Planned", durationSec, pctFtp, zone: zoneOf(pctFtp), did: Math.round(watts ?? 0), free: !pctFtp });
+    if (durationSec) chart.push({ name: "Planned", durationSec, pctFtp, zone: zoneOf(pctFtp, ftp), did: Math.round(watts ?? 0), free: !pctFtp });
   };
   let at = 0;
   for (const interval of found) {
@@ -130,7 +131,7 @@ export function reviewRide({ samples, workout, ftp, log }) {
   const chart = blocks.map((block) => {
     const { target, watts } = measure(block.rows, block.pct, ftp);
     const pctFtp = (100 * target) / ftp;
-    return { name: "Planned", durationSec: block.seconds, pctFtp, zone: zoneOf(pctFtp), did: watts };
+    return { name: "Planned", durationSec: block.seconds, pctFtp, zone: zoneOf(pctFtp, ftp), did: watts };
   });
   const line = lineOf(samples, Math.max(samples.length, total));
   const review = { kind, intervals, wanted: wanted.length, full: Math.min(full, wanted.length), total, ridden: samples.length, chart: [...chart, ...rest], line };

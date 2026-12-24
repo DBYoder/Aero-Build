@@ -1,6 +1,7 @@
 // The Ship tab: the ship, the trip, the atlas, the crew, the stores and the patches. rules.mjs has the rules.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Paintbrush } from "lucide-react";
+import { ChevronLeft, ChevronRight, Paintbrush, X } from "lucide-react";
+import { title } from "../Desk.jsx";
 import { android, haptic } from "../platform.mjs";
 import { Art, artSize, Blocks, count, Expedition, Face, Find, Sample, SHIP_SIZE, ShipArt } from "./Art.jsx";
 import { atlas, FINDS, scanned } from "./atlas.mjs";
@@ -592,7 +593,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
         <section className="sp-card">
           <div className="sp-line">
             <h2>Last ride</h2>
-            <span>{last.name}</span>
+            <span>{title(last)}</span>
           </div>
           {workout?.intervals && <Profile intervals={workout.intervals} />}
           <div className="sp-gains">
@@ -641,7 +642,7 @@ function Profile({ intervals }) {
         <i
           key={i}
           className={b.pctFtp > 75 ? "sp-hard" : ""}
-          style={{ flexGrow: b.durationSec / total, height: `${(100 * b.pctFtp) / top}%` }}
+          style={{ flexGrow: b.durationSec / total, height: `${(100 * b.pctFtp) / top}%`, marginRight: b.durationSec > 89 ? 2 : 0 }}
         />
       ))}
     </div>
@@ -836,7 +837,7 @@ function Crew({ people }) {
 }
 
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, expedition, book, logs, workoutOf, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, expedition, book, logs, workoutOf, onShip, onDetails, onClose }) {
   const grown = useMemo(() => promoted(book, added, logs, workoutOf), [book, added]);
   const scan = useMemo(() => scanned(book, added), [book, added]);
   const painted = useMemo(() => newPaints(book, added, logs, log), [book, added]);
@@ -870,8 +871,13 @@ export function RideBanked({ log, added, note, week, expedition, book, logs, wor
     <div className="space sp-banked" role="dialog" aria-modal="true" aria-label="Ride banked">
       <div className="sp-banked-body">
         <div className="sp-banked-top">
-          <h1>Ride banked</h1>
-          <p>{log.name}</p>
+          <div className="sp-line">
+            <h1>Ride banked</h1>
+            <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+              <X size={22} />
+            </button>
+          </div>
+          <p>{title(log)}</p>
           {note && <p className="sp-said">{note}</p>}
           <Art name="pedaling" size={3} className="sp-loop" />
         </div>

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BUILTIN } from "../builtin.mjs";
 import { kindOf, levelsLost, lostIn } from "../levels.mjs";
-import { addDaysStr, createRampTestWorkout, daysBetween, defaultProgressionLevels, generateTrainingPlan, movePlanned, recountLevels, riderLevels } from "../planner.mjs";
+import { addDaysStr, createRampTestWorkout, daysBetween, defaultProgressionLevels, generateTrainingPlan, movePlanned, planOver, planWeeks, recountLevels, riderLevels, weekAt } from "../planner.mjs";
 import { fromItems, toItems } from "../shared/account.ts";
 import { readSettings } from "../shared/checks.ts";
-import { comeBack, daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "../timeoff.mjs";
+import { comeBack, daysAway, keepGoing, keepTimeOff, replacePlan, spanOf, takeTimeOff, withoutTimeOff } from "../timeoff.mjs";
 import { findWorkout, workout as buildWorkout } from "../training.mjs";
 
 const made = (kind, n, minutes, power, rest) => ({
@@ -218,4 +218,121 @@ test("time off is kept in settings and in the account", () => {
   assert.equal(readSettings({ planMeta: long }).planMeta.config.totalWeeks, 40);
   const items = toItems({ profile: {}, favorites: [], plans, planMeta, workouts: [], rides: [], space: null });
   assert.deepEqual(fromItems(items, { profile: {}, favorites: [], plans: {}, planMeta: null, workouts: [], rides: [], space: null }).planMeta.timeOff, planMeta.timeOff);
+});
+
+/** The same plan made again on a day, as when a rider edits it. */
+const again = (plan, day, config = {}) => {
+  const began = spanOf(plan.planMeta, day);
+  const preview = generateTrainingPlan(
+    { ...plan.planMeta.config, eventDate: "", ...began, ...config, ftp: 250, weightKg: 75 },
+    library,
+    levels,
+    { from: day },
+  );
+  const after = replacePlan({ ...plan, library, experience: "intermediate", today: day }, preview, false);
+  return { preview, plans: after.plans, planMeta: after.planMeta };
+};
+
+test("an edited plan goes on in the same week, and its past stays", () => {
+  const plan = setup();
+  const day = "2027-02-10"; // Wednesday of week 6
+  assert.deepEqual(spanOf(plan.planMeta, day), { startDate: start, totalWeeks: 12 });
+  const { preview, plans, planMeta } = again(plan, day, { dayMinutes: { 2: 60, 4: 60, 6: 120 } });
+  assert.equal(preview.weeks[0].week, 6);
+  assert.equal(preview.weeks.at(-1).week, 12);
+  assert.deepEqual(preview.phases, plan.planMeta.phases);
+  for (const [date, id] of Object.entries(plan.plans)) if (date < day) assert.equal(plans[date], id);
+  assert.ok(Object.keys(preview.planMap).every((date) => date >= day));
+  // Every day has the number of its week, and the page has all weeks.
+  for (const [date, meta] of Object.entries(planMeta.dayMeta)) assert.equal(meta.week, weekAt(planMeta.config, date));
+  const old = planWeeks(plan.planMeta, plan.plans, library);
+  const now = planWeeks(planMeta, plans, library);
+  assert.deepEqual(now.map((w) => w.week), Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.deepEqual(now.slice(0, 5).map((w) => w.totalTss), old.slice(0, 5).map((w) => w.totalTss));
+  assert.ok(now[8].totalMin > old[8].totalMin);
+});
+
+test("a plan that hasn't begun keeps its start, and one that is over starts anew", () => {
+  const { planMeta } = setup();
+  assert.deepEqual(spanOf(planMeta, addDaysStr(start, -12)), { startDate: start, totalWeeks: 12 });
+  assert.equal(spanOf(planMeta, addDaysStr(start, 12 * 7)), null);
+  assert.equal(spanOf(null, start), null);
+  assert.equal(weekAt(planMeta.config, addDaysStr(start, -1)), 0);
+  assert.equal(weekAt(planMeta.config, addDaysStr(start, 6)), 1);
+  assert.equal(weekAt(planMeta.config, addDaysStr(start, 7)), 2);
+});
+
+test("an edit counts the weeks on after a pause that is over", () => {
+  const { after } = off(14);
+  const day = addDaysStr(from, 21);
+  assert.deepEqual(spanOf(after.planMeta, day), { startDate: addDaysStr(start, 14), totalWeeks: 12 });
+  const { preview } = again(after, day);
+  assert.equal(preview.weeks[0].week, weekAt(after.planMeta.config, day) - 2);
+});
+
+test("another plan keeps a pause that isn't over, and the first plan has none", () => {
+  const day = addDaysStr(from, -7);
+  const parts = { library, experience: "intermediate", day };
+  const { after } = off(7);
+  const next = setup({ startDate: day });
+  const kept = keepTimeOff(after.planMeta, { ...parts, plans: next.plans, planMeta: next.planMeta });
+  assert.equal(kept.planMeta.timeOff.from, from);
+  assert.ok(daysOf(kept.plans).every((date) => date < from || date > addDaysStr(from, 6)));
+  const late = keepTimeOff(after.planMeta, { ...parts, plans: next.plans, planMeta: next.planMeta, day: addDaysStr(from, 7) });
+  assert.equal(late.plans, next.plans);
+  for (const old of [null, undefined, {}]) assert.equal(keepTimeOff(old, { ...parts, plans: next.plans, planMeta: next.planMeta }).planMeta, next.planMeta);
+});
+
+test("a ride that is saved late doesn't bring a break back", () => {
+  assert.equal(levelsLost([], "2027-03-01", "2027-02-01"), 0);
+});
+
+test("an edit during a pause goes on right after it, and Resume works as before", () => {
+  const { after } = off(14, { ill: true });
+  const today = addDaysStr(from, 8);
+  const days = (one) => daysOf(one.plans).filter((date) => one.plans[date] && date >= from);
+  // Its rides since the first day off wait for the end of the pause.
+  const edited = again(after, from, { dayMinutes: { 2: 60, 4: 60, 6: 120 } });
+  assert.deepEqual(days(edited), days(after));
+  assert.deepEqual(edited.planMeta.timeOff.weeks, after.planMeta.timeOff.weeks);
+  assert.equal(edited.planMeta.config.totalWeeks, after.planMeta.config.totalWeeks);
+  assert.ok(days(edited)[0] > edited.planMeta.timeOff.to);
+  // The first days back are easy again.
+  assert.equal(findWorkout(library, edited.plans[days(edited)[0]]).isKeyStress, false);
+  const early = takeTimeOff({ ...edited, library, experience: "intermediate", from, to: addDaysStr(today, -1), ill: true, instead: true });
+  assert.ok(days(early)[0] >= today && days(early)[0] < days(edited)[0]);
+});
+
+test("another plan during a pause starts after it, and doesn't move", () => {
+  const { after } = off(14);
+  const to = after.planMeta.timeOff.to;
+  const fresh = generateTrainingPlan(
+    { startDate: addDaysStr(to, 1), totalWeeks: 8, dayMinutes: { 1: 60, 3: 60, 6: 90 }, disciplineId: "gran_fondo", experience: "intermediate", ftp: 250, weightKg: 75 },
+    library, levels, { from: addDaysStr(from, 8) },
+  );
+  const next = replacePlan({ ...after, library, experience: "intermediate", today: addDaysStr(from, 8) }, fresh, false);
+  assert.equal(next.planMeta.timeOff.weeks, 0);
+  assert.equal(next.planMeta.config.totalWeeks, 8);
+  for (const day of Object.keys(fresh.planMap)) assert.ok(next.plans[day], day);
+});
+
+test("a day off undoes a swap from the menu", () => {
+  const plan = setup();
+  const day = daysOf(plan.plans).find((date) => date >= from);
+  const plans = { ...plan.plans, [day]: "w-z2-flush-45" };
+  const parts = { plans, planMeta: plan.planMeta, library, experience: "intermediate", from: day, to: addDaysStr(day, 2) };
+  const swapped = { day, id: plan.plans[day] };
+  assert.equal(takeTimeOff(parts).plans[day], "w-z2-flush-45");
+  assert.equal(takeTimeOff({ ...parts, swapped }).plans[day], undefined);
+  // Not when the day off is later.
+  assert.equal(takeTimeOff({ ...parts, swapped, from: addDaysStr(day, 1) }).plans[day], "w-z2-flush-45");
+});
+
+test("a plan is over after its last week, or after its event", () => {
+  const config = { startDate: start, totalWeeks: 12 };
+  assert.equal(planOver(config, addDaysStr(start, 83)), false);
+  assert.equal(planOver(config, addDaysStr(start, 84)), true);
+  const eventDate = addDaysStr(start, 80);
+  assert.equal(planOver({ ...config, eventDate }, eventDate), false);
+  assert.equal(planOver({ ...config, eventDate }, addDaysStr(eventDate, 1)), true);
 });

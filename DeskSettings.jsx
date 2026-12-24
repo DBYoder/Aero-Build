@@ -4,7 +4,7 @@ import { AccountPanel } from "./Account.jsx";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { Head } from "./Desk.jsx";
 import { Diagnostics, InputPanel, MediaPanel } from "./DeskControls.jsx";
-import { ZONES } from "./IntervalProfileChart";
+import { ZONES, zoneWatts } from "./IntervalProfileChart";
 import { ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
 import { PhonePanel } from "./PhoneSync.jsx";
 import { RideOptions } from "./RideOptions";
@@ -80,8 +80,7 @@ function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, inter
           <li key={z.id} style={{ borderColor: z.color }} title={z.name}>
             {z.short}
             <small>
-              {Math.round((profile.ftp * z.pctMin) / 100)}
-              {z.id === 7 ? "+" : "–" + Math.round((profile.ftp * z.pctMax) / 100)}
+              {zoneWatts(z, profile.ftp)}
             </small>
           </li>
         ))}

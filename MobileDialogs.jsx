@@ -14,9 +14,15 @@ import { findWorkout, rideKcal } from "./training.mjs";
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
+/** The first of the next seven days without a ride, or else tomorrow. */
+export const freeDay = (plans, today) => {
+  const days = Array.from({ length: 7 }, (_, i) => addDaysStr(today, i));
+  return days.find((key) => !plans[key]) ?? days[1];
+};
+
 /** `from` is the day that a planned ride moves away from. */
 export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onClose }) {
-  const [day, setDay] = useState(from === today ? addDaysStr(today, 1) : today);
+  const [day, setDay] = useState(() => freeDay(plans, today));
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
@@ -127,7 +133,8 @@ export function RideCompleteSheet({
           <dd>{rideKcal(ride.avgWatts, ride.elapsedSec) ?? "—"}</dd>
         </div>
       </dl>
-      <div className="menu-rows">
+      {/* First on a phone on its side, where there is only room for a few lines */}
+      <div className="menu-rows finish-ask">
         <div className="picks" role="group" aria-label="Effort">
           <span className="menu-label">Effort</span>
           {EFFORTS.map(([value, name]) => (
@@ -162,6 +169,8 @@ export function RideCompleteSheet({
             onChange={setApplyFtp}
           />
         )}
+      </div>
+      <div className="menu-rows">
         <Row label="Discard ride" tone="danger" disabled={saving} onClick={onDiscard} />
       </div>
     </Sheet>

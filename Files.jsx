@@ -131,7 +131,7 @@ export function BackupSection({ notify, onRestore, elsewhere }) {
       <Group title="Backup">
         <Row
           label="Back up"
-          note={!elsewhere && !window.aero.sync.status()?.last && "Rides are only on this phone"}
+          note={!elsewhere && !window.aero.sync.status()?.last && "Rides are only on this device"}
           disabled={!!task}
           onClick={backUp}
         />

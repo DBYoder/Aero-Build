@@ -1,7 +1,7 @@
 // Rides that Aero didn't record, through Intervals.icu: which one is the planned ride of
 // its day, and how hard it was. A road isn't a trainer, so this looks for the planned
 // intervals anywhere in the ride instead of comparing it second by second.
-import { kindOf, levelFrom, PROGRESS, riddenLevel, workRuns } from "./levels.mjs";
+import { kindOf, levelFrom, PROGRESS, riddenLevel, shortfall, workRuns } from "./levels.mjs";
 import { rideSummary } from "./training.mjs";
 
 /** The days in which a ride may still be found for the plan. */
@@ -188,4 +188,13 @@ export function candidates({ activities, logs, plans, find, today, from, compare
     .sort(([, a], [, b]) => Date.parse(a.start) - Date.parse(b.start));
 }
 /** Whether the planned ride of a day is done already. */
-export const isDone = (workout, day, logs) => logs.some((log) => log.dateLabel === day && log.workoutId === workout.id);
+export const isDone = (workout, day, logs) => !!workout && logs.some((log) => log.dateLabel === day && log.workoutId === workout.id);
+/** What a day stands for: its planned ride, or what was ridden instead once the day is over.
+ * A ride that was cut short isn't done. */
+export function dayShows({ key, plan, rides, external }, today) {
+  const ridden = rides[0] ?? external[0];
+  const tried = plan ? rides.filter((log) => isDone(plan, key, [log])) : [];
+  if (plan && (tried.length || !ridden || key >= today))
+    return { plan, done: tried.some((log) => shortfall(log, plan) !== "early") };
+  return { ridden, done: !!ridden };
+}

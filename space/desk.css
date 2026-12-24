@@ -127,10 +127,6 @@
 :where([data-space]) .desk .card:hover {
   background: #202026;
 }
-:where([data-space]) .desk .card[aria-pressed="true"] {
-  background: #202026;
-  box-shadow: 0 0 0 2px var(--tint);
-}
 :where([data-space]) .desk input.switch {
   background: #58585b;
 }

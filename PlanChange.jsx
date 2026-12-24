@@ -6,11 +6,9 @@ import { Dialog, Shape, title } from "./Desk.jsx";
 import { shortDay } from "./MobileDialogs.jsx";
 import { KINDS } from "./planner.mjs";
 
-const isEasier = ({ from, to }) => to < from;
-
 /** "Make threshold rides easier?" and "4 rides, same length". */
 export function planQuestion({ kinds, changes }) {
-  const easier = kinds.filter(isEasier).length;
+  const easier = kinds.filter((k) => k.easier).length;
   const name = kinds.length === 1 ? KINDS[kinds[0].kind].replace(/^\w(?=[a-z])/, (c) => c.toLowerCase()) : "hard";
   return {
     ask: easier && easier < kinds.length ? "Adjust the plan?" : `Make ${name} rides ${easier ? "easier" : "harder"}?`,

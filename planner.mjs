@@ -1,31 +1,10 @@
 import { difficulty, intervalEffort, kindOf, levelAfter, lostIn, PROGRESS } from "./levels.mjs";
-import { dayKey, fitWorkout, stepAt, workout as buildWorkout, workoutStats } from "./training.mjs";
+import { dayKey, findWorkout, fitWorkout, stepAt, workout as buildWorkout, workoutStats } from "./training.mjs";
 
 // ============================================================================
 // 1. DISCIPLINE & PHASE CATALOG (Aligned with Training Plans.docx)
 // ============================================================================
 export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-export const BASE_STYLES = [
-  {
-    id: "general",
-    name: "General Base",
-    desc: "Engaging mix of Sweet Spot, Endurance, and light intensity (best for time-crunched riders).",
-    blocksOf4: 3,
-  },
-  {
-    id: "traditional",
-    name: "Traditional Base",
-    desc: "Longer, steady aerobic endurance blocks that gradually introduce intensity.",
-    blocksOf4: 3,
-  },
-  {
-    id: "polarized",
-    name: "Polarized Base",
-    desc: "80/20 to 95/5 split: mostly Z2 below LT1 paired with crisp VO2/threshold work.",
-    blocksOf4: 3,
-  },
-];
 
 export const DISCIPLINES = [
   {
@@ -36,7 +15,6 @@ export const DISCIPLINES = [
     specialty: "rolling_road",
     keyZonesBuild: ["vo2", "threshold", "sweet"],
     keyZonesSpec: ["threshold", "vo2", "sweet"],
-    desc: "Balanced all-around aerobic power and FTP progression.",
   },
   // Road Racing
   {
@@ -47,7 +25,6 @@ export const DISCIPLINES = [
     specialty: "climbing_road",
     keyZonesBuild: ["threshold", "sweet", "vo2"],
     keyZonesSpec: ["threshold", "vo2", "sweet"],
-    desc: "Sustained near-threshold climbing power plus late-race surges.",
   },
   {
     id: "criterium",
@@ -57,7 +34,6 @@ export const DISCIPLINES = [
     specialty: "criterium",
     keyZonesBuild: ["vo2", "anaerobic", "threshold"],
     keyZonesSpec: ["anaerobic", "vo2", "sprint"],
-    desc: "Repeated above-threshold corner surges and finishing sprint repeatability.",
   },
   {
     id: "gran_fondo",
@@ -67,7 +43,6 @@ export const DISCIPLINES = [
     specialty: "gran_fondo",
     keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["sweet", "threshold", "vo2"],
-    desc: "Muscular endurance and aerobic efficiency for multi-hour rides and gravel.",
   },
   {
     id: "rolling_road",
@@ -77,7 +52,6 @@ export const DISCIPLINES = [
     specialty: "rolling_road",
     keyZonesBuild: ["vo2", "threshold", "sweet"],
     keyZonesSpec: ["vo2", "anaerobic", "threshold"],
-    desc: "Variable terrain fitness combining punchy climb attacks with steady endurance.",
   },
   {
     id: "time_trial",
@@ -87,7 +61,6 @@ export const DISCIPLINES = [
     specialty: "time_trial",
     keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["threshold", "sweet", "threshold"],
-    desc: "Unrelenting sustained power at and near FTP with aero pacing durability.",
   },
   // Off-Road
   {
@@ -98,7 +71,6 @@ export const DISCIPLINES = [
     specialty: "xc_marathon",
     keyZonesBuild: ["sweet", "threshold", "vo2"],
     keyZonesSpec: ["sweet", "vo2", "threshold"],
-    desc: "3+ hour off-road aerobic stamina plus punchy climb power.",
   },
   {
     id: "xc_olympic",
@@ -108,7 +80,6 @@ export const DISCIPLINES = [
     specialty: "xc_olympic",
     keyZonesBuild: ["vo2", "anaerobic", "sweet"],
     keyZonesSpec: ["anaerobic", "vo2", "sweet"],
-    desc: "Unrelenting mix of anaerobic surges, VO2 max climbs, and Sweet Spot.",
   },
   {
     id: "cyclocross",
@@ -118,7 +89,6 @@ export const DISCIPLINES = [
     specialty: "cyclocross",
     keyZonesBuild: ["vo2", "anaerobic", "threshold"],
     keyZonesSpec: ["anaerobic", "sprint", "vo2"],
-    desc: "High-cadence repeatability, start surges, and rapid recovery.",
   },
   {
     id: "gravity",
@@ -128,7 +98,6 @@ export const DISCIPLINES = [
     specialty: "gravity",
     keyZonesBuild: ["anaerobic", "sprint", "vo2"],
     keyZonesSpec: ["sprint", "anaerobic", "vo2"],
-    desc: "Repeated sprint power and anaerobic stage capacity.",
   },
   {
     id: "short_track_xc",
@@ -138,7 +107,6 @@ export const DISCIPLINES = [
     specialty: "short_track_xc",
     keyZonesBuild: ["vo2", "anaerobic", "threshold"],
     keyZonesSpec: ["vo2", "anaerobic", "sprint"],
-    desc: "Short, fast, high-intensity repeatability from start to finish.",
   },
   // Triathlon (Bike Split)
   {
@@ -149,7 +117,6 @@ export const DISCIPLINES = [
     specialty: "tri_sprint",
     keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["threshold", "vo2", "tempo"],
-    desc: "High-intensity bike leg prep leaving legs ready for brick runs.",
   },
   {
     id: "tri_olympic",
@@ -159,7 +126,6 @@ export const DISCIPLINES = [
     specialty: "tri_olympic",
     keyZonesBuild: ["threshold", "vo2", "sweet"],
     keyZonesSpec: ["threshold", "sweet", "tempo"],
-    desc: "Sustained aerobic bike power balanced with multisport recovery.",
   },
   {
     id: "tri_half",
@@ -169,7 +135,6 @@ export const DISCIPLINES = [
     specialty: "tri_half",
     keyZonesBuild: ["tempo", "sweet", "threshold"],
     keyZonesSpec: ["tempo", "sweet", "endurance"],
-    desc: "Resilient tempo/Sweet Spot durability for a fast 56-mile aero split.",
   },
   {
     id: "tri_full",
@@ -179,7 +144,6 @@ export const DISCIPLINES = [
     specialty: "tri_full",
     keyZonesBuild: ["endurance", "tempo", "sweet"],
     keyZonesSpec: ["tempo", "endurance", "sweet"],
-    desc: "Deep aerobic endurance and glycogen-sparing pacing for 112 miles.",
   },
 ];
 
@@ -312,7 +276,8 @@ export function computeLocalLoadState(logs = [], activities = [], todayStr = day
   }
   for (const a of activities) {
     if (!a.day || a.tss == null) continue;
-    const duplicate = logs.some(
+    // Without its time, only the load can say that it's a ride from Aero (sameRide in outside.mjs).
+    const duplicate = !(a.start && a.seconds) && logs.some(
       (l) => l.dateLabel === a.day && Math.abs((l.tss || 0) - Number(a.tss)) <= 8,
     );
     if (!duplicate) {
@@ -434,8 +399,7 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
 
   return {
     state,
-    riskScore: +risk.toFixed(2),
-    brief: brief[0] || "",
+    brief: state === "GREEN" ? "" : brief[0] || "",
     drivers: drivers.length
       ? drivers
       : ["Load ratio and recovery markers are within productive green thresholds"],
@@ -733,7 +697,9 @@ function easyWeeks(weeks, cycle, taper) {
   });
 }
 
-export function generateTrainingPlan(config, library, progressionLevels = null) {
+/** A running plan can also be made anew `from` a day on: its weeks stay what they are, and
+ * its hard rides go on from the rider's levels. `hardBefore`: the day before was hard. */
+export function generateTrainingPlan(config, library, progressionLevels = null, { from: first = "", hardBefore = false } = {}) {
   const {
     startDate = dayKey(),
     // Either the length of the ride on each day, 0=Sun..6=Sat, or the time of a week
@@ -765,6 +731,8 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     lastDays = diffDays > totalWeeks * 7 ? 0 : diffDays % 7 || 7;
   }
 
+  const from = first > startDate ? first : startDate;
+  const current = Math.floor(daysBetween(startDate, from) / 7);
   const discipline = DISCIPLINES.find((d) => d.id === disciplineId) || DISCIPLINES[0];
   const levels = progressionLevels || defaultProgressionLevels(ftp, weightKg, experience);
   const phases = allocatePhases(totalWeeks, discipline.id, lastDays);
@@ -833,7 +801,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
     outline.forEach(({ weekRole, keyFocus }, i) => {
       if (weekRole === "Deload") block++;
       const has = !PROGRESS[cat] || keyFocus.slice(0, shape.hard.length).includes(cat);
-      if (weekRole === "Build" && has) weeks.push({ wk: i, block });
+      if (weekRole === "Build" && has && i >= current) weeks.push({ wk: i, block });
     });
     // Two or more weeks at one power before the next step.
     const steps = weeks.map((w, i) => i > 0 && w.block !== weeks[i - 1].block);
@@ -869,33 +837,34 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
   });
   // On the first day with time for it. Rides before the test are easy.
   const testFits = Object.values(lengths[0]).some((m) => m >= rampWorkout.durationMin);
-  let rampDue = includeRampTest && testFits;
+  let rampDue = false;
 
   /** The days of later ramp tests: in easy weeks with training after them, four to six weeks
    * apart. On the shortest day with time for it, at least four days after a hard ride, and
    * not on the day before one. */
   const tests = new Set();
-  let tested = includeRampTest ? 1 : 0;
-  const first = new Date(startDate + "T12:00:00").getDay();
-  const inWeek = (d) => (d - first + 7) % 7;
+  let tested = includeRampTest ? current + 1 : 0;
+  const firstDay = new Date(startDate + "T12:00:00").getDay();
+  const inWeek = (d) => (d - firstDay + 7) % 7;
   const lastHard = Math.max(...shape.hard.map(inWeek));
-  for (const week of retest ? easy : []) {
+  for (const week of retest ? easy.filter((w) => w > current) : []) {
     const more = outline.slice(week).filter((w) => w.weekRole === "Build").length;
     if (week - tested < (tested > 1 ? 4 : 3) || more < 2) continue;
     const minutes = lengths[week - 1];
     const [day] = days
       .filter((d) => minutes[d] >= rampWorkout.durationMin)
-      .filter((d) => inWeek(d) + 7 - lastHard >= 4 && !(inWeek(d) === 6 && shape.hard.includes(first)))
+      .filter((d) => inWeek(d) + 7 - lastHard >= 4 && !(inWeek(d) === 6 && shape.hard.includes(firstDay)))
       .sort((a, b) => minutes[a] - minutes[b] || inWeek(b) - inWeek(a));
     if (day === undefined) continue;
     tests.add(addDaysStr(startDate, (week - 1) * 7 + inWeek(day)));
     tested = week;
   }
 
-  const last = {};
+  let last = {};
   const usual = {}; // The latest training ride on each day of the week
 
   for (let wk = 0; wk < totalWeeks; wk++) {
+    if (wk === current) last = {}; // From here on they climb.
     const { phase, weekRole, keyFocus } = outline[wk];
     let hardDays = 0;
     let sharpened = false;
@@ -904,6 +873,10 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       const dk = addDaysStr(startDate, wk * 7 + offset);
       const dow = new Date(dk + "T12:00:00").getDay();
       const limit = lengths[wk][dow];
+      if (dk === from) {
+        rampDue = includeRampTest && testFits;
+        prevDayWasKey ||= hardBefore;
+      }
       if (!(limit > 0) || (eventDate && dk >= eventDate)) {
         prevDayWasKey = false;
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
@@ -916,15 +889,21 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
           : shape.hard.includes(dow)
             ? `KEY_${shape.hard.indexOf(dow) + 1}`
             : "ENDURANCE";
-      if (tests.has(dk) || (rampDue && rampWorkout.durationMin <= limit)) {
+      // Rides before `from` are only there for the ones after them.
+      const plan = (workout, slot, meta) => {
+        const open = dk >= from;
+        if (open) {
+          planMap[dk] = workout.id;
+          dayMeta[dk] = { id: workout.id, phase, week: wk + 1, weekRole, slot, ...meta };
+        }
+        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: open ? workout : null, slot: open ? slot : "Rest" });
+      };
+      if ((tests.has(dk) && !prevDayWasKey) || (rampDue && rampWorkout.durationMin <= limit)) {
         rampDue = false;
         hardDays++;
         prevDayWasKey = true;
         // Easy riding after the ramp fills the day.
-        const test = fitWorkout(rampWorkout, limit);
-        planMap[dk] = test.id;
-        dayMeta[dk] = { id: test.id, phase, week: wk + 1, weekRole: "Assessment", slot: "Ramp Test", isRampTest: true };
-        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: test, slot: "Ramp Test" });
+        plan(fitWorkout(rampWorkout, limit), "Ramp Test", { weekRole: "Assessment", isRampTest: true });
         continue;
       }
 
@@ -974,7 +953,6 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
         // The label is for the workout found, which may be of another category.
         cat = picked.zone > 2 ? foundIn : picked.zone === 1 ? "recovery" : "endurance";
         recent[foundIn] = [found.id, ...(recent[foundIn] || [])].slice(0, 4);
-        planMap[dk] = picked.id;
         prevDayWasKey = Boolean(picked.isKeyStress);
         const slotLabel =
           role === "LONG"
@@ -984,14 +962,14 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
               : cat === "recovery"
                 ? "Recovery"
                 : "Endurance";
-        dayMeta[dk] = { id: picked.id, phase, week: wk + 1, weekRole, slot: slotLabel };
-        weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: picked, slot: slotLabel });
+        plan(picked, slotLabel);
       } else {
         prevDayWasKey = false;
         weekDays.push({ date: dk, dow, dayName: DAY_NAMES[dow], workout: null, slot: "Rest" });
       }
     }
 
+    if (wk < current) continue;
     const weekTss = weekDays.reduce((s, d) => s + (d.workout?.tss || 0), 0);
     const weekMin = weekDays.reduce((s, d) => s + (d.workout?.durationMin || 0), 0);
     weeks.push({
@@ -1014,9 +992,10 @@ export function generateTrainingPlan(config, library, progressionLevels = null) 
       mesocycle: isMastersOrBeginner ? "2:1 Masters/Recovery" : "3:1 Standard",
       distribution: isPolarized ? "Polarized (80/20)" : "Pyramidal / Sweet Spot",
     },
+    from,
     phases,
     /** How a normal week looks, for the rider. */
-    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours, byWeek: !!rideDays, testFits, tests: [...tests] },
+    shape: { ...shape, maxHard: maxKeySessions, easyWeeks: easy, weeklyHours, byWeek: !!rideDays, testFits, tests: [...tests].filter((day) => day >= from) },
     weeks,
     planMap,
     dayMeta,
@@ -1118,16 +1097,50 @@ export function recountLevels(profile, rides, each) {
   };
 }
 
+/** The week of the plan that a day is in. 0 before the plan starts. */
+export const weekAt = ({ startDate }, day) => {
+  const passed = Math.round((Date.parse(day) - Date.parse(startDate)) / 86400e3);
+  return passed < 0 ? 0 : Math.floor(passed / 7) + 1;
+};
+
+/** Whether a plan has ended: its weeks are over, or its event. */
+export const planOver = (config, day) =>
+  weekAt(config, day) > config.totalWeeks || (!!config.eventDate && day > config.eventDate);
+
+/** The weeks of the plan on the calendar, with what the rider changed. */
+export function planWeeks({ config, dayMeta }, plans, library) {
+  const weeks = Array.from({ length: config.totalWeeks }, (_, i) => ({
+    week: i + 1,
+    phase: "No rides", // Until there is one
+    weekRole: "",
+    totalMin: 0,
+    totalTss: 0,
+    days: [],
+  }));
+  for (const [date, meta] of Object.entries(dayMeta).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const week = weeks[meta.week - 1];
+    if (date < config.startDate || !week) continue;
+    week.phase = meta.phase;
+    // The week of a ramp test is a normal week.
+    if (meta.weekRole !== "Assessment") week.weekRole = meta.weekRole;
+    const workout = findWorkout(library, plans[date]);
+    week.days.push({ date, workout });
+    week.totalMin += workout?.durationMin || 0;
+    week.totalTss += workout?.tss || 0;
+  }
+  return weeks;
+}
+
 /** Puts a new plan on the calendar in place of `old`, the meta of the plan before.
  * What the rider planned stays, unless `replace` is set. `kept` counts those days. */
 export function mergeSchedule(plans, preview, replace = false, old = null) {
   const next = { ...plans };
   const dayMeta = {};
-  const { startDate } = preview.config;
   for (const [date, meta] of Object.entries(old?.dayMeta || {})) {
     // A plan from an earlier version has no ids.
     const untouched = next[date] && (!meta.id || meta.id === next[date]);
-    if (date < startDate) dayMeta[date] = meta;
+    const passed = daysBetween(preview.config.startDate, date);
+    if (date < preview.from) dayMeta[date] = passed < 0 ? meta : { ...meta, week: Math.floor(passed / 7) + 1 };
     else if (untouched) delete next[date];
   }
   let added = 0;
@@ -1145,7 +1158,9 @@ export function mergeSchedule(plans, preview, replace = false, old = null) {
 /** Moves a planned ride. It stays a ride of the plan, in the week of its new day. */
 export function movePlanned(plans, planMeta, from, to, id) {
   const next = { ...plans, [from]: null, [to]: id };
-  const meta = planMeta?.dayMeta?.[from];
+  const planned = planMeta?.dayMeta?.[from];
+  // What the rider chose instead of the plan's ride stays the rider's own.
+  const meta = !planned?.id || planned.id === plans[from] ? planned : null;
   if (!meta || from === to) return { plans: from === to ? { ...plans, [to]: id } : next, planMeta };
   const { [from]: _, ...dayMeta } = planMeta.dayMeta;
   const { startDate } = planMeta.config || {};

@@ -41,6 +41,7 @@ const PROFILE = [
   ["name"],
   ["riderType"],
   ["ftp", "saved"],
+  ["ftpKept"],
   ["ftpToMapRatio"],
   ["progressionLevels", "levelsFtp", "levelRules", "levelsDay"],
   ["notPlanned"],

@@ -240,7 +240,7 @@ html[data-android]:where([data-space]) .switch:checked::after {
 
 /* ------------------------------------------------- Page, tabs, messages -- */
 html[data-android]:where([data-space]) .app-main > [data-pad-content] {
-  padding-top: 0;
+  padding-top: var(--air, 0px);
 }
 html[data-android]:where([data-space]) .app-bar {
   background: #000;
@@ -352,7 +352,6 @@ html[data-android]:where([data-space]) .zone-picks,
 html[data-android]:where([data-space]) .picks,
 html[data-android]:where([data-space]) .menu-status,
 html[data-android]:where([data-space]) .menu-state,
-html[data-android]:where([data-space]) .week-days,
 html[data-android]:where([data-space]) .sheet-body > .menu-note,
 html[data-android]:where([data-space]) .profile-head {
   padding-inline: 0;
@@ -436,11 +435,8 @@ html[data-android]:where([data-space]) .menu-alert svg {
 html[data-android]:where([data-space]) .menu-foot {
   background: linear-gradient(#0000, #000 28%);
 }
-html[data-android]:where([data-space]) :is(.zone-dot, .phase-names i, .week-days i, .week-picks i, .month-days i b) {
+html[data-android]:where([data-space]) :is(.zone-dot, .phase-names i, .plan-kinds i, .plan-load i, .week-picks i, .month-days i b) {
   border-radius: 0;
-}
-html[data-android]:where([data-space]) .week-days {
-  background: none;
 }
 html[data-android]:where([data-space]) .ask {
   padding: 0 0 0 16px;
@@ -643,11 +639,7 @@ html[data-android]:where([data-space]) .phase-bar {
   height: 12px;
   border-radius: 0;
 }
-html[data-android]:where([data-space]) .week-bars i {
-  border-radius: 0;
-  background: var(--line);
-}
-html[data-android]:where([data-space]) :is(.phase-names, .phase-notes small) {
+html[data-android]:where([data-space]) :is(.phase-names, .phase-names small) {
   color: var(--dim);
 }
 html[data-android]:where([data-space]) .ride-facts dt {
@@ -838,7 +830,6 @@ html[data-android]:where([data-space]) .zone-mark-light {
   color: #000;
 }
 html[data-android]:where([data-space]) .ride-status {
-  text-align: left;
   color: var(--warn);
 }
 html[data-android]:where([data-space]) .ride-status-live {
@@ -846,16 +837,14 @@ html[data-android]:where([data-space]) .ride-status-live {
 }
 html[data-android]:where([data-space]) .ride-power {
   container-type: inline-size;
-  align-items: flex-start;
   padding: 0;
   border-radius: 0;
   background: none;
 }
-html[data-android]:where([data-space]) .ride-watts {
-  margin-left: -0.04em;
+html[data-android]:where([data-space]) :is(.ride-watts, .ride-target b) {
   font-family: "DM Mono", monospace;
   /* Four digits in a sprint also fit, and three with a large text size. */
-  font-size: calc(var(--fit) * min(40cqi, 17vh));
+  font-size: calc(var(--fit, 1) * min(34cqi, 13vh));
   font-weight: 400;
   line-height: 0.95;
   letter-spacing: -0.08em;
@@ -865,10 +854,10 @@ html[data-android]:where([data-space]) .ride-unit {
   font-family: "Public Sans", sans-serif;
   font-weight: 400;
 }
-html[data-android]:where([data-space]) .ride-watts .ride-unit {
-  margin-left: 0.6em;
+html[data-android]:where([data-space]) :is(.ride-watts, .ride-target b) .ride-unit {
+  margin-left: 0.4em;
   font-family: "DM Mono", monospace;
-  font-size: 30px;
+  font-size: 24px;
 }
 html[data-android]:where([data-space]) .ride-lock {
   height: 8px;
@@ -886,17 +875,9 @@ html[data-android]:where([data-space]) .ride-lock-dot {
   border-radius: 0;
 }
 html[data-android]:where([data-space]) .ride-target {
-  width: 100%;
   font-weight: 400;
 }
-html[data-android]:where([data-space]) .ride-target b {
-  color: #fff !important;
-  font-family: "DM Mono", monospace;
-  font-weight: 400;
-  letter-spacing: -0.04em;
-}
-html[data-android]:where([data-space]) .ride-target span {
-  margin-left: auto;
+html[data-android]:where([data-space]) .ride-target > span:last-child {
   font-family: "DM Mono", monospace;
 }
 html[data-android]:where([data-space]) :is(.ride-time, .ride-body) {
@@ -936,6 +917,9 @@ html[data-android]:where([data-space]) .ride-next-soon {
   color: var(--warn);
   font-weight: 600;
 }
+html[data-android]:where([data-space]) .ride .ride-controls {
+  border-radius: 0;
+}
 html[data-android]:where([data-space]) .ride-controls button {
   border-radius: 0;
   background: var(--key);
@@ -964,19 +948,15 @@ html[data-android]:where([data-space]) .ride-end-fill {
   background: #c41d14;
 }
 @media (orientation: portrait) and (max-height: 720px) {
-  html[data-android]:where([data-space]) .ride-watts {
-    font-size: calc(var(--fit) * min(32cqi, 13vh));
+  html[data-android]:where([data-space]) :is(.ride-watts, .ride-target b) {
+    font-size: calc(var(--fit, 1) * min(27cqi, 10vh));
   }
 }
 @media (orientation: landscape) {
-  html[data-android]:where([data-space]) .ride-watts {
-    font-size: calc(var(--fit) * min(38cqi, 24vh));
+  html[data-android]:where([data-space]) :is(.ride-watts, .ride-target b) {
+    font-size: calc(var(--fit, 1) * min(30cqi, 17vh));
   }
   html[data-android]:where([data-space]) .ride-power {
     padding-inline: 10px;
-  }
-  html[data-android]:where([data-space]) .ride-controls .ride-play {
-    flex-direction: column;
-    justify-content: center;
   }
 }
