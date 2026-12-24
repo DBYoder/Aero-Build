@@ -68,7 +68,13 @@ export function useSignIn() {
   const sendCode = () =>
     run(async () => {
       if (way === "new") weak();
-      await account.sendCode({ way, email: address });
+      try {
+        await account.sendCode({ way, email: address });
+      } catch (e) {
+        // On to signing in, with what is there already.
+        if (/has an account/.test(e.message)) setForm((old) => ({ ...old, way: "in" }));
+        throw e;
+      }
       if (sent) setNote("Sent again. Only the newest code works.");
       setSent(true);
     });
