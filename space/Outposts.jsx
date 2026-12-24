@@ -92,12 +92,12 @@ export default function Outposts({ bases, has, onBuild }) {
             </>
           )}
           <p className="sp-supply">
-            {finished(base) ? "Sends" : "Finish it for"} {SUPPLY} crystal every week you ride.
+            {finished(base) ? "Sends" : "Finish it for"} {SUPPLY} crystal every week with a ride.
           </p>
         </div>
       </section>
       {bases.length > 1 && (
-        <ul className="sp-reached" aria-label="Your outposts">
+        <ul className="sp-reached" aria-label="Outposts">
           {bases.toReversed().map((star) => (
             <li key={star.id}>
               <button type="button" aria-pressed={star === base} onClick={() => show(star)}>

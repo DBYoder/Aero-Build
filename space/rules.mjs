@@ -25,7 +25,7 @@ export const PARTS = [
   { id: "power", name: "Power", perk: (up) => `${up(10)}% more alloy from rides` },
   { id: "habitat", name: "Habitat", perk: (up) => `Full weeks pay ${up(15)}% more` },
   { id: "shield", name: "Shield", perk: (up) => `Miss one ride, keep ${up(25)}% of the bonus` },
-  { id: "comms", name: "Comms", perk: (up) => `${up(CRATE.alloy)} alloy and ${up(CRATE.crystal)} crystal every week you ride` },
+  { id: "comms", name: "Comms", perk: (up) => `${up(CRATE.alloy)} alloy and ${up(CRATE.crystal)} crystal every week with a ride` },
 ];
 
 /** A part starts at level 1. When its ship has all six, it can go up to level 5, and

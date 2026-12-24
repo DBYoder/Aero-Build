@@ -554,14 +554,6 @@ function category(w) {
       ][w.zone];
 }
 
-export function stimulusLabel(w, query) {
-  const z = query?.branches.find((b) => b.zoneTimes)?.zoneTimes[0];
-  const id = z?.id ?? (category(w) === "sweet" ? "sweet" : w.zone);
-  const sec = workSeconds(w, id, z?.literal);
-  const amount = sec < 60 ? sec + " s" : fmt(sec / 60) + " min";
-  return amount + " in " + (z?.literal ? "Z" + id : labels[id]);
-}
-
 function evaluate(w, b, levels) {
   const minutes = w.durationSec == null ? w.durationMin : w.durationSec / 60;
   for (const key in b.limits)
@@ -825,17 +817,17 @@ export function recommend(
       (l.rpe >= 8 || l.ifVal >= 0.9),
   );
   const reason = prefs.tired
-    ? "You reported fatigue or poor sleep."
+    ? "Fatigue or poor sleep reported."
     : load.shortSleep
       ? "Last night’s sleep was short."
       : load.lowHrv
-        ? "Your heart rate variability is low."
+        ? "Heart rate variability is low."
         : load.highRhr
-          ? "Your resting heart rate is high."
+          ? "Resting heart rate is high."
           : load.tsb != null && load.tsb <= -15
             ? "Recent load is above baseline."
             : recent
-              ? "You logged a hard session in the last 36 hours."
+              ? "Hard ride in the last 36 hours."
               : "";
   const query = prefs.branches
     ? structuredClone(prefs)

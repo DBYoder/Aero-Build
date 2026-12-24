@@ -101,7 +101,7 @@ export default function WorkoutHUD({
       title: workout.name + " • " + formatTime(totalSec - elapsedSec) + " left",
       text: isPlaying
         ? `${currentWatts ?? "–"} W • Target ${targetWatts} W • ${formatTime(blockRemaining)} ${currentBlock?.name || ""}`
-        : fault || "Paused. The trainer is released.",
+        : fault || "Paused. Trainer released.",
     });
   }, [isPlaying, elapsedSec, targetWatts, fault]);
   useEffect(() => {
@@ -117,7 +117,7 @@ export default function WorkoutHUD({
     const id = currentIdx + ":" + elapsedSec;
     if (lastBeepRef.current === id) return;
     lastBeepRef.current = id;
-    beep(blockRemaining,profile.cueVolume).catch(()=>showToast("Audio unavailable. Check your sound output."));
+    beep(blockRemaining,profile.cueVolume).catch(()=>showToast("Audio unavailable. Check the sound output."));
   }, [blockRemaining, currentIdx, elapsedSec, profile.audioCues, profile.cueVolume, isPlaying, showToast]);
 
   // In a ramp test, the next step is the one that a rider can't do any more.

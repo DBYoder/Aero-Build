@@ -257,6 +257,14 @@ export const Bars = React.memo(function Bars({ intervals, top = Math.max(110, ..
   );
 });
 
+/** A small picture of a workout, for lists. */
+export const Shape = ({ workout }) =>
+  workout?.intervals?.length ? (
+    <span className="shape">
+      <Bars intervals={workout.intervals} />
+    </span>
+  ) : null;
+
 /** The three numbers that every workout shows. */
 export const Facts = ({ workout: w, ftp, scale, large }) => (
   <Numbers

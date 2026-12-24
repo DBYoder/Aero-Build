@@ -140,7 +140,7 @@ function Current({ meta, plans, library, today, timeOff, onTimeOff, onEdit, onNe
   const easy = weeks.filter(isEasy).map((w) => w.week);
   return (
     <>
-      <Head title={config.disciplineName || "Your plan"}>
+      <Head title={config.disciplineName || "Plan"}>
         <button type="button" className="text-btn" onClick={onNew}>
           New plan
         </button>
@@ -242,7 +242,7 @@ function Editor({ onLeave, ...props }) {
             `${preview.config.totalWeeks} weeks`,
             span(weeklyHours * 60) + " a week",
             easyWeeks.length > 0 && "Easy week " + everyWeeks(easyWeeks).toLowerCase(),
-            plan.hasPlan && "Replaces your plan",
+            plan.hasPlan && "Replaces the current plan",
           ]
             .filter(Boolean)
             .join(" · ")}

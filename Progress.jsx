@@ -87,7 +87,7 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
               note={change != null && (Math.abs(change) < 2 ? "About the same " + since : `${Math.abs(change)} ${change < 0 ? "lower" : "higher"} ${since}`)}
             >
               {pulse.now === null ? (
-                <p className="progress-soft">Ride easy three times in four weeks to see it.</p>
+                <p className="progress-soft">Needs three easy rides in four weeks.</p>
               ) : (
                 <Chart
                   key={span}
@@ -104,7 +104,7 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
         </div>
         {left > 0 ? (
           <p className="progress-soft" role="status">
-            Reading your rides… {logs.length - left} of {logs.length}
+            Reading rides… {logs.length - left} of {logs.length}
           </p>
         ) : (
           <div>
@@ -123,7 +123,7 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
                 ))}
               </ul>
               {weaker && (lost || gain > 0) && (
-                <p className="progress-soft">{lost ? "Time off" : "A higher FTP"} lowers your levels.</p>
+                <p className="progress-soft">{lost ? "Time off" : "A higher FTP"} lowers levels.</p>
               )}
             </Part>
             {bests.length > 0 && (
@@ -134,7 +134,7 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
                       <span>{name}</span>
                       <small className="progress-best">
                         {now?.watts === ever.watts
-                          ? (from > first ? "Your best, " : "") + date(now.day)
+                          ? (from > first ? "Best, " : "") + date(now.day)
                           : `Best ${ever.watts} W, ${date(ever.day)}`}
                       </small>
                       <b>{now ? now.watts + " W" : "–"}</b>
@@ -148,7 +148,7 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
       </div>
     );
   }
-  const page = found ? parts() : <p className="progress-soft">Your progress appears after your first ride.</p>;
+  const page = found ? parts() : <p className="progress-soft">Starts with the first ride.</p>;
   return desk ? (
     <>
       <Head title="Progress">{found && view}</Head>

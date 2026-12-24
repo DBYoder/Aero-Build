@@ -60,11 +60,11 @@ export function createAccountService({
       ...rest,
     }).catch(() => {
       // Native errors can quote the request, so never pass them on.
-      throw new Refusal("Can’t reach your account. Check your internet connection.");
+      throw new Refusal("Can’t reach the account. Check the internet connection.");
     });
     if (status === 200) return data;
     const text = typeof data?.error === "string" && data.error.slice(0, 200);
-    throw Object.assign(new Refusal(text || "Your account isn’t available. Try again later."), {
+    throw Object.assign(new Refusal(text || "The account isn’t available. Try again later."), {
       status,
     });
   }

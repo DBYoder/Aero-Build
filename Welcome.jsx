@@ -104,7 +104,7 @@ export default function Welcome({
   const view = [
     account.on
       ? {
-          title: account.loaded ? "You’re signed in" : "Getting your data",
+          title: account.loaded ? "Signed in" : "Getting data",
           body: (
             <div className="menu-rows">
               <Row label={account.email} />
@@ -112,10 +112,10 @@ export default function Welcome({
           ),
           status: account.loaded
             ? account.busy
-              ? "Your rides keep coming in while you go on."
+              ? "Rides are still coming in."
               : profile.saved
-                ? "Your rides, plan and profile are here."
-                : "Aero syncs by itself from now on."
+                ? "Rides, plan and profile are here."
+                : "Syncs by itself."
             : account.problem,
           main:
             account.problem && !account.loaded
@@ -137,11 +137,11 @@ export default function Welcome({
             other: { label: "Later", run: () => go(step + 1) },
           }
         : {
-            title: "Do you want an Aero account?",
+            title: "Aero account?",
             body: (
               <Points
                 items={[
-                  "Your rides, plan and profile on every phone and computer",
+                  "Rides, plan and profile on every device",
                   "Syncs by itself",
                 ]}
               />
@@ -168,13 +168,13 @@ export default function Welcome({
             other: later({ intervals: "" }),
           }
         : {
-            title: "Do you use Intervals.icu?",
+            title: "Intervals.icu?",
             body: (
               <Points
                 items={[
-                  "Fills in your rider profile",
-                  "Your fitness, sleep and HRV in Aero",
-                  "Your rides uploaded when you finish",
+                  "Fills in the rider profile",
+                  "Fitness, sleep and HRV",
+                  "Uploads finished rides",
                 ]}
               />
             ),
@@ -182,7 +182,7 @@ export default function Welcome({
             other: { label: "No thanks", run: () => use("useIntervals", false) },
           },
     !met && {
-      title: "About you",
+      title: "Rider",
       body: (
         <div className="menu-rows">
           <UnitsField imperial={rider.imperial} onChange={type("imperial")} />
@@ -211,12 +211,12 @@ export default function Welcome({
           />
         </div>
       ),
-      status: rider.weightKg == null && "Add your weight to continue.",
+      status: rider.weightKg == null && "Weight is needed.",
       main: { label: "Continue", run: keepRider, disabled: rider.weightKg == null },
       other: rider.weightKg == null && { label: "Later", run: keepRider },
     },
     !met && {
-      title: "Do you know your FTP?",
+      title: "FTP",
       body: (
         <div className="menu-rows">
           <Field
@@ -234,13 +234,13 @@ export default function Welcome({
           )}
         </div>
       ),
-      status: "Your best power for an hour. Not sure? Take a ramp test.",
+      status: "Best power for an hour",
       main: { label: "Continue", run: () => keepFtp(false), disabled: rider.ftp == null },
       other: { label: "Take a ramp test", run: () => keepFtp(true) },
     },
     coach
       ? {
-          title: "Your AI coach is ready",
+          title: "AI coach is ready",
           body: (
             <div className="menu-rows">
               <CoachFields p={p} />
@@ -252,7 +252,7 @@ export default function Welcome({
         }
       : open
         ? {
-            title: "Set up your AI coach",
+            title: "Set up the AI coach",
             body: (
               <div className="menu-rows">
                 <CoachFields p={p} brief />
@@ -267,13 +267,13 @@ export default function Welcome({
             other: later({ provider: "Local" }),
           }
         : {
-            title: "Want an AI coach?",
+            title: "AI coach?",
             body: (
               <Points
                 items={[
-                  "Say how you feel in your own words before a ride",
-                  "Get a workout that fits",
-                  "Works with your own key, from Google, OpenAI or Anthropic",
+                  "Reads a note before a ride",
+                  "Suggests a workout that fits",
+                  "Needs a Google, OpenAI or Anthropic key",
                 ]}
               />
             ),
@@ -282,12 +282,12 @@ export default function Welcome({
           },
     // On, the whole app has the game's look at once. The game explains itself after this.
     {
-      title: inSpace ? "The game is on" : "Want the space game?",
+      title: inSpace ? "The game is on" : "Space game?",
       body: (
         <div className="sp-beside">
           <Hero ghost={ALL_PARTS} />
           <Points
-            items={["Your rides build and fly a ship", "Your training stays the same", "Comes with a new look"]}
+            items={["Rides build and fly a ship", "Training stays the same", "New look"]}
           />
         </div>
       ),
@@ -298,22 +298,22 @@ export default function Welcome({
     },
     !profile.saved
       ? {
-          title: "Find your FTP",
+          title: "Ramp test",
           body: (
             <Points
               items={[
                 "Starts easy, then harder every minute",
-                "Stop when you can’t go on",
-                "About 20 minutes on your trainer",
+                "Stop at the limit",
+                "About 20 minutes",
               ]}
             />
           ),
-          status: `Until then, Aero uses ${profile.ftp} W.`,
-          main: { label: trainer ? "Start ramp test" : "Connect your trainer", run: () => onDone(true) },
+          status: `Until then: ${profile.ftp} W`,
+          main: { label: trainer ? "Start ramp test" : "Connect a trainer", run: () => onDone(true) },
           other: { label: "Later", run: () => onDone(false) },
         }
       : {
-          title: "You’re all set",
+          title: "All set",
           body: (
             <div className="menu-rows">
               <Row label="FTP" value={profile.ftp + " W"} />
@@ -330,7 +330,7 @@ export default function Welcome({
               <Row label="Workouts" value={workouts.toLocaleString()} />
             </div>
           ),
-          status: "You can change this later.",
+          status: "Change it anytime in Settings.",
           main: { label: "Let’s ride", run: () => onDone(false) },
         },
   ].filter(Boolean);

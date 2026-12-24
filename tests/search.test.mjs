@@ -17,7 +17,6 @@ import {
   selectedChips,
   recommend,
   alternativesFor,
-  stimulusLabel,
 } from "../search.mjs";
 import { workout } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
@@ -357,7 +356,6 @@ test("Wall clock duration and work in zone are separate targets", () => {
     best,
   ];
   assert.deepEqual(searchLibrary(rides, q), [best, rides[0], rides[1]]);
-  assert.equal(stimulusLabel(best, q), "30 min in Threshold");
   assert.equal(
     recommend(rides, coachQuery("two hours with 30 minutes at threshold"))
       .primaryId,

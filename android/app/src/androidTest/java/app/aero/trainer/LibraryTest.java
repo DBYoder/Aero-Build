@@ -77,7 +77,7 @@ public class LibraryTest {
             app.run(String.format(button, "Library") + ".click()");
             app.waitFor("Boolean(" + String.format(button, "Filters") + ")", "true");
             app.run(String.format(button, "Filters") + ".click()");
-            String open = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Import your files'))";
+            String open = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Import files'))";
             app.waitFor("Boolean(" + open + ") && !" + open + ".disabled", "true");
             app.tap(open);
             app.waitFor("document.body.innerText.includes('1 new • 1 saved')", "true");

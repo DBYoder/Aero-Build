@@ -62,7 +62,7 @@ export default function Paint({ book, logs, has, look, tried, onLook, onTry, onB
         <div className="sp-line">
           <h2>{shown.name}</h2>
           {shown.has ? (
-            <span>On your ships</span>
+            <span>In use</span>
           ) : (
             goal && (
               <span>

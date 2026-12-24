@@ -82,12 +82,12 @@ function reviewOutside(samples, workout, ftp) {
   add(samples.length - at, all.length ? 0 : 100 * workout.ifVal, at);
   const total = workout.durationSec;
   const text = !all.length
-    ? `You rode ${minutes(samples.length)} minutes. ${minutes(total)} were planned.`
+    ? `${minutes(samples.length)} min ridden, ${minutes(total)} planned.`
     : !found.length
-      ? "The planned intervals aren’t in this ride."
+      ? "No planned intervals found."
       : found.length < all.length
-        ? `This ride has ${found.length} of the ${all.length} planned intervals.`
-        : `This ride has ${all.length === 1 ? "the planned interval" : `all ${all.length} planned intervals`}.`;
+        ? `${found.length} of ${all.length} planned intervals found.`
+        : `${all.length === 1 ? "Planned interval" : `All ${all.length} planned intervals`} found.`;
   return { kind, intervals, wanted: all.length, full: found.length, total, ridden: samples.length, chart, line: lineOf(samples, samples.length), text };
 }
 
@@ -156,45 +156,45 @@ function sentence({ intervals, wanted, full, total, ridden }, samples, workout, 
   if (workout.isRampTest) return "";
   const early = ridden < 0.9 * total;
   if (!intervals.length || !wanted) {
-    if (wanted) return "You stopped before the intervals.";
-    if (ridden < 60) return "You rode less than a minute.";
-    if (early) return `You rode ${minutes(ridden)} of ${minutes(total)} minutes.`;
+    if (wanted) return "Stopped before the intervals.";
+    if (ridden < 60) return "Under a minute.";
+    if (early) return `${minutes(ridden)} of ${minutes(total)} min ridden.`;
     const { target, watts } = measure(samples, 0, ftp);
     if (samples.every((row) => row[5] > 0) && watts > target * 1.1)
-      return `You rode ${Math.round(100 * (watts / target - 1))}% harder than planned. Easy rides work best easy.`;
+      return `${Math.round(100 * (watts / target - 1))}% harder than planned. Easy rides work best easy.`;
     const intensity = mean(samples.map((row) => (row[6] > 0 ? row[6] : 100)));
-    if (intensity > 110) return `You turned the power up to ${Math.round(intensity)}%. Easy rides work best easy.`;
+    if (intensity > 110) return `Power turned up to ${Math.round(intensity)}%. Easy rides work best easy.`;
     const more = drift(samples, ftp);
-    if (more != null && more <= 3) return "Your heart rate stayed steady all the way.";
-    if (more > 8) return "Your heart rate rose in the second half. Heat, thirst or tired legs do that.";
-    return "You rode it as planned.";
+    if (more != null && more <= 3) return "Heart rate steady all the way.";
+    if (more > 8) return "Heart rate rose in the second half: heat, thirst or tired legs.";
+    return "Ridden as planned.";
   }
-  if (!full) return wanted > 1 && intervals.length > 1 ? "You cut the intervals short." : "You stopped during the interval.";
-  if (full < wanted) return `You finished ${full} of ${wanted} ${times(wanted)}.`;
-  const all = wanted === 1 ? "the interval" : wanted === 2 ? "both intervals" : `all ${wanted} intervals`;
+  if (!full) return wanted > 1 && intervals.length > 1 ? "Intervals cut short." : "Stopped during the interval.";
+  if (full < wanted) return `${full} of ${wanted} ${times(wanted)} finished.`;
+  const all = wanted === 1 ? "Interval" : wanted === 2 ? "Both intervals" : `All ${wanted} intervals`;
   const held = intervals.every((interval) => interval.held != null) ? "held" : "finished";
   const low = intervals.filter((interval) => interval.held === false);
   if (low.length) {
     const { target, watts } = low.at(-1);
     const less = Math.round(100 * (1 - watts / target));
-    if (intervals.length === 1) return `Your power was ${less}% under the target.`;
-    if (low.length === 1) return `Interval ${intervals.indexOf(low[0]) + 1} was ${less}% under its target. You held the other${intervals.length > 2 ? "s" : " one"}.`;
-    return `${low.length === intervals.length ? (low.length === 2 ? "Both" : "All") : `${low.length} of ${intervals.length}`} intervals were under their target, the last one by ${less}%.`;
+    if (intervals.length === 1) return `${less}% under target.`;
+    if (low.length === 1) return `Interval ${intervals.indexOf(low[0]) + 1} was ${less}% under target, the other${intervals.length > 2 ? "s" : ""} held.`;
+    return `${low.length === intervals.length ? (low.length === 2 ? "Both" : "All") : `${low.length} of ${intervals.length}`} intervals under target, the last by ${less}%.`;
   }
   const eased = intervals.filter((interval) => interval.intensity <= 97);
-  if (eased.length === intervals.length) return `You turned the power down to ${eased.at(-1).intensity}% and ${held} ${all}.`;
+  if (eased.length === intervals.length) return `${all} ${held}, power turned down to ${eased.at(-1).intensity}%.`;
   if (eased.length)
-    return `You finished ${all}, with less power in ${eased.length === 1 ? `interval ${intervals.indexOf(eased[0]) + 1}` : `${eased.length} of them`}.`;
+    return `${all} finished, with less power in ${eased.length === 1 ? `interval ${intervals.indexOf(eased[0]) + 1}` : `${eased.length} of them`}.`;
   if (intervals.every((interval) => interval.intensity >= 103))
-    return `You turned the power up to ${intervals.at(-1).intensity}% and ${held} ${all}.`;
+    return `${all} ${held}, power turned up to ${intervals.at(-1).intensity}%.`;
   // The heart needs about three minutes to follow.
   const beats = intervals.filter((interval) => interval.seconds >= 240 && interval.hr);
   if (beats.length === intervals.length && intervals.length > 1) {
     const more = beats.at(-1).hr - beats[0].hr;
-    if (more <= 3) return `You ${held} ${all}, and your heart rate stayed steady.`;
-    if (more >= 10) return `You ${held} ${all}. Your heart rate was ${more} beats higher in the last one.`;
+    if (more <= 3) return `${all} ${held}, heart rate steady.`;
+    if (more >= 10) return `${all} ${held}. Heart rate ${more} beats higher in the last.`;
   }
-  return `You ${held} ${all}.`;
+  return `${all} ${held}.`;
 }
 
 /** The intervals as rows of a table. Many equal ones become one row. */

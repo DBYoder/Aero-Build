@@ -98,7 +98,7 @@ export function createIntervals(http: Http) {
         throw late;
       }
       throw new Refusal(
-        "Could not reach Intervals.icu. Check your internet connection.",
+        "Could not reach Intervals.icu. Check the internet connection.",
       );
     }
   }
@@ -123,7 +123,7 @@ export function createIntervals(http: Http) {
 
   return async function call(op: string, body: Record<string, any>) {
     const key = String(body.key ?? "").trim();
-    if (!key) throw new Refusal("Enter your Intervals.icu API key");
+    if (!key) throw new Refusal("Enter the Intervals.icu API key");
     if (op === "athlete") return athleteProfile(await read(key, ICU));
     if (op === "activities") {
       const range = new URLSearchParams({

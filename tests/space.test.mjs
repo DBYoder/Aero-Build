@@ -260,7 +260,7 @@ describe("Upgrades", () => {
     assert.equal(pay(buy(whole, 0, 2)).alloy, 1120);
     assert.equal(perk(0, 1), "Fly 10% further per ride");
     assert.equal(perk(0, 1, 2), "Fly 10 → 12% further per ride");
-    assert.equal(perk(5, 5), "27 alloy and 9 crystal every week you ride");
+    assert.equal(perk(5, 5), "27 alloy and 9 crystal every week with a ride");
   });
 
   test("strong shields also help with a second missed ride, but a missed ride is no full week", () => {

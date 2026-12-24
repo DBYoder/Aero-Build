@@ -98,7 +98,7 @@ export function CoachSheet({ p, on, onSwitch, onClose }) {
         )}
       </div>
       {on && (
-        <Status text={p.result || coachPrivacy(p) || "Tell it how you feel before a ride, in your own words."} />
+        <Status text={p.result || coachPrivacy(p) || "Suggests rides from notes."} />
       )}
     </Sheet>
   );

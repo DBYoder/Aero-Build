@@ -198,9 +198,9 @@ describe("The phone's service", () => {
     const { call, keys, signIn } = phone((request) => reply(request));
     await signIn();
     reply = () => Promise.reject(Error("GET https://aero.example Bearer KEY"));
-    await assert.rejects(call({ action: "overview" }), { message: "Can’t reach your account. Check your internet connection." });
+    await assert.rejects(call({ action: "overview" }), { message: "Can’t reach the account. Check the internet connection." });
     reply = () => ({ status: 502, data: "<html>Bad gateway" });
-    await assert.rejects(call({ action: "overview" }), { message: "Your account isn’t available. Try again later." });
+    await assert.rejects(call({ action: "overview" }), { message: "The account isn’t available. Try again later." });
     assert.equal(keys.size, 1);
     reply = () => ({ status: 401, data: { error: "Sign in again" } });
     await assert.rejects(call({ action: "sync", since: 0, changes: [] }), { message: "Sign in again" });
@@ -343,13 +343,13 @@ describe("When the account syncs", () => {
     let fail = true;
     const { account } = device({
       sync: async () => {
-        if (fail) throw Error("Account • Can’t reach your account.");
+        if (fail) throw Error("Account • Can’t reach the account.");
         return { version: 0, changes: [], more: false, refused: [] };
       },
     });
     await account.signIn(form);
     await account.sync();
-    assert.equal(account.info().problem, "Can’t reach your account.");
+    assert.equal(account.info().problem, "Can’t reach the account.");
     assert.equal(account.info().loaded, false);
     fail = false;
     await account.sync();

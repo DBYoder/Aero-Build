@@ -2,11 +2,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Heart, Play, Search, X } from "lucide-react";
 import { useBack } from "./back.mjs";
-import { Connected, Facts, Head, Item, longDay, onDay, Popover, Tabs, title } from "./Desk.jsx";
+import { Connected, Facts, Head, Item, longDay, onDay, Popover, span, Tabs, title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
-import { stimulusLabel } from "./search.mjs";
 
 const any = (text) => (text === "Off" ? "Any" : text);
 const SORTS = [
@@ -20,7 +19,7 @@ const SOURCES = [
   ["Aero", "Aero"],
   ["Domestique", "Domestique"],
   ["Trainer tests", "Trainer tests"],
-  ["Local", "Your files"],
+  ["Local", "Imported"],
 ];
 const types = { 1: "Recovery", 2: "Endurance", 3: "Tempo and sweet spot", 4: "Threshold", 5: "VO2 max", 6: "Anaerobic", 7: "Sprint" };
 
@@ -109,7 +108,7 @@ function Pick({ label, value, options, onChange }) {
   );
 }
 
-function Details({ workout: w, query, ftp, day, favorite, onFavorite, onRide, onAdd, onSchedule, onSimilar, onRemove, onClose }) {
+function Details({ workout: w, ftp, day, favorite, onFavorite, onRide, onAdd, onSchedule, onSimilar, onRemove, onClose }) {
   return (
     <aside className="details" aria-label={title(w)}>
       <div className="line">
@@ -120,11 +119,6 @@ function Details({ workout: w, query, ftp, day, favorite, onFavorite, onRide, on
       </div>
       <PowerChart intervals={w.intervals} ftp={ftp} height={150} />
       <Facts workout={w} ftp={ftp} />
-      <small>
-        {stimulusLabel(w, query)} · IF{"\u00a0" + w.ifVal.toFixed(2)} · Peak{"\u00a0" + Math.round((w.peak * ftp) / 100) + "\u00a0W"} ·{" "}
-        {w.source === "Local" ? "Your file" : w.source}
-      </small>
-      {w.description && w.source !== "Domestique" && <p className="about" title={w.description}>{w.description}</p>}
       {day ? (
         <button type="button" className="btn go" onClick={() => onAdd(w)}>
           Add to {onDay(day, { weekday: "long" })}
@@ -162,7 +156,6 @@ export default function DeskLibrary({
   search,
   setSearch,
   reading,
-  query,
   filters: f,
   filterCount,
   alternatives,
@@ -327,13 +320,13 @@ export default function DeskLibrary({
                 <b title={w.name}>{title(w)}</b>
                 <PowerChart intervals={w.intervals} ftp={ftp} height={76} still />
                 <small>
-                  {w.durationMin} min · {w.tss} TSS · Level {w.level}
+                  {span(w.durationMin)} · Level {w.level}
                 </small>
               </button>
             ))}
           </div>
           {!list.length && (
-            <p className="sub">{alternatives ? "Nothing in that direction." : "Nothing fits. Try a wider range."}</p>
+            <p className="sub">{alternatives ? "Nothing similar" : "Nothing fits"}</p>
           )}
           {list.length > shown && (
             <button type="button" className="btn more" onClick={() => setShown(shown + 24)}>
@@ -344,7 +337,6 @@ export default function DeskLibrary({
         {workout && (
           <Details
             workout={workout}
-            query={query}
             ftp={ftp}
             day={addTo}
             favorite={favorites.includes(workout.id)}
@@ -354,7 +346,7 @@ export default function DeskLibrary({
             onSchedule={onSchedule}
             onSimilar={onAlternatives}
             onRemove={(w) =>
-              confirm("Remove this workout and its scheduled dates? Saved rides will be kept.") && onRemove(w.id)
+              confirm("Remove this workout and its dates? Rides stay.") && onRemove(w.id)
             }
             onClose={close}
           />

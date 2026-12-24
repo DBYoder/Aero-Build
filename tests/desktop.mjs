@@ -192,7 +192,7 @@ try {
   // The space game: the question comes in Aero's look, and "on" shows the other one.
   const inSpace = () => w.locator("html[data-space]").count();
   const shipPage = w.locator('[data-pad-page="ship"]');
-  await setup.getByRole("heading", { name: "Want the space game?" }).waitFor();
+  await setup.getByRole("heading", { name: "Space game?" }).waitFor();
   assert.equal(await inSpace(), 0);
   await shot("setup-space");
   await next("Turn it on");
@@ -222,7 +222,7 @@ try {
   assert.ok(account.asked.includes("sync"));
   await own.getByRole("button", { name: /^Change password/ }).click();
   await own.getByRole("button", { name: "Back", exact: true }).click();
-  await own.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await own.getByRole("button", { name: /^Sign out Rides/ }).click();
   await own.getByText("I have one").waitFor();
   await settings("Connections");
   assert.equal(await w.getByLabel("Upload my rides").count(), 0);
@@ -239,7 +239,7 @@ try {
   await shot("today-both-off");
   await open("calendar");
   await click("Rides");
-  await waitText("Your rides appear here.");
+  await waitText("No rides yet");
   assert.doesNotMatch(await page(), FITNESS);
   assert.doesNotMatch(await page(), /Intervals\.icu/);
   await click("Month");
@@ -407,7 +407,10 @@ try {
     .fill("an hour thirty threshold effort");
   await waitText("Target 90 min · Threshold");
   await rideCards.first().click();
-  await waitText("min in Threshold");
+  // The picture and the numbers, without a description.
+  await w.locator(".details .power-chart").waitFor();
+  assert.match(await w.locator(".details .facts").innerText(), /min\s+\d+ TSS\s+\d+ kcal/);
+  assert.equal(await w.locator(".details").getByText("min in Threshold").count(), 0);
   await click("Similar");
   for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
     await click(kind);
@@ -423,10 +426,10 @@ try {
   await click("Clear filters");
   await open("today");
   // The question before a ride. An easier ride is one tap away.
-  const survey = w.getByRole("dialog", { name: "How do you feel?" });
+  const survey = w.getByRole("dialog", { name: "Feeling today?" });
   await click("Start ride");
   await survey.waitFor();
-  assert.equal(await survey.getByLabel("Tell your coach").count(), 0);
+  assert.equal(await survey.getByLabel("Note to the coach").count(), 0);
   await w.keyboard.press("Escape");
   await survey.waitFor({ state: "detached" });
   await click("Start ride");
@@ -452,7 +455,7 @@ try {
   assert.ok(account.asked.includes("sync"));
   await panel.getByRole("button", { name: /^Change password/ }).click();
   await panel.getByRole("button", { name: "Back", exact: true }).click();
-  await panel.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await panel.getByRole("button", { name: /^Sign out Rides/ }).click();
   await panel.getByText("I have one").waitFor();
   await panel.getByRole("button", { name: "Forgot password?" }).click();
   await panel.getByRole("button", { name: "Send code" }).click();
@@ -464,7 +467,7 @@ try {
   await panel.getByRole("button", { name: "Save and sign in" }).click();
   await panel.getByText("Synced just now").waitFor();
   assert.ok(account.asked.includes("recover"));
-  await panel.getByRole("button", { name: /^Sign out Your rides/ }).click();
+  await panel.getByRole("button", { name: /^Sign out Rides/ }).click();
   await panel.getByRole("button", { name: "New", exact: true }).click();
   await shot("account-new");
   await panel.getByRole("button", { name: "I have one" }).click();
@@ -559,7 +562,7 @@ try {
   await w.getByLabel("Service").selectOption("Gemini");
   const test = () => coach.getByRole("button", { name: /^(Connect|Test the connection)$/ }).click();
   await test();
-  await waitText("Enter your Gemini API key");
+  await waitText("Enter the Gemini API key");
   // Exercise delayed, successful and failed provider results entirely locally.
   let releaseResponse;
   const held = new Promise((resolve) => {
@@ -599,7 +602,7 @@ try {
   await open("today");
   await click("Start ride");
   const tell = async (note) => {
-    await survey.getByLabel("Tell your coach").fill(note);
+    await survey.getByLabel("Note to the coach").fill(note);
     await survey.getByRole("button", { name: "Ask", exact: true }).click();
   };
   await tell("45 minutes sweet spot");
@@ -1012,12 +1015,12 @@ try {
   await w.getByRole("dialog", { name: "Ride banked" }).waitFor();
   await shot("space-banked");
   await click("Go to ship");
-  for (const title of ["This is your ship", "Every ride pays", "Fill your week"]) {
+  for (const title of ["The ship", "Every ride pays", "Full weeks"]) {
     await guide.getByRole("heading", { name: title, exact: true }).waitFor();
     await shot("space-" + title.toLowerCase().replaceAll(" ", "-"));
     await guide.getByRole("button", { name: "Continue", exact: true }).click();
   }
-  await guide.getByRole("heading", { name: "You’re on your way" }).waitFor();
+  await guide.getByRole("heading", { name: "On the way" }).waitFor();
   await shot("space-on-your-way");
   await guide.getByRole("button", { name: "Go to ship" }).click();
   // Once is enough, but it can be read again.
@@ -1061,7 +1064,7 @@ try {
   assert.equal(await w.locator(".sp-ship canvas").count(), 0);
   await w.getByRole("button", { name: "Cherry, for sale" }).click();
   await click("Buy");
-  await waitText("On your ships");
+  await waitText("In use");
   await w.waitForFunction(() => {
     const canvas = document.querySelector(".sp-ship canvas");
     const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
@@ -1250,10 +1253,10 @@ try {
   await waitText("Intervals.icu · Along the river");
   assert.equal(await w.locator(".rides > li").count(), 3);
   await w.locator(".rides").getByRole("button", { name: /^Zone 2 Aerobic Base/ }).click();
-  await waitText("You rode 62 minutes. 60 were planned.");
+  await waitText("62 min ridden, 60 planned.");
   await w.keyboard.press("Escape");
   await w.getByRole("button", { name: /^More about Zone 2/ }).click();
-  await click("Don’t count this ride");
+  await click("Don’t count");
   await w.locator(".rides > li").nth(2).waitFor({ state: "detached" });
   assert.deepEqual(asked, ["i9"]);
   assert.equal(calls.length, paused);

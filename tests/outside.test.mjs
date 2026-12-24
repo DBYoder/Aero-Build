@@ -134,14 +134,14 @@ test("a ride outside confirms or raises a level, but never lowers it", () => {
 test("the review finds the intervals too", () => {
   const { log, samples } = ridden([[900, 60], ...plan(LONG), [600, 55]]);
   const review = reviewRide({ samples, workout: LONG, ftp: FTP, log });
-  assert.equal(review.text, "This ride has all 3 planned intervals.");
+  assert.equal(review.text, "All 3 planned intervals found.");
   assert.deepEqual(review.intervals[0], { seconds: 600, target: 196, watts: 196, hr: 140, intensity: 100, held: true });
   assert.equal(review.chart.reduce((sum, b) => sum + b.durationSec, 0), samples.length);
   assert.deepEqual(review.chart.map((b) => !!b.free), [true, false, true, false, true, false, true]);
   const one = ridden([[900, 60], [600, 98], [2400, 60]]);
-  assert.equal(reviewRide({ ...one, workout: LONG, ftp: FTP }).text, "This ride has 1 of the 3 planned intervals.");
+  assert.equal(reviewRide({ ...one, workout: LONG, ftp: FTP }).text, "1 of 3 planned intervals found.");
   const easy = ridden([[4200, 66]], EASY);
-  assert.equal(reviewRide({ ...easy, workout: EASY, ftp: FTP }).text, "You rode 70 minutes. 60 were planned.");
+  assert.equal(reviewRide({ ...easy, workout: EASY, ftp: FTP }).text, "70 min ridden, 60 planned.");
 });
 
 test("best powers count outside, but the heart rate doesn't", () => {

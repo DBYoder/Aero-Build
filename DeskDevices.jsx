@@ -181,8 +181,8 @@ function Sensors({ hw, imperial, finding, stop }) {
           {!rows.length && (
             <p className="sub">
               {s.scanning || busy
-                ? "Wake your sensors: turn the pedals, or put on the strap."
-                : "Nothing found. Wake the sensor, close other cycling apps, and try again."}
+                ? "Turn the pedals or put on the strap."
+                : "Nothing found. Close other cycling apps."}
             </p>
           )}
           <div className="line">
@@ -205,8 +205,8 @@ function Sensors({ hw, imperial, finding, stop }) {
         </p>
       ))}
       <section>
-        <h2>Your sensors</h2>
-        {!wanted.length && <p className="sub">Add your trainer first.</p>}
+        <h2>Sensors</h2>
+        {!wanted.length && <p className="sub">No trainer yet</p>}
         <ul className="list">
           {wanted.map(([kind, id]) => {
             const [text, tone] = state(s, kind);
@@ -285,8 +285,8 @@ function TrainerControl({ hw }) {
         {r.mode === "erg" && meterRoles.includes(r.watts) && (
           <div className="menu-row">
             <span className="menu-text">
-              <span className="menu-label">Follow your power meter</span>
-              <span className="menu-note">The trainer adjusts until your meter shows the target</span>
+              <span className="menu-label">Follow the power meter</span>
+              <span className="menu-note">Holds the target on the meter</span>
             </span>
             <button type="button" className="btn" disabled={!!busy} onClick={() => route({ mode: "match" })}>
               Use PowerMatch
@@ -297,7 +297,7 @@ function TrainerControl({ hw }) {
           <Choice
             label="PowerMatch response"
             note={
-              { smooth: "Small changes", responsive: "Reacts sooner. You may feel it more." }[r.sensitivity] ||
+              { smooth: "Small changes", responsive: "Faster, easier to feel" }[r.sensitivity] ||
               "Good for most rides"
             }
             value={r.sensitivity ?? "balanced"}

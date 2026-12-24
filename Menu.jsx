@@ -3,6 +3,7 @@
 // start and the question before a ride.
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
+import { Shape } from "./Desk.jsx";
 import { haptic } from "./platform.mjs";
 
 export function Group({ title, action, children }) {
@@ -28,11 +29,13 @@ function Text({ label, note }) {
   );
 }
 
-/** With onClick the whole row is a button. `value` is what is set now. */
-export function Row({ icon: Icon, label, note, value, onClick, disabled, tone, children }) {
+/** With onClick the whole row is a button. `value` is what is set now, and `workout` shows
+ * its picture. */
+export function Row({ icon: Icon, workout, label, note, value, onClick, disabled, tone, children }) {
   const inside = (
     <>
       {Icon && <Icon size={22} className="menu-icon" />}
+      <Shape workout={workout} />
       <Text label={label} note={note} />
       {value != null && <span className="menu-value">{value}</span>}
       {children}

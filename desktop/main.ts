@@ -509,20 +509,20 @@ function handlers() {
     const how = kind();
     if (!offered || offered !== tag || !how || quitting || download || staged)
       return { error: "Check for updates again before downloading." };
-    if (riding) return { error: "Finish your ride before updating." };
+    if (riding) return { error: "Finish the ride before updating." };
     download = new AbortController();
     try {
       staged = await stageRelease(how, how === "folder" ? installDir : updates, offered, download.signal);
       return { ready: true };
     } catch (err) {
-      return { error: updateFailure(err) + " Your installation is unchanged." };
+      return { error: updateFailure(err) + " Nothing changed." };
     } finally {
       download = undefined;
     }
   });
   ipc("installUpdate", async (tag) => {
     if (riding || quitting)
-      return { error: "Finish your ride before updating." };
+      return { error: "Finish the ride before updating." };
     const how = kind();
     if (!staged || tag !== offered || !how)
       return { error: "Installation changed. Restart Aero and check again." };
@@ -534,7 +534,7 @@ function handlers() {
         if (!installedDeb) await installDeb(staged);
         installedDeb = true;
         // A ride can start while Linux waits for the password.
-        if (riding) return { error: "Aero is updated. Restart it after your ride." };
+        if (riding) return { error: "Aero is updated. Restart it after the ride." };
         relaunch(process.execPath);
       } else if (how === "mac") {
         replaceApp(process.execPath, staged, reopenApp);

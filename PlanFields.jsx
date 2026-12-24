@@ -1,8 +1,7 @@
 // The settings of a training plan and how it is built, for the setup and for
 // the Plan screens of both builds. Keep the wording short.
 import React from "react";
-import { title } from "./Desk.jsx";
-import { ZONES } from "./IntervalProfileChart";
+import { Shape, title } from "./Desk.jsx";
 import {
   Choice,
   DateRow,
@@ -17,13 +16,12 @@ import {
   WeightField,
 } from "./Menu.jsx";
 import { DAY_NAMES, DISCIPLINES } from "./planner.mjs";
-import { android } from "./platform.mjs";
 
 export const PHASES = [
   ["Base", "base", "#3B82F6", "Endurance"],
   ["Build", "build", "#F59E0B", "Harder intervals"],
-  ["Specialty", "specialty", "#EF4444", "Like your event"],
-  ["Taper", "taper", "#10B981", "Fresh legs for the event"],
+  ["Specialty", "specialty", "#EF4444", "Like the event"],
+  ["Taper", "taper", "#10B981", "Fresh legs"],
 ];
 const goals = {};
 for (const { id, group, name } of DISCIPLINES)
@@ -148,7 +146,7 @@ export function FitnessFields({ plan, profile, importedFtp }) {
       )}
       <Switch
         label="Start with a ramp test"
-        note={plan.rampFits ? "Finds your FTP" : "Needs a day with 45 min"}
+        note={plan.rampFits ? "Finds FTP" : "Needs a day with 45 min"}
         checked={plan.rampFits && plan.powerSource === "ramp"}
         disabled={!plan.rampFits}
         onChange={(on) => plan.setPowerSource(on ? "ramp" : "manual")}
@@ -156,7 +154,7 @@ export function FitnessFields({ plan, profile, importedFtp }) {
       {plan.rampFits && (
         <Switch
           label="Ramp test in easy weeks"
-          note="Keeps your FTP right"
+          note="Keeps FTP right"
           checked={plan.retest}
           onChange={plan.setRetest}
         />
@@ -226,10 +224,8 @@ export function WeekDays({ week }) {
             <span className="menu-note">
               {d.dayName} {shortDate(d.date)}
             </span>
-            <span>
-              <i style={{ background: ZONES[d.workout.zone]?.color }} />
-              {android ? d.workout.name : title(d.workout)}
-            </span>
+            <Shape workout={d.workout} />
+            <span>{title(d.workout)}</span>
             <span className="menu-note">{span(d.workout.durationMin)}</span>
           </li>
         ))}
@@ -241,7 +237,7 @@ export function WeekDays({ week }) {
 export function ReplaceField({ plan }) {
   return plan.conflicts ? (
     <Switch
-      label="Replace your own workouts"
+      label="Replace other workouts"
       note={plan.conflicts + (plan.conflicts === 1 ? " day" : " days") + " already planned"}
       checked={plan.replaceFuture}
       onChange={plan.setReplaceFuture}
@@ -261,7 +257,7 @@ export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pulli
             onClick={onTimeOff}
           />
         )}
-        <Row label="Step by step" note="Make a plan in 4 steps" onClick={() => plan.setGuided(true)} />
+        <Row label="Step by step" note="In 4 steps" onClick={() => plan.setGuided(true)} />
       </Group>
       <Group title="Goal">
         <GoalFields plan={plan} />
@@ -306,7 +302,7 @@ export function AddPlan({ plan, busy }) {
     <div className="menu-foot">
       {plan.error && <p role="alert">{plan.error}</p>}
       <button type="button" disabled={!plan.validFtp || !!plan.error || busy} onClick={plan.handleApply}>
-        {plan.hasPlan ? "Replace your plan" : "Add to calendar"}
+        {plan.hasPlan ? "Replace plan" : "Add to calendar"}
       </button>
     </div>
   );

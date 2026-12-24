@@ -135,7 +135,7 @@ export function Eta({ state, onTrip }) {
       <button type="button" className="sp-eta" onClick={onTrip}>
         <b className="sp-num">Where to?</b>
         <span>
-          Choose your next star <ChevronRight size={14} />
+          Choose the next star <ChevronRight size={14} />
         </span>
       </button>
     );
@@ -150,7 +150,7 @@ export function Eta({ state, onTrip }) {
         </>
       ) : !next ? (
         <>
-          <b className="sp-num">You made it</b>
+          <b className="sp-num">Arrived</b>
           <span>{(beyond?.reached.at(-1) ?? state.last).name}</span>
         </>
       ) : days == null ? (
@@ -397,7 +397,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
           <div className="sp-way" style={{ "--part": next.part }}>
             <Art name={from ? "star-" + from.id : "centauri"} size={from ? 1 : 0.7} label={from?.name ?? "Alpha Centauri"} />
             <span className="sp-line-ahead">
-              <Art name={flying} size={2} label="Your ship" />
+              <Art name={flying} size={2} label="Ship" />
             </span>
             <Art name={"star-" + next.id} label={next.name} />
           </div>
@@ -419,16 +419,16 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
       )}
       {!!choice.length && (
         <section className="sp-choose">
-          <h2>Choose your next star</h2>
-          <p>Full weeks fly you there.{ahead >= 0.1 && ` You’ve flown ${ahead.toFixed(1)} already.`}</p>
-          <div role="radiogroup" aria-label="Your next star">
+          <h2>Choose the next star</h2>
+          <p>Full weeks fly there.{ahead >= 0.1 && ` ${ahead.toFixed(1)} flown already.`}</p>
+          <div role="radiogroup" aria-label="Next star">
             {choice.map((star) => (
               <button key={star.id} type="button" role="radio" aria-checked={star === chosen} onClick={() => (haptic(), setPicked(star.id))}>
                 <Art name={"star-" + star.id} />
                 <span>
                   <b>{star.name}</b>
                   <strong>
-                    {star.weeks} weeks{star === fits && <em>Fits your plan</em>}
+                    {star.weeks} weeks{star === fits && <em>Fits the plan</em>}
                   </strong>
                   <span>{star.fact}</span>
                 </span>
@@ -452,7 +452,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
       )}
       {!next && !choice.length && (
         <section className="sp-card">
-          <h2>You’ve been to every star</h2>
+          <h2>Every star reached</h2>
         </section>
       )}
     </>
@@ -518,7 +518,7 @@ function Trip({ state, book }) {
           })}
           {next && (
             <span className="sp-stop" style={{ left: here[0], top: here[1] }}>
-              <Art name={flying(state)} size={2} label="Your ship" style={{ transform: `rotate(${turn}deg)` }} />
+              <Art name={flying(state)} size={2} label="Ship" style={{ transform: `rotate(${turn}deg)` }} />
             </span>
           )}
         </div>
@@ -566,7 +566,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
       )}
       {store("alloy", "Alloy", "Harder riding, zone 3 and up", goal ? state.has.alloy / goal.cost.alloy : 1, goal && "of " + count(goal.cost.alloy))}
       {store("crystal", "Crystal", "Finished workouts", goal ? state.has.crystal / goal.cost.crystal : 1, goal && "of " + count(goal.cost.crystal))}
-      {goal && <p className="sp-note">Bars show your next {goal.level ? "upgrade" : "part"}: {goal.ship.parts[goal.p]}</p>}
+      {goal && <p className="sp-note">Next {goal.level ? "upgrade" : "part"}: {goal.ship.parts[goal.p]}</p>}
       <Week week={week} />
       {last && (
         <section className="sp-card">
@@ -607,7 +607,7 @@ export function Week({ week }) {
         </span>
       </div>
       <Blocks part={week.done / week.goal} of={week.goal} tone="week" />
-      <p>{week.full ? "Full week. Bonus paid." : week.byPlan ? "Finish your planned rides for a bonus" : "Finish three workouts for a bonus"}</p>
+      <p>{week.full ? "Full week. Bonus paid." : week.byPlan ? "Bonus after all planned rides" : "Bonus after three workouts"}</p>
     </section>
   );
 }
@@ -660,7 +660,7 @@ function Atlas({ sky: { found, all, part } }) {
     <div className="sp-page sp-atlas">
       <div className="sp-card sp-scan">
         <div className="sp-line">
-          <h2>{all ? "You found them all" : "Next find"}</h2>
+          <h2>{all ? "All found" : "Next find"}</h2>
           {!all && <span className="sp-num">{Math.floor(part * 100 + 1e-6)}%</span>}
         </div>
         <Blocks part={part} label={`${Math.round(part * 100)}%`} />
@@ -715,7 +715,7 @@ function Crew({ people }) {
   const [open, setOpen] = useState(null);
   return (
     <div className="sp-page">
-      <p className="sp-note">Every planned ride helps one of them, easy ones too.</p>
+      <p className="sp-note">Each planned ride grows one of them.</p>
       <ul className="sp-crew">
         {people.map(({ id, name, job, type, first, steps, next, left, part }, i) => {
           const latest = steps.at(-1);
@@ -725,7 +725,7 @@ function Crew({ people }) {
                 <Face index={i} rank={0} />
                 <div>
                   <h2>{job}</h2>
-                  <p>Comes with your first {first}</p>
+                  <p>Comes with the first {first}</p>
                 </div>
               </li>
             );

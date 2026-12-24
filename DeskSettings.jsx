@@ -33,7 +33,7 @@ function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, inter
             note={
               profile.saved
                 ? (profile.ftp / profile.weightKg).toFixed(2) + " W/kg"
-                : "An estimate. Enter yours, or take the test."
+                : "An estimate"
             }
             unit="W"
             min={50}
@@ -43,13 +43,13 @@ function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, inter
             onChange={(ftp) => change({ ftp, saved: true })}
           />
           <button type="button" className="btn" onClick={onRampTest}>
-            Take the ramp test
+            Ramp test
           </button>
         </div>
         {importedFtp && importedFtp !== profile.ftp && (
           <Row
             label={`Use ${importedFtp} W`}
-            note="Your FTP on Intervals.icu"
+            note="From Intervals.icu"
             disabled={syncing}
             onClick={() => change({ ftp: importedFtp, saved: true })}
           />
@@ -74,7 +74,7 @@ function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, inter
         )}
       </div>
       <Status text={syncMessage} />
-      <h2>Your power zones (W)</h2>
+      <h2>Power zones (W)</h2>
       <ol className="zones">
         {Object.values(ZONES).map((z) => (
           <li key={z.id} style={{ borderColor: z.color }} title={z.name}>
@@ -121,7 +121,7 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
       <Group title="Intervals.icu">
         <Switch
           label="Use Intervals.icu"
-          note="Fitness, and uploads of your rides"
+          note="Fitness and ride uploads"
           checked={intervalsOn}
           onChange={onSwitch("useIntervals")}
         />
@@ -157,7 +157,7 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
       <Group title="AI coach">
         <Switch
           label="Use an AI coach"
-          note="Suggests a ride from what you tell it"
+          note="Suggests rides from notes"
           checked={aiOn}
           onChange={onSwitch("useAi")}
         />
@@ -189,7 +189,7 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
       </Group>
       {aiOn && <Status text={p.result || coachPrivacy(p)} />}
       {(aiOn || intervalsOn) && hw.desktop.vault === false && (
-        <p className="sub">Unlock your system keyring and restart Aero, so that it remembers your keys.</p>
+        <p className="sub">Keys aren’t remembered. Unlock the system keyring, then restart Aero.</p>
       )}
     </div>
   );
@@ -208,8 +208,8 @@ function About({ hw, version, update, onCheck, onUpdate, locked }) {
                 (found
                   ? (update.ready ? "Ready: " : "New version: ") +
                     found +
-                    (update.canInstall ? "" : ". This copy can’t update itself. Install it from Releases.")
-                  : update && !update.busy && "You’re up to date.")}
+                    (update.canInstall ? "" : ". Install it from Releases.")
+                  : update && !update.busy && "Up to date")}
             </span>
           </span>
           {found && update.canInstall ? (

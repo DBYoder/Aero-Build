@@ -14,8 +14,8 @@ export function patches(book, logs) {
     .map((entry) => entry.at)
     .sort((a, b) => a - b)[0];
   return [
-    { id: "launch", name: "First launch", how: "Finish your first ride", at: end(rides[0]) },
-    { id: "ramp", name: "Ramp test", how: "Find your FTP", at: end(rides.find((log) => log.rampCalculatedFtp > 0)) },
+    { id: "launch", name: "First launch", how: "Finish the first ride", at: end(rides[0]) },
+    { id: "ramp", name: "Ramp test", how: "Do a ramp test", at: end(rides.find((log) => log.rampCalculatedFtp > 0)) },
     { id: "moon", name: "Moon flyby", how: "Reach the Moon", at: stop("moon") },
     { id: "rest", name: "Rest week", how: "Finish an easy week as planned", at: easy },
     { id: "mars", name: "Mars arrival", how: "Reach Mars", at: stop("mars") },

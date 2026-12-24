@@ -5,6 +5,7 @@ import React from "react";
 import { Check, FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
+import { title } from "./Desk.jsx";
 import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
@@ -71,7 +72,7 @@ export default function MobileRide({
     <div className="ride tabular" onContextMenu={(e) => e.preventDefault()}>
       <header className="ride-head">
         <div className="min-w-0 flex-1">
-          <h1>{workout.name}</h1>
+          <h1>{title(workout)}</h1>
           <p>
             <b
               className={"zone-mark" + ([1, 3, 4].includes(zone.id) ? " zone-mark-light" : "")}

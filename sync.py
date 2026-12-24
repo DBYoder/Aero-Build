@@ -319,7 +319,7 @@ class PhoneSync:
         except web.HTTPException as error:
             status, reply = error.status, {"error": error.reason}
         except Exception:  # noqa: BLE001 - say nothing about this computer
-            status, reply = 500, {"error": "Something went wrong on your computer"}
+            status, reply = 500, {"error": "Something went wrong on the computer"}
         body = await asyncio.to_thread(pack, reply)
         return web.Response(status=status, body=body, headers={"Cache-Control": "no-store"})
 
@@ -340,7 +340,7 @@ class PhoneSync:
             return await self.bye(phone)
         # Reading a long ride takes a moment, and the trainer needs every one.
         if self.riding():
-            raise Refused(409, "Pause the ride on your computer first")
+            raise Refused(409, "Pause the ride on the computer first")
         work = {
             "list": self.contents,
             "ride": self.ride,
@@ -349,7 +349,7 @@ class PhoneSync:
             "change-workouts": self.change_workouts,
         }.get(op)
         if not work:
-            raise Refused(404, "Update Aero on your computer")
+            raise Refused(404, "Update Aero on the computer")
         reply = await asyncio.to_thread(work, body)
         if op == "list":
             phone["last"] = round(time.time() * 1000)
@@ -363,7 +363,7 @@ class PhoneSync:
             raise Refused(400, "Unreadable request")
         if not self.code or time.monotonic() > self.until:
             self.code = ""
-            raise Refused(403, "Get a new code on your computer")
+            raise Refused(403, "Get a new code on the computer")
         expected = proof(self.code, "phone", self.fingerprint, nonce)
         if not hmac.compare_digest(expected.encode(), sent.encode()):
             self.tries += 1

@@ -1,7 +1,7 @@
 // Today on the desktop: one workout, and a menu to change it.
 import React from "react";
 import { Check, ChevronDown, ChevronRight, Play } from "lucide-react";
-import { Connected, Facts, Head, Item, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
+import { Bars, Connected, Facts, Head, Item, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 
@@ -80,7 +80,7 @@ export default function DeskToday({
       <div className="line today-top">
         <div className="grow">
           <p className="sub">
-            {onDay(today, { weekday: "long" })} · {kicker}
+            {[onDay(today, { weekday: "long" }), kicker].filter(Boolean).join(" · ")}
           </p>
           <h2 className="hero-name">{workout ? title(workout) : rest ? "Rest day" : "Choose a ride"}</h2>
         </div>
@@ -146,6 +146,7 @@ export default function DeskToday({
               </small>
               {w || name ? (
                 <>
+                  {w && <Bars intervals={w.intervals} />}
                   <span title={w ? w.name : name}>{w ? title(w) : name}</span>
                   {minutes != null && <small>{span(minutes)}</small>}
                 </>

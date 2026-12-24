@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { AlertCircle, Check, CloudUpload, TrendingUp } from "lucide-react";
 import { Sheet } from "./AndroidShell";
+import { title } from "./Desk.jsx";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
 import { RideReview, useRecording } from "./RideReview.jsx";
@@ -26,7 +27,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClo
     <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={110} mode="compact" />
   );
   return (
-    <Sheet label={workout.name} onClose={onClose}>
+    <Sheet label={title(workout)} onClose={onClose}>
       <p className="menu-note">
         {[date(log.dateLabel), log.outside, log.rpe && `Effort ${log.rpe}/10`, feltText(log)].filter(Boolean).join(" • ")}
       </p>
@@ -47,7 +48,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClo
       </dl>
       <div className="menu-rows">
         {log.outside && <Row icon={Check} label="From Intervals.icu" />}
-        {log.outside && <Row label="Don’t count this ride" tone="danger" onClick={() => onForget(log)} />}
+        {log.outside && <Row label="Don’t count" tone="danger" onClick={() => onForget(log)} />}
         {!uploads || log.outside ? null : log.uploaded ? (
           <Row icon={Check} label="On Intervals.icu" />
         ) : (
@@ -118,13 +119,13 @@ export default function MobileProfile({
         </header>
         {!profile.saved && (
           <p className="menu-alert">
-            <AlertCircle size={20} /> {profile.ftp} W is an estimate. Set your FTP or do the ramp test.
+            <AlertCircle size={20} /> {profile.ftp} W is an estimate
           </p>
         )}
         <Group>
-          <Row icon={TrendingUp} label="Your progress" note="FTP, levels, best powers" onClick={onProgress} />
+          <Row icon={TrendingUp} label="Progress" note="FTP, levels, best powers" onClick={onProgress} />
         </Group>
-        <Group title="You">
+        <Group title="Rider">
           <Field label="Name" type="text" value={profile.name} disabled={syncing} onChange={(name) => change({ name })} />
           <Field
             label="FTP"
@@ -162,7 +163,7 @@ export default function MobileProfile({
           <UnitsField imperial={profile.imperial} onChange={(imperial) => change({ imperial })} />
         </Group>
         <Group>
-          <Row label="Ramp test" note="Find your FTP" onClick={() => onRampTest(createRampTestWorkout(profile.ftp))} />
+          <Row label="Ramp test" note="Finds FTP" onClick={() => onRampTest(createRampTestWorkout(profile.ftp))} />
           {intervalsOn && (
             <Row
               label={connected ? "Import from Intervals.icu" : "Connect Intervals.icu"}
@@ -225,7 +226,7 @@ export default function MobileProfile({
               <button key={log.id} type="button" className="menu-row" onClick={() => setOpenRide(log.id)}>
                 <i className="zone-dot" style={{ background: ZONES[workout.zone].color }} />
                 <span className="menu-text">
-                  <span className="menu-label">{workout.name}</span>
+                  <span className="menu-label">{title(workout)}</span>
                   <span className="menu-note">
                     {date(log.dateLabel)} • {Math.round(log.seconds / 60)} min
                   </span>

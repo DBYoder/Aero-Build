@@ -19,7 +19,7 @@ import Setup from "./Setup.jsx";
 
 /** What the chosen days make of a week. */
 function weekText({ days, preview }) {
-  if (!days.length) return "Choose at least one day.";
+  if (!days.length) return "Choose a day.";
   const { long, hard, weeklyHours } = preview.shape;
   const parts = [
     `${span(weeklyHours * 60)} a week`,
@@ -44,7 +44,7 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
   const next = (disabled) => ({ label: "Continue", run: () => setStep(step + 1), disabled });
   const view = [
     {
-      title: "What’s your goal?",
+      title: "Goal",
       body: (
         <>
           <Group>
@@ -61,7 +61,7 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
       main: next(!!plan.dateError),
     },
     {
-      title: "When can you ride?",
+      title: "Days",
       body: (
         <Group>
           <DayFields plan={plan} />
@@ -71,17 +71,16 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
       main: next(!plan.days.length),
     },
     {
-      title: "How fit are you?",
+      title: "Fitness",
       body: (
         <Group>
           <FitnessFields plan={plan} profile={profile} importedFtp={importedFtp} />
         </Group>
       ),
-      status: "FTP sets how hard each ride is.",
       main: next(!plan.validFtp),
     },
     {
-      title: "Your plan",
+      title: "Plan",
       body: (
         <>
           <Group>
@@ -97,7 +96,7 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, i
           )}
         </>
       ),
-      status: plan.hasPlan && `Replaces your plan from ${shortDate(preview.config.startDate)}.`,
+      status: plan.hasPlan && `Replaces the current plan from ${shortDate(preview.config.startDate)}.`,
       main: { label: "Add to calendar", run: plan.handleApply, disabled: !!plan.error || !plan.validFtp || busy },
       other: { label: "See every week", run: () => plan.setGuided(false) },
     },

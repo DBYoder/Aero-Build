@@ -205,7 +205,7 @@ export function createRampTestWorkout(estimatedFtp = 200) {
       level: 5.0,
       tags: ["Aero", "Ramp Test", "FTP"],
       description:
-        "Harder every minute until you can't go on. Then press Done. Your FTP is about 75% of your best minute.",
+        "Harder every minute, to the limit. Then Done. FTP is about 75% of the best minute.",
       intervals: steps,
     }),
     isRampTest: true,
@@ -382,12 +382,12 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   }
   if (loadState.lowHrv) {
     risk += 0.9;
-    drivers.push("Heart rate variability is below your normal");
+    drivers.push("Heart rate variability is below normal");
     brief.push("Low heart rate variability");
   }
   if (loadState.highRhr) {
     risk += 0.9;
-    drivers.push("Resting heart rate is above your normal");
+    drivers.push("Resting heart rate is above normal");
     brief.push("High resting heart rate");
   }
   const now = Date.now();
@@ -411,8 +411,8 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
   }
   if (tiredFlag) {
     risk += 1.1;
-    drivers.push("You felt tired before a ride today");
-    brief.push("You feel tired");
+    drivers.push("Felt tired before a ride today");
+    brief.push("Feeling tired");
   }
 
   const state = risk >= 1.9 ? "RED" : risk >= 0.85 ? "YELLOW" : "GREEN";
