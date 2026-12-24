@@ -1,12 +1,13 @@
 // The Calendar screen of the Android app: the next seven days, or a month.
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ActivityTotals } from "./ActivityTotals.jsx";
 import { Sheet } from "./AndroidShell";
 import { Shape, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
-import { aboutOf, dayShows, isDone, nameOf } from "./outside.mjs";
+import { aboutOf, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, workoutKcal } from "./training.mjs";
 
@@ -28,6 +29,8 @@ export default function MobileCalendar({
   onPlan,
   logs,
   activities,
+  since,
+  reach,
   outside,
   library,
   ftp,
@@ -44,7 +47,8 @@ export default function MobileCalendar({
     key,
     plan: find(plans[key]),
     rides: logs.filter((l) => l.dateLabel === key),
-    other: activities.filter((a) => a.day === key),
+    // Aero's own rides come back from Intervals.icu too.
+    other: activities.filter((a) => a.day === key && !logs.some((log) => sameRide(log, a))),
     off: !!timeOff && key >= timeOff.from && key <= timeOff.to,
   });
   // On a small phone, the rides of a chosen day are below the screen.
@@ -61,6 +65,9 @@ export default function MobileCalendar({
   const first = selected.slice(0, 8) + "01";
   const count = new Date(at(first).getFullYear(), at(first).getMonth() + 1, 0).getDate();
   const month = monthly ? Array.from({ length: count }, (_, i) => day(addDaysStr(first, i))) : [];
+  useEffect(() => {
+    if (monthly) void reach(first);
+  }, [monthly, first, reach]);
   const move = (by) => {
     const next = at(first);
     next.setMonth(next.getMonth() + by);
@@ -170,6 +177,7 @@ export default function MobileCalendar({
                 </button>
               ))}
             </div>
+            <ActivityTotals logs={logs} activities={activities} since={since} from={first} to={month.at(-1).key} />
           </div>
         ) : (
           <p className="menu-status">

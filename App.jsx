@@ -40,6 +40,7 @@ import Ship, { RideBanked, the } from "./space/Ship.jsx";
 import { expedition, weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
 import { useLevels } from "./useLevels.js";
+import { useOlder } from "./useOlder.js";
 import { useOutside } from "./useOutside.js";
 import {
   LEVEL_RULES,
@@ -210,6 +211,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
   const [syncMessage, setSyncMessage] = useState("");
   const [activities, setActivities] = useState([]);
+  const [since, setSince] = useState(""); // The first day of these
   const [sheet, setSheet] = useState(""); // Android: "account", "intervals" or "coach"
   // Desktop: the group of settings, and the day or the view of the calendar, to open at.
   const [settingsAt, setSettingsAt] = useState("");
@@ -514,6 +516,8 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => activities.filter((a) => !logs.some((log) => sameRide(log, a))),
     [activities, logs],
   );
+  const past = useOlder(intervalsApiKey, since);
+  const history = useMemo(() => [...activities, ...past.older], [activities, past.older]);
   const loadState = useMemo(
     () => ({
       ...computeLocalLoadState(logs, elsewhere, today, intervalsOn ? wellness : null),
@@ -650,6 +654,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     setSyncMessage("");
     setImportedFtp(null);
     setActivities([]);
+    setSince("");
     setWellness(null);
     return () => {
       syncRequest.current?.abort();
@@ -690,13 +695,14 @@ function AeroTrainerApp({ notice, onRestore }) {
     setSyncing(true);
     setSyncMessage("");
     const day = dayKey(); // `today` can be older until the next render.
+    const from = since || dayKey(-89); // Older activities join there (useOlder.js).
     const [daily, past, athlete] = await Promise.allSettled([
       api("wellness", { key: intervalsApiKey, from: dayKey(-USUAL_DAYS), day }, req.signal),
       api(
         "activities",
         {
           key: intervalsApiKey,
-          from: dayKey(-89),
+          from,
           day,
         },
         req.signal,
@@ -709,7 +715,10 @@ function AeroTrainerApp({ notice, onRestore }) {
       setWellness({ ...daily.value, day });
       setSwap(false);
     }
-    if (past.status === "fulfilled") setActivities(past.value);
+    if (past.status === "fulfilled") {
+      setActivities(past.value);
+      setSince(from);
+    }
     let profileMessage = "";
     if (includeProfile && athlete.status === "fulfilled") {
       const { ftp, ...fields } = athlete.value;
@@ -1673,7 +1682,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               plans={plans}
               planMeta={planMeta}
               logs={logs}
-              activities={elsewhere}
+              activities={history}
+              since={past.since}
+              reach={past.reach}
               outside={outside}
               library={CALENDAR_LIBRARY}
               fitness={fitness}
@@ -1903,7 +1914,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               onPlan={() => openTab("planner")}
               onOpen={setOpenRide}
               logs={logs}
-              activities={elsewhere}
+              activities={history}
+              since={past.since}
+              reach={past.reach}
               outside={outside}
               library={CALENDAR_LIBRARY}
               ftp={profile.ftp}

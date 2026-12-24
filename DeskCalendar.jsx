@@ -1,11 +1,12 @@
 // The desktop's Calendar: a month, a week, or the rides that were recorded.
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-react";
+import { ActivityTotals } from "./ActivityTotals.jsx";
 import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
 import { RideDialog } from "./DeskDialogs.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
-import { aboutOf, dayShows, isDone, nameOf } from "./outside.mjs";
+import { aboutOf, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { causeText } from "./MobileDialogs.jsx";
 import { feltText } from "./StartSurvey.jsx";
@@ -167,6 +168,8 @@ export default function DeskCalendar({
   timeOff,
   logs,
   activities,
+  since,
+  reach,
   library,
   fitness,
   onStart,
@@ -196,7 +199,8 @@ export default function DeskCalendar({
     plan: planned.get(key),
     meta: planMeta?.dayMeta?.[key],
     rides: logs.filter((l) => l.dateLabel === key),
-    external: activities.filter((l) => l.day === key),
+    // Aero's own rides come back from Intervals.icu too.
+    external: activities.filter((a) => a.day === key && !logs.some((log) => sameRide(log, a))),
   });
   const setView = (next) => {
     show(next);
@@ -213,6 +217,10 @@ export default function DeskCalendar({
       ? weekOf(selected)
       : Array.from({ length: new Date(year, month, 0).getDate() }, (_, i) => addDaysStr(first, i))
   ).map(day);
+  const from = days[0].key;
+  useEffect(() => {
+    if (view !== "rides") void reach(from);
+  }, [view, from, reach]);
   const move = (by) =>
     select(
       view === "week"
@@ -398,6 +406,7 @@ export default function DeskCalendar({
             <p className="sub totals">
               {load} TSS planned · {done} done
             </p>
+            <ActivityTotals logs={logs} activities={activities} since={since} from={from} to={days.at(-1).key} />
           </div>
           <DayPanel
             key={selected}

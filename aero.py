@@ -314,6 +314,7 @@ async def api(req):
                                 "rpe": row.get("icu_rpe"),
                                 "intensity": row.get("icu_intensity"),
                                 "type": row.get("type"),
+                                "trainer": row.get("trainer") is True,
                                 "source": row.get("source"),
                             }
                             for row in recent

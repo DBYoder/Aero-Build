@@ -1624,6 +1624,15 @@ html[data-android] .switch:checked {
   height: 8px;
   border-radius: 50%;
 }
+.month > .activity-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px 14px;
+  padding: 14px 4px 12px;
+}
+.month > .activity-totals > li:first-child {
+  grid-column: 1 / -1;
+}
 .library {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -307,6 +307,18 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(res.text)["past"], [])
 
     async def test_streams(self):
+        body = {"key": "sample", "from": "2026-09-23", "day": "2026-12-21"}
+        req = MagicMock(
+            match_info={"op": "activities"}, json=AsyncMock(return_value=body)
+        )
+        row = {"id": 7, "start_date_local": "2026-12-14T18:00:00", "type": "Ride"}
+        rows = [{**row, "trainer": True}, row, {"id": 9}]
+        with patch("aero.fetch", AsyncMock(return_value=rows)):
+            res = await api(req)
+        self.assertEqual(
+            [(x["type"], x["trainer"]) for x in json.loads(res.text)],
+            [("Ride", True), ("Ride", False)],
+        )
         body = {"key": "sample", "id": "i123"}
         req = MagicMock(
             match_info={"op": "streams"}, json=AsyncMock(return_value=body)

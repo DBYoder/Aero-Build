@@ -737,6 +737,28 @@
 .desk .totals {
   margin-top: 12px;
 }
+.activity-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: #a4abb5;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.activity-totals li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.activity-totals b {
+  color: #f3f5f7;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.desk .activity-totals {
+  margin-top: 8px;
+}
 .desk .list > li:not(:first-child) {
   border-top: 1px solid var(--line);
 }
@@ -1505,6 +1527,9 @@
   .desk .month > :is(button, div) {
     height: clamp(56px, (100vh - 352px - var(--air) * 2.4) / var(--weeks), 142px);
     scroll-margin-bottom: 240px;
+  }
+  .desk .month:has(~ .activity-totals) > :is(button, div) {
+    height: clamp(56px, (100vh - 386px - var(--air) * 2.4) / var(--weeks), 142px);
   }
   .desk .month b {
     margin-top: 4px;

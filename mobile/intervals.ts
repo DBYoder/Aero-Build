@@ -145,6 +145,7 @@ export function createIntervals(http: Http) {
           rpe: row.icu_rpe ?? null,
           intensity: row.icu_intensity ?? null,
           type: row.type ?? null,
+          trainer: row.trainer === true,
           source: row.source ?? null,
         }));
     }

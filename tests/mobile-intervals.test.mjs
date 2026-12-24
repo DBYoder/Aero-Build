@@ -76,13 +76,13 @@ test("wellness of the days before, for what is normal", async () => {
 
 test("activities", async () => {
   const { call, sent } = client([
-    { id: 7, start_date_local: "2026-12-14T18:00:00", start_date: "2026-12-14T23:00:00Z", type: "VirtualRide", icu_training_load: 61, moving_time: 3600, icu_rpe: 6, icu_intensity: 74.2, notes: "private" },
+    { id: 7, start_date_local: "2026-12-14T18:00:00", start_date: "2026-12-14T23:00:00Z", type: "VirtualRide", trainer: true, icu_training_load: 61, moving_time: 3600, icu_rpe: 6, icu_intensity: 74.2, notes: "private" },
     { id: "i8", start_date_local: "2026-12-15T07:00:00", name: "Commute" },
     { id: 9 },
   ]);
   assert.deepEqual(await call("activities", { key: "k", from: "2026-09-23", day: "2026-12-21" }), [
-    { id: "7", day: "2026-12-14", start: "2026-12-14T23:00:00Z", name: "VirtualRide", tss: 61, seconds: 3600, rpe: 6, intensity: 74.2, type: "VirtualRide", source: null },
-    { id: "i8", day: "2026-12-15", start: "2026-12-15T07:00:00", name: "Commute", tss: null, seconds: null, rpe: null, intensity: null, type: null, source: null },
+    { id: "7", day: "2026-12-14", start: "2026-12-14T23:00:00Z", name: "VirtualRide", tss: 61, seconds: 3600, rpe: 6, intensity: 74.2, type: "VirtualRide", trainer: true, source: null },
+    { id: "i8", day: "2026-12-15", start: "2026-12-15T07:00:00", name: "Commute", tss: null, seconds: null, rpe: null, intensity: null, type: null, trainer: false, source: null },
   ]);
   assert.equal(sent[0].url, ICU + "/activities?oldest=2026-09-23&newest=2026-12-21");
 });
