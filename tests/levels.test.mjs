@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN } from "../builtin.mjs";
-import { difficulty, intervalEffort, kindOf, PROGRESS, riddenLevel } from "../levels.mjs";
+import { difficulty, EFFORTS, feltEasy, intervalEffort, kindOf, PROGRESS, riddenLevel, USUAL_EFFORT } from "../levels.mjs";
 import { defaultProgressionLevels, evaluatePostRideAdaptation, LEVEL_RULES, recountLevels } from "../planner.mjs";
 import { fitWorkout, rideSummary, workout } from "../training.mjs";
 
@@ -140,4 +140,14 @@ test("Levels are counted again from every ride", () => {
   // What can't be read doesn't count.
   const odd = [{ log: rides[0].log }, { log: rides[0].log, workout: {} }, { log: { ...rides[0].log, avgWatts: null }, workout: threshold }];
   assert.deepEqual(recountLevels(inflated, odd).progressionLevels, defaultProgressionLevels(250, 75));
+});
+
+test("the answer that is there from the start changes no level", () => {
+  assert.equal(new Map(EFFORTS).get(USUAL_EFFORT), "Moderate");
+  for (const kind of Object.keys(PROGRESS)) {
+    assert.equal(feltEasy({ kind, rpe: USUAL_EFFORT }), false, kind);
+    assert.equal(feltEasy({ kind, rpe: EFFORTS[0][0] }), true, kind);
+  }
+  assert.deepEqual(after(4.6, { rpe: USUAL_EFFORT }), after(4.6, { rpe: undefined }));
+  assert.ok(after(4.6, { rpe: EFFORTS[0][0] }).level > after(4.6, { rpe: USUAL_EFFORT }).level);
 });

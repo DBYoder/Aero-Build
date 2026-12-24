@@ -521,6 +521,11 @@ html[data-android] .aero-quick > :last-child {
 .ride-status-live {
   color: #6ee7b7;
 }
+.ride-status-live > span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ride-power {
   grid-area: power;
 }

@@ -252,6 +252,31 @@
 }
 
 /* The menu on the left */
+.desk[data-full] main {
+  padding-top: 48px;
+}
+.window-buttons {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+}
+.window-buttons button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 38px;
+  color: var(--soft);
+}
+.window-buttons button:hover {
+  background: #262b32;
+  color: var(--text);
+}
+.window-buttons button:last-child:hover {
+  background: #be123c;
+  color: #fff;
+}
 .desk .side {
   position: sticky;
   top: 0;
@@ -1278,8 +1303,16 @@
   letter-spacing: 0;
 }
 .ride-box em {
-  display: block;
+  flex: none;
   font-style: normal;
+}
+/* One line each, so that changing numbers never move the chart. */
+.ride-box :is(.line, .line .grow, .under, .text-btn) {
+  min-height: 1.5em;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ride-box .text-btn {
   font-variant-numeric: tabular-nums;
@@ -1316,8 +1349,11 @@
   min-height: 0;
 }
 .ride-plot > p {
+  overflow: hidden;
   color: var(--soft);
   font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ride-plot b {
   color: var(--text);

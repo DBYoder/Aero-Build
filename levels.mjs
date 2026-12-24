@@ -164,6 +164,17 @@ const FEELS = { endurance: [1, 8], tempo: [2, 8], sweet: [4, 8] };
 const [EASY, LIMIT] = [4, 9];
 /** Whether the rider could have done more, from the log of a ride with its kind. */
 export const feltEasy = ({ kind, rpe }) => (Number(rpe) || 6) <= (FEELS[kind]?.[0] ?? EASY);
+/** What the rider answers after a ride (RPE), and the answer until they choose. That one
+ * must not say anything about their level. */
+export const EFFORTS = [
+  [1, "Very easy"],
+  [2, "Easy"],
+  [5, "Moderate"],
+  [7, "Hard"],
+  [8, "Very hard"],
+  [10, "All out"],
+];
+export const USUAL_EFFORT = 5;
 /** Reasons that say nothing about a rider's level. */
 const EXCUSES = ["sleep", "nutrition", "illness", "time", "hardware"];
 const MOST = 1; // The most that one ride changes.

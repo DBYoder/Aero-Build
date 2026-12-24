@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { version } from "./package.json";
 import { usePadNavigation } from "./usePadNavigation";
-import { onDay, SideMenu, title, useRemembered } from "./Desk.jsx";
+import { onDay, SideMenu, title, useRemembered, WindowButtons } from "./Desk.jsx";
 import DeskCalendar, { weekOf } from "./DeskCalendar.jsx";
 import DeskDevices from "./DeskDevices.jsx";
 import { RideCompleteDialog, ScheduleDialog } from "./DeskDialogs.jsx";
@@ -29,7 +29,7 @@ import PlanChange, { planQuestion } from "./PlanChange.jsx";
 import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
-import { levelsLost } from "./levels.mjs";
+import { levelsLost, USUAL_EFFORT } from "./levels.mjs";
 import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
 import { nameOf, sameRide } from "./outside.mjs";
 import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
@@ -261,8 +261,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   // Active Live Workout Session & Post-Ride RPE Modal
   const [activeWorkoutSession, setActiveWorkoutSession] = useState(null);
   const [rpeSummary, setRpeSummary] = useState(null);
-  useBack(!!rpeSummary, () => showToast("Save or discard the ride first"));
-  const [selectedRpe, setSelectedRpe] = useState(6);
+  const [selectedRpe, setSelectedRpe] = useState(USUAL_EFFORT);
   const [failureCause, setFailureCause] = useState("");
   const [applyRampFtp, setApplyRampFtp] = useState(false);
   const [importedFtp, setImportedFtp] = useState(null);
@@ -847,6 +846,18 @@ function AeroTrainerApp({ notice, onRestore }) {
   }
   const savePending = () =>
     finishRide(rideSummary({ ...pending, ftp: pending.ftp ?? profile.ftp }));
+  /** Closed without an answer: the ride waits on Today. */
+  async function closeRide() {
+    if (saving) return;
+    try {
+      setPending(await recordings("get", "pending"));
+      setRpeSummary(null);
+      setActiveTab("today");
+      showToast("Your ride is on Today. Save it there.");
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
   async function discardPending() {
     if (!confirm(android ? "Discard this ride?" : "Discard this interrupted ride?")) return;
     await recordings("delete", "pending");
@@ -962,7 +973,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       setRpeSummary(null);
       if (android) setActiveTab("profile");
       else openCalendar({ view: "rides" });
-      setSelectedRpe(6);
+      setSelectedRpe(USUAL_EFFORT);
       setFailureCause("");
       setApplyRampFtp(false);
       const fitNote = android ? "" : savedLog.fitFilename ? ` • FIT: ${savedLog.fitFilename}` : " • The FIT file could not be saved. Use Save FIT in Calendar.";
@@ -1225,7 +1236,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </>
               }
             >
-              <b>Unfinished ride</b> · {title(pending.workout)}, {formatTime(pending.samples.length)}
+              <b>{pendingUnfinished ? "Unfinished ride" : "Unsaved ride"}</b> · {title(pending.workout)}, {formatTime(pending.samples.length)}
             </Notice>
           )}
           {!profile.saved && !planned?.isRampTest && (
@@ -1465,7 +1476,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       setAddTo(key);
     };
     return (
-      <div className="desk app">
+      <div className="desk app" data-full={hw.desktop.full || undefined}>
+        {hw.desktop.full && <WindowButtons />}
         <SideMenu
           active={activeTab}
           name={profile.name}
@@ -1635,6 +1647,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             uploads={canUpload && profile.autoUploadIntervals !== false}
             onSave={handleSaveRpe}
             onDiscard={discardRide}
+            onClose={closeRide}
           />
         )}
         {bankedScreen}
@@ -1894,6 +1907,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           uploads={!!intervalsApiKey && profile.autoUploadIntervals !== false}
           onSave={handleSaveRpe}
           onDiscard={discardRide}
+          onClose={closeRide}
         />
       )}
       {sheet === "account" && <AccountSheet onClose={() => setSheet("")} />}

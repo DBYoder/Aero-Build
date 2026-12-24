@@ -433,7 +433,7 @@ try {
   await survey.getByRole("button", { name: "Tired" }).click();
   await shot("tired");
   await survey.getByRole("button", { name: /^Ride at 90%/ }).click();
-  await waitText("Waiting for power");
+  await waitText("No power yet");
   await waitText("90%");
   await key("Q");
   await click("Exit workout");
@@ -750,7 +750,7 @@ try {
   await open("today");
   await click("Start ride");
   await survey.getByRole("button", { name: "Great" }).click();
-  await waitText("Waiting for power");
+  await waitText("No power yet");
   lateProfile.resolve();
   await waitText("FTP 235W");
   assert.equal((await savedRider()).ftp, 235);
@@ -959,7 +959,7 @@ try {
   state.watts = null;
   await waitText("Power signal lost");
   await clickWait(w, "Resume");
-  await waitText("Waiting for power");
+  await waitText("No power yet");
   assert.equal(calls.at(-1), null);
   assert.equal(starts.length, 2);
   const paused = calls.length;
@@ -1001,7 +1001,14 @@ try {
   await click("End ride");
   await click("Confirm end");
   await shot("space-ride-complete");
+  // Closed without an answer, the ride waits on Today.
+  const answers = w.getByRole("group", { name: "How hard was it?" }).getByRole("button");
+  assert.deepEqual(await answers.allInnerTexts(), ["Very easy", "Easy", "Moderate", "Hard", "Very hard", "All out"]);
+  assert.equal(await answers.and(w.locator("[aria-pressed=true]")).innerText(), "Moderate");
+  await w.getByRole("dialog", { name: "Ride complete" }).getByRole("button", { name: "Close" }).click();
+  await waitText("Unfinished ride");
   await click("Save ride");
+  await w.getByRole("dialog", { name: "Ride complete" }).getByRole("button", { name: "Save ride" }).click();
   await w.getByRole("dialog", { name: "Ride banked" }).waitFor();
   await shot("space-banked");
   await click("Go to ship");
@@ -1188,7 +1195,7 @@ try {
     return day;
   });
   await w.reload();
-  await waitText("Unfinished ride");
+  await waitText("Unsaved ride");
   assert.equal(await w.getByText("Resume paused").count(), 0);
   await typeKey();
   let attempts = 0;

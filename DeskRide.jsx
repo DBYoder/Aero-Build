@@ -55,14 +55,10 @@ export default function DeskRide({
   const { route } = s;
   const measured = requiredMetric(route) === "watts";
   const meter = meterNames[route.watts];
-  const trainer =
-    s.target == null
-      ? ""
-      : route.mode === "match"
-        ? `Trainer ${s.target} W, ${s.matchPhase || "settling"}`
-        : route.mode === "erg" && meter
-          ? `Trainer ${s.target} W`
-          : "";
+  const match = route.mode === "match";
+  const trainer = s.target == null ? "" : `Trainer ${s.target} W` + (match ? `, ${s.matchPhase || "settling"}` : "");
+  // Every row stays, also while it is empty. Otherwise the numbers would move the chart.
+  const second = measured && (match || (route.mode === "erg" && !!meter));
   const hrZone = s.hr != null && profile.maxHr ? Math.round((s.hr / profile.maxHr) * 100) + "% of max" : "";
   const waiting = route.rpm !== "auto" && !s.sources.rpm;
   const soon = ride.isPlaying && blockRemaining <= 10 && nextBlock;
@@ -128,19 +124,19 @@ export default function DeskRide({
               {ride.isPlaying && <i style={{ left: lock.pos + "%", background: lock.color }} />}
             </span>
             <span className="line">
-              <span className="grow">
-                Target {targetWatts} W
-                {watts == null ? (
-                  <em>{measured ? "Waiting for power" : "Free ride"}</em>
-                ) : (
-                  ride.isPlaying && <em style={{ color: lock.color }}>
-                    {lock.text}
-                    {meter && ride.tenSecondPower != null && ` · 10 s ${ride.tenSecondPower} W`}
-                  </em>
-                )}
-              </span>
-              {trainer && <small>{trainer}</small>}
+              <span className="grow">Target {targetWatts} W</span>
+              {watts == null ? (
+                <em>{measured ? "No power yet" : "Free ride"}</em>
+              ) : (
+                ride.isPlaying && <em style={{ color: lock.color }}>{lock.text}</em>
+              )}
             </span>
+            {second && (
+              <span className="line" title={trainer}>
+                <span className="grow">{trainer || "\u00a0"}</span>
+                {meter && ride.tenSecondPower != null && <em>10 s: {ride.tenSecondPower} W</em>}
+              </span>
+            )}
           </Box>
           <Box
             label="Heart rate"

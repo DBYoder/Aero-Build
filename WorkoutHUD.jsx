@@ -219,8 +219,7 @@ export default function WorkoutHUD({
           8,
           Math.min(92, 50 + (diffW / Math.max(30, targetWatts * 0.2)) * 40),
         );
-  const lockText =
-    (diffW >= 0 ? "+" : "−") + Math.abs(diffW) + " W, " + (diffPct <= 0.03 ? "on target" : diffW > 0 ? "over" : "under");
+  const lockText = (diffW >= 0 ? "+" : "−") + Math.abs(diffW) + " W";
   const activeZone = ZONES[currentBlock?.zone] || ZONES[4];
   // Android's back button never leaves a running ride. It pauses, which
   // releases the trainer, and offers to end the ride.

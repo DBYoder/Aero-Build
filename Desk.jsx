@@ -1,7 +1,7 @@
 // What the desktop screens share: the menu, the page head, small menus that open
 // from a button, charts without an axis, and the names of workouts.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Sun, TrendingUp, X, Zap } from "lucide-react";
+import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Minimize2, Sun, TrendingUp, X, Zap } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { Art } from "./space/Art.jsx";
@@ -106,6 +106,18 @@ export function SideMenu({ active, onSelect, name, children }) {
     </aside>
   );
 }
+
+/** For full screen, where the window has no buttons of its own. */
+export const WindowButtons = () => (
+  <div className="window-buttons">
+    <button type="button" aria-label="Leave full screen" title="Leave full screen" onClick={() => window.aero.screen("workout")}>
+      <Minimize2 size={17} />
+    </button>
+    <button type="button" aria-label="Close Aero" title="Close Aero" onClick={() => window.aero.close()}>
+      <X size={19} />
+    </button>
+  </div>
+);
 
 export const Head = ({ title, children }) => (
   <header className="head">
@@ -270,13 +282,15 @@ export const Numbers = ({ rows, large }) => (
 /** A question over the page. Without onClose it needs an answer. */
 export function Dialog({ label, onClose, children }) {
   const panel = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useBack(!!onClose, onClose);
   useEffect(() => {
     const from = document.activeElement;
     panel.current.focus({ preventScroll: true });
     if (!onClose) return;
     // An open list of a menu in here takes the key first.
-    const key = (e) => e.key === "Escape" && !e.target.matches?.("option") && onClose();
+    const key = (e) => e.key === "Escape" && !e.target.matches?.("option") && close.current();
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);

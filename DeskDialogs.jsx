@@ -4,9 +4,10 @@ import { Dialog, longDay, Numbers, onDay, shortDay, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { doubtReason } from "./ftp.mjs";
 import { DateRow, Row, Switch } from "./Menu.jsx";
-import { causes, efforts } from "./MobileDialogs.jsx";
+import { causes } from "./MobileDialogs.jsx";
 import { RideReview, useRecording } from "./RideReview.jsx";
 import { feltText } from "./StartSurvey.jsx";
+import { EFFORTS } from "./levels.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -60,6 +61,7 @@ export function RideCompleteDialog({
   uploads,
   onSave,
   onDiscard,
+  onClose,
 }) {
   const test = ride.workout.isRampTest;
   const picks = (label, options, value, onPick) => (
@@ -73,7 +75,7 @@ export function RideCompleteDialog({
     </div>
   );
   return (
-    <Dialog label="Ride complete">
+    <Dialog label="Ride complete" onClose={onClose}>
       <p className="sub">{title(ride.workout)}</p>
       <RideReview ride={ride} />
       <Numbers
@@ -85,7 +87,7 @@ export function RideCompleteDialog({
           [rideKcal(ride.avgWatts, ride.elapsedSec), "kcal"],
         ]}
       />
-      {picks("How hard was it?", efforts, effort, setEffort)}
+      {picks("How hard was it?", EFFORTS, effort, setEffort)}
       {!test && picks("Anything wrong?", causes, cause, (id) => setCause(cause === id ? "" : id))}
       {test && (
         <div className="menu-rows">
