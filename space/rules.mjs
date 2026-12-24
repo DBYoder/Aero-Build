@@ -1,13 +1,15 @@
 // The rules of the space game. Nothing here knows about screens or storage.
 //
 // Everything that happens is one entry in a log book: a ride that was paid, a full
-// week, a supply crate, a stop that was reached, a part that was built or upgraded.
-// Entries are only ever added, and what the rider has is their sum. So two devices can both add
-// some while they are offline, and nothing is lost or counted twice.
+// week, a supply crate, a stop that was reached, a star that was chosen, a part that was
+// built or upgraded. Entries are only ever added, and what the rider has is their sum. So
+// two devices can both add some while they are offline, and nothing is lost or counted twice.
 //
 // Training comes first. Harder riding never pays more, more rides than the plan has pay
 // no crystal, and an easy week pays as much as any other. docs/space-game.md has more.
 import { dayKey, targetPower, zone } from "../training.mjs";
+import { share, WHOLE } from "./atlas.mjs";
+import { LENGTHS, STARS } from "./stars.mjs";
 
 const DAY = 86400000;
 
@@ -15,8 +17,9 @@ export const RESOURCES = ["fuel", "alloy", "crystal"];
 
 /** In the order in which they are drawn: part 0 is bit 1 of a ship's picture. `perk` says
  * what a part does, and `up` writes its numbers. */
+const VOYAGE = 3;
 export const PARTS = [
-  { id: "engine", name: "Engine", perk: (up) => `Fly ${up(10)}% further per ride` },
+  { id: "engine", name: "Engine", perk: (up, beyond) => (beyond ? `Voyages go ${up(VOYAGE)}% faster` : `Fly ${up(10)}% further per ride`) },
   { id: "tanks", name: "Tanks", perk: (up) => `${up(10)}% more fuel from rides` },
   { id: "power", name: "Power", perk: (up) => `${up(10)}% more alloy from rides` },
   { id: "habitat", name: "Habitat", perk: (up) => `Full weeks pay ${up(15)}% more` },
@@ -37,9 +40,10 @@ export const LEVELS = [
 const SHARE = 0.15;
 /** How many new parts a part of this level is worth. */
 const worth = (level) => (level ? 1 + 0.2 * (level - 1) : 0);
-/** What a part does at a level, or what changes from there to the `next` one. */
-export const perk = (part, level, next) =>
-  PARTS[part].perk((n) => [level, next].filter(Boolean).map((l) => Math.round(n * worth(l))).join(" → "));
+/** What a part does at a level, or what changes from there to the `next` one. `beyond`
+ * is after Alpha Centauri. */
+export const perk = (part, level, next, beyond) =>
+  PARTS[part].perk((n) => [level, next].filter(Boolean).map((l) => +(n * worth(l)).toFixed(n < 5 ? 1 : 0)).join(" → "), beyond);
 
 /** What the parts of the first ship cost, as [alloy, crystal]. */
 const PRICES = [
@@ -262,6 +266,7 @@ export function settle(book, { rides, plans, planMeta, now = Date.now(), today =
     if (!at) break;
     add("stop-" + stop.id, { at, alloy: stop.alloy, crystal: stop.crystal });
   }
+  for (const star of voyages(all)?.due ?? []) add("stop-" + star.id, { at: star.due, alloy: star.alloy, crystal: star.crystal });
   return added;
 }
 
@@ -292,6 +297,56 @@ function arrival(book, at, now = Infinity) {
   }
   return null;
 }
+
+/** The voyages of a rider who has reached Alpha Centauri, or null. The rider chooses a
+ * star, and only planned rides fly there: all of a week's rides together are one week of
+ * the way, however long or hard they are. They count from Alpha Centauri on, also while no
+ * star is chosen, so nothing is lost by waiting. */
+export function voyages(book, now = Date.now()) {
+  const from = book["stop-centauri"]?.at;
+  if (!from) return null;
+  const pace = (when) => 1 + (VOYAGE / 100) * power(book, 0, when);
+  let flown = 0;
+  const steps = entries(book, "ride")
+    .filter((ride) => ride.at >= from)
+    .sort((a, b) => a.at - b.at)
+    .map((ride) => [ride.at, (flown += share(ride) * pace(ride.at))]);
+  // Two devices without a connection can each have chosen a star. The ship flies to both.
+  const chosen = STARS.filter((star) => book["voyage-" + star.id])
+    .map((star) => ({ ...star, from: book["voyage-" + star.id].at }))
+    .sort((a, b) => a.from - b.from || (a.id < b.id ? -1 : 1));
+  let ends = 0;
+  const way = chosen.map((star) => {
+    const start = ends;
+    ends += star.weeks * WHOLE;
+    // As in the atlas, a little less is enough.
+    const there = steps.find(([, far]) => far > ends - 0.01);
+    const part = Math.min(1, Math.max(0, flown - start) / (ends - start));
+    return {
+      ...star,
+      part,
+      /** Full weeks that are left. */
+      left: Math.max(1, Math.ceil(((1 - part) * star.weeks) / pace(now) - 1e-6)),
+      /** When the ship gets there, or null. The rider can choose after the rides. */
+      due: there ? Math.max(there[0], star.from) : null,
+      at: book["stop-" + star.id]?.at ?? null,
+    };
+  });
+  const next = way.find((star) => !star.at) ?? null;
+  return {
+    reached: way.filter((star) => star.at),
+    next,
+    due: way.filter((star) => star.due && !star.at),
+    /** Flown already for the star that the rider chooses now, in full weeks. */
+    ahead: next ? 0 : Math.max(0, flown - ends) / WHOLE,
+    /** The next star of each length, to choose from. */
+    choice: next ? [] : LENGTHS.flatMap((weeks) => STARS.find((star) => star.weeks === weeks && !book["voyage-" + star.id]) ?? []),
+  };
+}
+
+/** The entry for a voyage to a star. */
+export const depart = (book, id, now = Date.now()) =>
+  voyages(book)?.choice.some((star) => star.id === id) ? { ["voyage-" + id]: { at: now } } : {};
 
 /** What the screens show. */
 export function shipState(book, now = Date.now()) {
@@ -325,6 +380,8 @@ export function shipState(book, now = Date.now()) {
     progress: next ? Math.max(0, (far - last.at) / (next.at - last.at)) : 1,
     /** Days to the next stop at the pace of the last two weeks. Null: it waits for a ride. */
     days: !next ? 0 : sure ? Math.max(1, Math.ceil((sure - now) / DAY)) : pace > 0 ? Math.max(1, Math.ceil((next.at - far) / pace)) : null,
+    /** After Alpha Centauri. Null until then. */
+    beyond: voyages(book, now),
     flying: burns(book).some((e) => e.at <= now && burnt(e, now) < 1),
   };
 }

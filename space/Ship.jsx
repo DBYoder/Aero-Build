@@ -6,7 +6,8 @@ import { Art, artSize, Blocks, count, Find, SHIP_SIZE, ShipArt } from "./Art.jsx
 import { atlas, FINDS, scanned } from "./atlas.mjs";
 import { SETS } from "./finds.mjs";
 import { patches } from "./patches.mjs";
-import { blocked, LEVELS, PARTS, perk, price, shipState, SHIPS, STOPS, weekState } from "./rules.mjs";
+import { blocked, LEVELS, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
+import { STARS } from "./stars.mjs";
 import "./space.css";
 
 export const the = (stop) => (["moon", "belt", "oort"].includes(stop.id) ? "the " : "") + stop.name;
@@ -31,11 +32,16 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const sky = useMemo(() => atlas(book), [book]);
   const aside = {
     ship: "Level " + state.level,
-    trip: `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
+    trip: state.beyond ? `${state.beyond.reached.length} of ${STARS.length} stars` : `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
     atlas: `${sky.found.length} of ${FINDS.length}`,
     stores: "",
     patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
   };
+  function open(id) {
+    haptic();
+    setPage(id);
+    window.scrollTo(0, 0);
+  }
   const tabs = (
     <nav className="sp-tabs" aria-label="Ship">
       {PAGES.map(([id, name]) => (
@@ -43,13 +49,10 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
           key={id}
           type="button"
           aria-current={page === id ? "page" : undefined}
-          onClick={() => {
-            haptic();
-            setPage(id);
-            window.scrollTo(0, 0);
-          }}
+          onClick={() => open(id)}
         >
           {name}
+          {id === "trip" && !!state.beyond?.choice.length && <i className="sp-ready" />}
         </button>
       ))}
     </nav>
@@ -62,7 +65,10 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
         <span className="sp-num">{aside[page]}</span>
       </header>
       {android && tabs}
-      {page === "ship" && <Yard state={state} onBuild={space.build} />}
+      {page === "ship" && <Yard state={state} onBuild={space.build} onTrip={() => open("trip")} />}
+      {page === "trip" && state.beyond && (
+        <Voyage beyond={state.beyond} flying={flying(state)} planned={planWeeks(planMeta, today)} onDepart={space.depart} />
+      )}
       {page === "trip" && <Trip state={state} book={book} />}
       {page === "atlas" && <Atlas sky={sky} />}
       {page === "stores" && (
@@ -102,15 +108,36 @@ export function useScale(stage, below = 0) {
   return size;
 }
 
-/** How long it takes to the next stop. */
-export function Eta({ state }) {
-  const { next, days } = state;
+/** The drawing of what lies ahead. */
+export const ahead = ({ next, beyond, last }) => (beyond?.next ? "star-" + beyond.next.id : (next ?? last).id);
+/** The ship on the map: the newest one. */
+const flying = (state) => SHIPS[state.ships.findLastIndex((ship) => ship.open)].id;
+
+/** How long it takes to the next stop or star. `onTrip` opens the page to choose one. */
+export function Eta({ state, onTrip }) {
+  const { next, days, beyond } = state;
+  if (beyond?.choice.length && onTrip)
+    return (
+      <button type="button" className="sp-eta" onClick={onTrip}>
+        <b className="sp-num">Where to?</b>
+        <span>
+          Choose your next star <ChevronRight size={14} />
+        </span>
+      </button>
+    );
   return (
     <p className="sp-eta">
-      {!next ? (
+      {beyond?.next ? (
+        <>
+          <b className="sp-num">{beyond.next.left}</b>
+          <span>
+            {beyond.next.left === 1 ? "week" : "weeks"} to {beyond.next.name}
+          </span>
+        </>
+      ) : !next ? (
         <>
           <b className="sp-num">You made it</b>
-          <span>{state.last.name}</span>
+          <span>{(beyond?.reached.at(-1) ?? state.last).name}</span>
         </>
       ) : days == null ? (
         <>
@@ -129,7 +156,7 @@ export function Eta({ state }) {
   );
 }
 
-function Yard({ state, onBuild }) {
+function Yard({ state, onBuild, onTrip }) {
   const current = state.ships.findLastIndex((ship) => ship.open);
   const [at, setAt] = useState(current);
   const ship = state.ships[at];
@@ -155,7 +182,6 @@ function Yard({ state, onBuild }) {
     setPreview(false);
     setSpark("");
   };
-  const { next } = state;
   return (
     <div className="sp-yard">
       <div className="sp-has">
@@ -164,7 +190,7 @@ function Yard({ state, onBuild }) {
         ))}
       </div>
       <div className="sp-stage" ref={stage}>
-        {next && <Art name={next.id} size={2} className="sp-ahead" />}
+        {(state.next || state.beyond?.next) && <Art name={ahead(state)} size={2} className="sp-ahead" />}
         {!!size && (
           <div className={"sp-hull" + (ship.open ? "" : " sp-dark")}>
             <ShipArt
@@ -179,7 +205,7 @@ function Yard({ state, onBuild }) {
             {spark && <Art name={spark} size={spark === "build" ? 4 : 3} className="sp-spark" />}
           </div>
         )}
-        <Eta state={state} />
+        <Eta state={state} onTrip={onTrip} />
         <div className="sp-switch">
           <button type="button" aria-label="Previous ship" onClick={move(-1)}>
             <ChevronLeft size={22} />
@@ -224,7 +250,7 @@ function Yard({ state, onBuild }) {
             <h2>{SHIPS[at].parts[part]}</h2>
             {level > 0 && <span>{why === "built" ? "Built" : `Level ${level} of ${LEVELS.length}`}</span>}
           </div>
-          <p>{perk(part, level || 1, level && (why === "" || why === "short") ? level + 1 : 0)}</p>
+          <p>{perk(part, level || 1, level && (why === "" || why === "short") ? level + 1 : 0, state.beyond)}</p>
           {why === "built" && <p className="sp-lock">Finish the ship to upgrade it</p>}
           {why === "best" && <p className="sp-lock">{LEVELS.at(-1).name}, the best there is</p>}
           {why === "locked" && <p className="sp-lock">Finish the {SHIPS[at - 1].name} first</p>}
@@ -287,6 +313,114 @@ function nameAt([left, top, side], [width, height]) {
   }[side];
 }
 
+const Reward = ({ of }) => (
+  <>
+    <Amount name="alloy" value={of.alloy} label="alloy on arrival" />
+    <Amount name="crystal" value={of.crystal} label="crystal on arrival" />
+  </>
+);
+
+/** How many weeks the plan still has. */
+function planWeeks(planMeta, today) {
+  const last = Object.keys(planMeta?.dayMeta ?? {}).sort().at(-1);
+  return last > today ? Math.round((new Date(last) - new Date(today)) / 604800000) : 0;
+}
+
+/** After Alpha Centauri: the way to the next star, or three to choose from. Below them are
+ * the stars that the rider has reached, the latest one first. */
+function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onDepart }) {
+  const [picked, setPicked] = useState(null);
+  const from = reached.at(-1);
+  // The one that takes about as long as the plan.
+  const off = (star) => Math.abs(star.weeks - planned);
+  const fits = planned >= 6 && choice.length ? choice.reduce((best, star) => (off(star) < off(best) ? star : best)) : null;
+  const chosen = choice.find((star) => star.id === picked) ?? fits ?? choice[0];
+  const away = (star) => `${star.lightYears} light-years from home`;
+  return (
+    <div className="sp-page sp-voyage">
+      {next && (
+        <section className="sp-card">
+          <div className="sp-way" style={{ "--part": next.part }}>
+            <Art name={from ? "star-" + from.id : "centauri"} size={from ? 1 : 0.7} label={from?.name ?? "Alpha Centauri"} />
+            <span className="sp-line-ahead">
+              <Art name={flying} size={2} label="Your ship" />
+            </span>
+            <Art name={"star-" + next.id} label={next.name} />
+          </div>
+          <div className="sp-line">
+            <h2>{next.name}</h2>
+            <span className="sp-num">
+              {next.left} {next.left === 1 ? "week" : "weeks"} left
+            </span>
+          </div>
+          <Blocks part={next.part} of={next.weeks} label={`${Math.floor(next.part * 100)}%`} />
+          <p>
+            {next.fact} {away(next)}.
+          </p>
+          <div className="sp-has">
+            <span>Reward</span>
+            <Reward of={next} />
+          </div>
+        </section>
+      )}
+      {!!choice.length && (
+        <section className="sp-choose">
+          <h2>Choose your next star</h2>
+          <p>Full weeks fly you there.{ahead >= 0.1 && ` You’ve flown ${ahead.toFixed(1)} already.`}</p>
+          <div role="radiogroup" aria-label="Your next star">
+            {choice.map((star) => (
+              <button key={star.id} type="button" role="radio" aria-checked={star === chosen} onClick={() => (haptic(), setPicked(star.id))}>
+                <Art name={"star-" + star.id} />
+                <span>
+                  <b>{star.name}</b>
+                  <strong>
+                    {star.weeks} weeks{star === fits && <em>Fits your plan</em>}
+                  </strong>
+                  <span>{star.fact}</span>
+                </span>
+                <span className="sp-has">
+                  <Reward of={star} />
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="sp-main"
+            onClick={() => {
+              if (onDepart(chosen.id)) haptic("confirm");
+              window.scrollTo(0, 0);
+            }}
+          >
+            Fly to {chosen.name}
+          </button>
+        </section>
+      )}
+      {!next && !choice.length && (
+        <section className="sp-card">
+          <h2>You’ve been to every star</h2>
+        </section>
+      )}
+      {!!reached.length && (
+        <ul className="sp-reached" aria-label="Stars you reached">
+          {reached.toReversed().map((star) => (
+            <li key={star.id}>
+              <Art name={"star-" + star.id} />
+              <div>
+                <h2>{star.name}</h2>
+                <p>{star.fact}</p>
+                <small>
+                  {shortDate(star.at)} · {away(star)}
+                </small>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Trip({ state, book }) {
   const { last, next, days, progress } = state;
   const path = (stops) => stops.map((stop) => MAP[stop.id].slice(0, 2).join()).join(" ");
@@ -298,29 +432,22 @@ function Trip({ state, book }) {
   const part = from + (state.far ? more * progress : 0);
   const here = [x + (toX - x) * part, y + (toY - y) * part];
   const turn = (Math.atan2(toX - x, y - toY) * 180) / Math.PI - 22.6;
-  const flying = SHIPS[state.ships.findLastIndex((ship) => ship.open)];
   const map = useRef(null);
   useEffect(() => {
+    if (!next) return;
     const top = map.current.getBoundingClientRect().top + here[1];
     if (top > window.innerHeight - 160) window.scrollTo(0, top - window.innerHeight / 2);
   }, []);
   return (
     <>
-      <div className="sp-has sp-next">
-        {next ? (
-          <>
-            <span>{next.alloy > 0 ? "Reward at " + the(next) : next.name}</span>
-            {next.alloy > 0 && (
-              <>
-                <Amount name="alloy" value={next.alloy} label="alloy on arrival" />
-                <Amount name="crystal" value={next.crystal} label="crystal on arrival" />
-              </>
-            )}
-          </>
-        ) : (
-          <span>You made it</span>
-        )}
-      </div>
+      {next ? (
+        <div className="sp-has sp-next">
+          <span>{next.alloy > 0 ? "Reward at " + the(next) : next.name}</span>
+          {next.alloy > 0 && <Reward of={next} />}
+        </div>
+      ) : (
+        <h2 className="sp-first">The first trip</h2>
+      )}
       <div className="sp-sky">
         <div className="sp-map" ref={map} style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}>
           <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} aria-hidden="true" shapeRendering="crispEdges">
@@ -353,7 +480,7 @@ function Trip({ state, book }) {
           })}
           {next && (
             <span className="sp-stop" style={{ left: here[0], top: here[1] }}>
-              <Art name={flying.id} size={2} label="Your ship" style={{ transform: `rotate(${turn}deg)` }} />
+              <Art name={flying(state)} size={2} label="Your ship" style={{ transform: `rotate(${turn}deg)` }} />
             </span>
           )}
         </div>
@@ -384,7 +511,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
         <span className="sp-num">{count(state.has[name])}</span>
         {aim && <span>{aim}</span>}
       </div>
-      <Blocks part={part} tone={name} />
+      {part != null && <Blocks part={part} tone={name} />}
     </section>
   );
   const last = logs.find((log) => book["ride-" + log.id]);
@@ -396,7 +523,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
         "fuel",
         "Fuel",
         "Easy riding, zones 1 and 2",
-        state.progress,
+        state.next && state.progress,
         state.next ? `${Math.floor(state.progress * 100)}% to ${the(state.next)}` : "",
       )}
       {store("alloy", "Alloy", "Harder riding, zone 3 and up", goal ? state.has.alloy / goal.cost.alloy : 1, goal && "of " + count(goal.cost.alloy))}
@@ -552,6 +679,8 @@ export function RideBanked({ log, added, note, week, book, onShip, onDetails }) 
   const bonus = Object.entries(added).find(([id]) => id.startsWith("week-"))?.[1];
   const crate = Object.entries(added).find(([id]) => id.startsWith("crate-"))?.[1];
   const arrived = STOPS.filter((stop) => added["stop-" + stop.id]);
+  const beyond = useMemo(() => voyages({ ...book, ...added }), [book, added]);
+  const stars = STARS.filter((star) => added["stop-" + star.id]);
   const row = (name, title, note) => (
     <div className="sp-pay">
       <span className="sp-picked">
@@ -582,6 +711,7 @@ export function RideBanked({ log, added, note, week, book, onShip, onDetails }) 
           <Art name="pedaling" size={3} className="sp-loop" />
         </div>
         <div>
+          {stars.map((star) => extra(<Art name={"star-" + star.id} size={0.5} />, "Reached " + star.name, star))}
           {scan.news.map((find) => (
             <div className="sp-extra sp-found" key={find.id}>
               <Find id={find.id} size={1.5} />
@@ -604,6 +734,17 @@ export function RideBanked({ log, added, note, week, book, onShip, onDetails }) 
           {bonus && extra(<Art name="cheering" />, bonus.easy ? "Easy week done" : "Full week", bonus)}
           {crate && extra(<Art name="crate" />, "Supply crate", crate)}
           {arrived.map((stop) => extra(<Art name={stop.id} size={0.4} />, "Reached " + the(stop), stop))}
+          {beyond?.next && ride.crystal > 0 && (
+            <div className="sp-extra sp-scanned">
+              <h2>To {beyond.next.name}</h2>
+              <Blocks part={beyond.next.part} of={12} label={`${Math.floor(beyond.next.part * 100)}%`} />
+            </div>
+          )}
+          {!!beyond?.choice.length && (
+            <div className="sp-extra">
+              <h2>Next: choose a star on the Trip page</h2>
+            </div>
+          )}
           {!scan.news.length && !scan.all && ride.crystal > 0 && (
             <div className="sp-extra sp-scanned">
               <h2>Next find</h2>

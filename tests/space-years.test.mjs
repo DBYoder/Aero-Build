@@ -16,9 +16,10 @@ for (const [name, rides] of Object.entries(RIDERS))
       assert.ok(last > YEARS - WAIT, `the last new thing comes in week ${last}`);
     });
 
-test("The big things keep coming too: ships, parts, upgrades and stops", () => {
-  // Without the finds. Whatever comes next has to make these numbers better, never worse.
-  const NOW = { "3 hours": [150, 6], "5 hours": [150, 6], "8 hours": [150, 6], "12 hours": [140, 6] };
+test("The big things keep coming too: ships, parts, upgrades, stops and stars", () => {
+  // Without the finds. Whatever comes next has to make these numbers better, never worse:
+  // the week that has the last one, and the longest wait.
+  const NOW = { "3 hours": [156, 4], "5 hours": [153, 4], "8 hours": [153, 5], "12 hours": [151, 6] };
   for (const [name, [lasts, wait]] of Object.entries(NOW)) {
     const big = new Map([...play(RIDERS[name], 1, YEARS)].filter(([, names]) => names.some((n) => !n.startsWith("find-"))));
     const { longest, last } = waits(big);

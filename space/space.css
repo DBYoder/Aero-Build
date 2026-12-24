@@ -444,6 +444,138 @@
   line-height: 17px;
 }
 
+/* The voyages */
+.sp-tabs button {
+  position: relative;
+}
+button.sp-eta {
+  height: auto;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+button.sp-eta span {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 400;
+}
+.sp-voyage {
+  display: grid;
+  gap: 16px;
+}
+.sp-voyage .sp-card {
+  margin-top: -12px;
+}
+.sp-way {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0 -8px;
+}
+/* The ship flies along this line, from the end of one drawing to the start of the other. */
+.sp-line-ahead {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  background:
+    linear-gradient(var(--red) 0 0) 0 / calc(var(--part) * 100%) no-repeat,
+    repeating-linear-gradient(90deg, #58585b 0 3px, transparent 3px 10px);
+}
+.sp-line-ahead .sp-art {
+  position: absolute;
+  top: 50%;
+  left: clamp(20px, var(--part) * 100%, 100% - 20px);
+  translate: -50% -50%;
+  rotate: 67.4deg;
+}
+.sp-voyage .sp-card .sp-line .sp-num {
+  font-size: 28px;
+  line-height: 24px;
+}
+.sp-voyage .sp-card .sp-has {
+  height: auto;
+  padding: 0;
+}
+.sp-voyage .sp-has > :first-child:not(.sp-amount) {
+  margin-right: auto;
+  font-weight: 600;
+}
+.sp-choose {
+  display: grid;
+  gap: 8px;
+}
+.sp-choose > h2 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sp-choose [role="radiogroup"] {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+}
+.sp-choose [role="radio"] {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 4px 16px;
+  height: auto;
+  padding: 12px;
+  border: 2px solid transparent;
+  background: var(--card);
+  text-align: left;
+  font-weight: 400;
+}
+.sp-choose [aria-checked="true"] {
+  border-color: var(--blue);
+}
+.sp-choose [role="radio"] > :not(.sp-has) > * {
+  display: block;
+}
+.sp-choose b {
+  font-size: 18px;
+  line-height: 24px;
+}
+.sp-choose strong {
+  font: 400 24px/24px "Jersey 10", monospace;
+}
+.sp-choose em {
+  margin-left: 8px;
+  padding: 2px 6px;
+  background: var(--blue);
+  font: 600 12px/16px Inter, sans-serif;
+  vertical-align: 3px;
+}
+.sp-choose b + strong + span {
+  margin-top: 4px;
+  color: var(--soft);
+  font: 400 14px/19px "Public Sans", sans-serif;
+}
+.sp-choose .sp-has {
+  grid-column: 2;
+  height: auto;
+  padding: 0;
+  justify-content: flex-start;
+}
+.sp-reached li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.sp-reached small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.space .sp-first {
+  padding: 8px 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
 /* Stores and patches */
 .sp-page {
   width: 100%;

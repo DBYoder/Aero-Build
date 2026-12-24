@@ -1,6 +1,7 @@
 // Simulated riders who play the space game for years, by its real rules.
 import { atlas } from "../space/atlas.mjs";
-import { blocked, build, PARTS, price, settle, shipState } from "../space/rules.mjs";
+import { blocked, build, depart, PARTS, price, settle, shipState, voyages } from "../space/rules.mjs";
+import { LENGTHS } from "../space/stars.mjs";
 import { dayKey } from "../training.mjs";
 
 const DAY = 86400000;
@@ -61,6 +62,13 @@ function simulate(rides, share, weeks) {
       for (const find of found.slice(finds)) note(w, `find-${find.id}`);
       finds = found.length;
       if (d < 6) continue;
+      // They choose the next star on the Sunday after an arrival, each length in turn.
+      const choice = voyages(book)?.choice ?? [];
+      if (choice.length) {
+        const turn = LENGTHS[Object.keys(book).filter((id) => id.startsWith("voyage-")).length % LENGTHS.length];
+        const star = choice.find(({ weeks }) => weeks === turn) ?? choice[0];
+        book = { ...book, ...depart(book, star.id, now) };
+      }
       // On Sunday the rider builds everything that they can pay for: new parts first, and
       // then the cheapest upgrades.
       for (;;) {

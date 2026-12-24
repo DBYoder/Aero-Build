@@ -11,11 +11,12 @@ export const FINDS = SETS.flatMap((set, s) =>
 ).sort((a, b) => a.turn - b.turn);
 
 /** A scan has so many parts, because a week with 3 to 7 rides divides it evenly. */
-const SCAN = 420;
+export const WHOLE = 420;
 /** The rides of a full week earn this crystal together (rules.mjs). A ride has saved its
  * own, so its share of a week follows from it. Rides beyond the plan earn none. */
 const WEEK = 70;
-const share = (ride) => (ride.crystal ? SCAN / Math.round(WEEK / ride.crystal) : 0);
+/** The share of a full week that a ride is, of WHOLE. */
+export const share = (ride) => (ride.crystal ? WHOLE / Math.round(WEEK / ride.crystal) : 0);
 
 /** What the rider has found, each with its time, and how far the next scan is. */
 export function atlas(book) {
@@ -28,10 +29,10 @@ export function atlas(book) {
   for (const ride of rides) {
     scanned += share(ride);
     // A little less is enough, because 8 or 9 rides a week don't divide evenly.
-    while (found.length < FINDS.length && scanned > SCAN * (found.length + 1) - 0.01) found.push({ ...FINDS[found.length], at: ride.at });
+    while (found.length < FINDS.length && scanned > WHOLE * (found.length + 1) - 0.01) found.push({ ...FINDS[found.length], at: ride.at });
   }
   const all = found.length === FINDS.length;
-  return { found, all, part: all ? 1 : Math.max(0, scanned / SCAN - found.length) };
+  return { found, all, part: all ? 1 : Math.max(0, scanned / WHOLE - found.length) };
 }
 
 /** What a ride changed: its part of a scan, and what it found. `added` is from settle(). */

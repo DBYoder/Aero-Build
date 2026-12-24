@@ -1,4 +1,4 @@
-// The drawings: one sheet for everything small, and two pictures of each ship. In the
+// The drawings: sheets for everything small, and two pictures of each ship. In the
 // second one the flames are different, and they take turns.
 import React from "react";
 import findNames from "./art/finds.json";
@@ -16,6 +16,8 @@ import ringB from "./art/ring-b.png";
 import rocketA from "./art/rocket-a.png";
 import rocketB from "./art/rocket-b.png";
 import sheet from "./art/sheet.png";
+import starNames from "./art/stars.json";
+import stars from "./art/stars.png";
 
 const SHEET = [780, 826];
 /** [left, top, width, height] on the sheet, and for an animation the number of frames
@@ -64,9 +66,15 @@ const DRAWINGS = {
   levelup: [0, 388, 96, 96, 6, 96],
 };
 
+/** The stars of the voyages have a sheet of their own, 8 in a row: "star-sirius". */
+const [STAR, ACROSS] = [96, 8];
+const STAR_SHEET = [STAR * ACROSS, STAR * Math.ceil(starNames.length / ACROSS)];
+starNames.forEach((id, i) => (DRAWINGS["star-" + id] = [(i % ACROSS) * STAR, Math.floor(i / ACROSS) * STAR, STAR, STAR]));
+
 /** `size` is how many CSS pixels one pixel of the drawing gets. */
 export function Art({ name, size = 1, label, className = "", style }) {
   const [left, top, width, height, frames, step] = DRAWINGS[name];
+  const [image, [wide, high]] = name.startsWith("star-") ? [stars, STAR_SHEET] : [sheet, SHEET];
   return (
     <span
       className={"sp-art " + (frames ? "sp-frames " : "") + className}
@@ -76,8 +84,8 @@ export function Art({ name, size = 1, label, className = "", style }) {
       style={{
         width: width * size,
         height: height * size,
-        backgroundImage: `url(${sheet})`,
-        backgroundSize: `${SHEET[0] * size}px ${SHEET[1] * size}px`,
+        backgroundImage: `url(${image})`,
+        backgroundSize: `${wide * size}px ${high * size}px`,
         backgroundPosition: `${-left * size}px ${-top * size}px`,
         ...(frames && {
           "--from": -left * size + "px",

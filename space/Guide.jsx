@@ -6,7 +6,7 @@ import { android } from "../platform.mjs";
 import Setup, { Points } from "../Setup.jsx";
 import { Art, ShipArt } from "./Art.jsx";
 import { PARTS, shipState } from "./rules.mjs";
-import { Amount, Eta, useScale, Week } from "./Ship.jsx";
+import { ahead, Amount, Eta, useScale, Week } from "./Ship.jsx";
 
 /** The ship in front of the stars. `ghost` shows it with these parts, on and off. */
 export function Hero({ ship = "plane", built = 0, levels, ghost, ahead = "moon", children }) {
@@ -81,7 +81,7 @@ export default function Guide({ space, week, onDone }) {
       title: flown ? "You’re on your way" : "Ready to launch",
       body: (
         <div className="sp-beside">
-          <Hero ship={ship.id} built={ship.built} levels={ship.levels} ahead={(state.next ?? state.last).id}>
+          <Hero ship={ship.id} built={ship.built} levels={ship.levels} ahead={ahead(state)}>
             <Eta state={state} />
           </Hero>
           <div className="sp-has">

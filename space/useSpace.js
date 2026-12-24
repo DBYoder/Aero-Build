@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { save, setting, useSaved } from "../saved.mjs";
 import { recordings } from "../services.mjs";
-import { build, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
+import { build, depart, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
+import { STARS } from "./stars.mjs";
 import { dayKey } from "../training.mjs";
 
 /** A ride as the rules want it. */
@@ -29,7 +30,16 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     if (Object.keys(added).length) save({ space: { ...old, ...added } });
     return added;
   }, []);
-  const arrivals = (added) => STOPS.filter((stop) => added["stop-" + stop.id]);
+  /** Adds what the rider chose. False if that isn't possible. */
+  function write(choose) {
+    const old = setting("space");
+    const added = choose(old);
+    if (!Object.keys(added).length) return false;
+    save({ space: { ...old, ...added } });
+    setNow(Date.now());
+    return true;
+  }
+  const arrivals = (added) => [...STOPS, ...STARS].filter((stop) => added["stop-" + stop.id]);
 
   async function payRides() {
     const rides = [];
@@ -75,13 +85,7 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     /** Whether the rider has seen the guide, on any device. */
     met: !!book[GUIDE],
     meet: () => save({ space: { ...setting("space"), [GUIDE]: { at: Date.now() } } }),
-    build(ship, part) {
-      const old = setting("space");
-      const added = build(old, ship, part);
-      if (!Object.keys(added).length) return false;
-      save({ space: { ...old, ...added } });
-      setNow(Date.now());
-      return true;
-    },
+    build: (ship, part) => write((book) => build(book, ship, part)),
+    depart: (star) => write((book) => depart(book, star)),
   };
 }
