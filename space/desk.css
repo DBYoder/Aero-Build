@@ -779,6 +779,22 @@
   padding: 0 36px 12px;
 }
 
+/* The ship above the workout during a ride. */
+:where([data-space]) .desk .sp-flight {
+  --fly: 44px;
+  margin: 0 84px 0 0;
+}
+@media (max-height: 760px) {
+  :where([data-space]) .desk .sp-flight {
+    --fly: 30px;
+  }
+}
+@media (max-height: 640px) {
+  :where([data-space]) .desk .sp-flight {
+    display: none;
+  }
+}
+
 /* Narrow windows. The ride's message gets a line of its own beside the new counter. */
 @media (max-width: 1080px) {
   :where([data-space]) .ride-frame > header {

@@ -1263,12 +1263,79 @@ html[data-android]:has(.sp-banked) {
   :is(.space, .sp-hero) * {
     animation: none !important;
   }
+  .sp-flight * {
+    transition: none !important;
+    animation: none !important;
+  }
   .sp-frames:not(.sp-loop) {
     display: none;
   }
 }
 
-/* During a ride */
+/* During a ride. The flight has the width of the chart below it, without its scale. */
+.sp-flight {
+  --fly: 26px;
+  position: relative;
+  flex: none;
+  height: calc(var(--fly) + 8px);
+  margin: 2px 70px 4px 0;
+  background: linear-gradient(90deg, var(--line) 50%, transparent 0) 0 50% / 8px 2px repeat-x;
+}
+.sp-flight > i {
+  position: absolute;
+  top: calc(50% - 1px);
+  left: 0;
+  height: 2px;
+  background: var(--tint);
+}
+.sp-flight > span {
+  position: absolute;
+  top: 50%;
+}
+.sp-flight .sp-art {
+  position: absolute;
+  translate: -50% -50%;
+  scale: calc(var(--fly) / var(--wide) / 1px);
+  image-rendering: auto;
+  transition:
+    scale 3s,
+    filter 3s;
+}
+.sp-flight .sp-dim .sp-art {
+  filter: brightness(0.5);
+}
+.sp-flight .sp-near .sp-art {
+  scale: calc(var(--fly) * 1.7 / var(--wide) / 1px);
+}
+/* Whole on the screen, also in the first minutes. */
+.sp-flight > .sp-flyer {
+  left: max(var(--part), var(--fly) * 0.6);
+}
+.sp-flyer canvas {
+  position: absolute;
+  width: calc(var(--fly) * 1.35);
+  translate: -50% -50%;
+  rotate: 62deg;
+}
+.sp-moving canvas {
+  animation: sp-bob 1.6s steps(1) infinite;
+}
+@keyframes sp-bob {
+  50% {
+    margin-top: 1px;
+  }
+}
+@media (max-height: 700px) {
+  .sp-flight {
+    --fly: 20px;
+  }
+}
+/* The workout needs the room. */
+@media (max-height: 380px) {
+  .sp-flight {
+    display: none;
+  }
+}
 .sp-earning {
   display: flex;
   align-items: center;

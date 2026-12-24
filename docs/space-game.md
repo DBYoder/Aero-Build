@@ -61,6 +61,15 @@ Every month has one: four weeks from its first Monday on, named after a real mis
 - `space/expeditions.mjs` has the twelve missions, and `rules.mjs` the rule. The patch is the entry `expedition-<year>-<month>`. Two weeks after its end a month can't be earned anymore, because a new plan may have replaced the one that it had.
 - `space/art/expeditions.py` draws them, 72 by 72 pixels each, into `expeditions.png`: a column for each month and a row for each edge.
 
+## The flight during a ride
+
+The ship flies above the workout, at the time of the ride, and passes a planet every half hour. So a long ride passes more of them.
+
+- **It's only for looking at.** It pays nothing, and it changes nothing about the trip. Power makes the ship no faster.
+- Places ahead are dark, and the one that the ship passes is large. There are no words.
+- The solar system is open from the start. Stars join in once the ship has been there. Each ride goes on where an hour of the last one ended.
+- `space/flight.mjs` has the rule and `space/Flight.jsx` draws it, with the ship as it is: its parts, their levels and its paint.
+
 ## The flight report
 
 A year on one picture, to share or to keep: rides, hours, what was built and found, the hours of every week, the patches, and the ship in its paint. It opens from Patches.

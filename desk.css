@@ -1331,7 +1331,7 @@
   border-radius: 14px;
   background: var(--panel);
 }
-.ride-plot > div {
+.ride-plot > div:last-child {
   flex: 1;
   min-height: 0;
 }

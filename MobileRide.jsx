@@ -12,6 +12,7 @@ import { haptic } from "./platform.mjs";
 import { speed } from "./services.mjs";
 import { COLORS } from "./space/colors.js";
 import { Earning } from "./space/Earning.jsx";
+import { Flight } from "./space/Flight.jsx";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -171,6 +172,7 @@ export default function MobileRide({
               )} W`
             : "Final interval"}
         </p>
+        <Flight seconds={totalSec} elapsed={elapsedSec} moving={ride.isPlaying} />
         <div className="flex-1 min-h-0">
           <IntervalProfileChart
             intervals={intervals}
