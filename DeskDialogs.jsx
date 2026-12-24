@@ -1,9 +1,13 @@
 // The desktop's questions: which day, and how the ride was.
 import React, { useState } from "react";
-import { Dialog, Numbers, onDay, shortDay, title } from "./Desk.jsx";
+import { Dialog, longDay, Numbers, onDay, shortDay, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
+import { doubtReason } from "./ftp.mjs";
 import { DateRow, Row, Switch } from "./Menu.jsx";
-import { causes, efforts } from "./MobileDialogs.jsx";
+import { causes } from "./MobileDialogs.jsx";
+import { RideReview, useRecording } from "./RideReview.jsx";
+import { feltText } from "./StartSurvey.jsx";
+import { EFFORTS } from "./levels.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -57,6 +61,7 @@ export function RideCompleteDialog({
   uploads,
   onSave,
   onDiscard,
+  onClose,
 }) {
   const test = ride.workout.isRampTest;
   const picks = (label, options, value, onPick) => (
@@ -70,8 +75,9 @@ export function RideCompleteDialog({
     </div>
   );
   return (
-    <Dialog label="Ride complete">
+    <Dialog label="Ride complete" onClose={onClose}>
       <p className="sub">{title(ride.workout)}</p>
+      <RideReview ride={ride} />
       <Numbers
         large
         rows={[
@@ -81,14 +87,14 @@ export function RideCompleteDialog({
           [rideKcal(ride.avgWatts, ride.elapsedSec), "kcal"],
         ]}
       />
-      {picks("How hard was it?", efforts, effort, setEffort)}
+      {picks("How hard was it?", EFFORTS, effort, setEffort)}
       {!test && picks("Anything wrong?", causes, cause, (id) => setCause(cause === id ? "" : id))}
       {test && (
         <div className="menu-rows">
           {ramp?.sufficientData ? (
             <Switch
               label={`Use ${ramp.calculatedFtp} W as my FTP`}
-              note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+              note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
               checked={applyFtp}
               onChange={setApplyFtp}
             />
@@ -103,6 +109,27 @@ export function RideCompleteDialog({
       <button type="button" className="text-btn" disabled={saving} onClick={onDiscard}>
         Discard ride
       </button>
+    </Dialog>
+  );
+}
+
+/** A ride from the Calendar. */
+export function RideDialog({ log, ftp, onClose }) {
+  const ride = useRecording(log, ftp);
+  return (
+    <Dialog label={title(log)} onClose={onClose}>
+      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log)].filter(Boolean).join(" · ")}</p>
+      <Numbers
+        large
+        rows={[
+          [Math.round(log.seconds / 60), "min"],
+          [log.avgWatts, "W"],
+          [log.tss, "TSS"],
+          [rideKcal(log.avgWatts, log.seconds), "kcal"],
+        ]}
+      />
+      {ride && <RideReview ride={ride} height={150} table />}
+      {ride === null && <p className="sub">The details of this ride aren’t on this device.</p>}
     </Dialog>
   );
 }

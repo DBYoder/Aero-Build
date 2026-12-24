@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { useRemembered } from "./Desk.jsx";
 import DeskRide from "./DeskRide.jsx";
+import { endRamp } from "./planner.mjs";
 import { stepAt, targetPower } from "./training.mjs";
 import { readiness } from "./Devices";
 import { QuickSettings, useRide } from "./Ride";
@@ -119,7 +120,14 @@ export default function WorkoutHUD({
     beep(blockRemaining,profile.cueVolume).catch(()=>showToast("Audio unavailable. Check your sound output."));
   }, [blockRemaining, currentIdx, elapsedSec, profile.audioCues, profile.cueVolume, isPlaying, showToast]);
 
+  // In a ramp test, the next step is the one that a rider can't do any more.
+  const rampOver = useMemo(() => endRamp(workout, intervals, elapsedSec), [workout, intervals, elapsedSec]);
   const handleSkipInterval = useCallback(() => {
+    if (rampOver) {
+      setIntervals(rampOver);
+      showToast("Test done • Ride easy or hold End");
+      return;
+    }
     if (currentIdx === intervals.length - 1) {
       showToast("Final interval • hold End to finish");
       return;
@@ -128,7 +136,7 @@ export default function WorkoutHUD({
     for (let i = 0; i <= currentIdx; i++) acc += intervals[i].durationSec;
     setElapsedSec(Math.min(totalSec - 1, acc));
     showToast("Skipped to next interval", "info");
-  }, [currentIdx, intervals, totalSec, showToast]);
+  }, [rampOver, currentIdx, intervals, totalSec, showToast]);
 
   const handleExtendInterval = useCallback(() => {
     setIntervals((prev) =>
@@ -211,8 +219,7 @@ export default function WorkoutHUD({
           8,
           Math.min(92, 50 + (diffW / Math.max(30, targetWatts * 0.2)) * 40),
         );
-  const lockText =
-    (diffW >= 0 ? "+" : "−") + Math.abs(diffW) + " W, " + (diffPct <= 0.03 ? "on target" : diffW > 0 ? "over" : "under");
+  const lockText = (diffW >= 0 ? "+" : "−") + Math.abs(diffW) + " W";
   const activeZone = ZONES[currentBlock?.zone] || ZONES[4];
   // Android's back button never leaves a running ride. It pauses, which
   // releases the trainer, and offers to end the ride.
@@ -261,6 +268,7 @@ export default function WorkoutHUD({
         lock={{ pos: lockPos, color: lockColor, diff: diffW, text: lockText }}
         hold={{ progress: holdProgress, start: startHoldEnd, cancel: cancelHoldEnd }}
         message={prompt}
+        inRamp={!!rampOver}
         act={dispatchAction}
         wide={wide}
       />

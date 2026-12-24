@@ -4,14 +4,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { save, setting, useSaved } from "../saved.mjs";
 import { recordings } from "../services.mjs";
-import { build, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
+import { seat } from "./crew.mjs";
+import { buyPaint } from "./paint.mjs";
+import { build, depart, firstDay, GUIDE, HEAD_START, rideWork, settle, settleIn, STOPS } from "./rules.mjs";
+import { STARS } from "./stars.mjs";
 import { dayKey } from "../training.mjs";
 
 /** A ride as the rules want it. */
 function toRide(log, workout, work) {
   // A trainer test isn't training. Without a workout, twenty minutes are a ride.
   const minutes = workout?.isTrainerTest ? Infinity : workout?.isRampTest ? 0 : (workout?.durationMin ?? 20);
-  return { id: log.id, day: log.dateLabel, start: log.start, seconds: log.seconds, minutes, work };
+  return { id: log.id, day: log.dateLabel, start: log.start, seconds: log.seconds, minutes, work, crew: seat(workout) };
 }
 
 export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }) {
@@ -29,7 +32,16 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     if (Object.keys(added).length) save({ space: { ...old, ...added } });
     return added;
   }, []);
-  const arrivals = (added) => STOPS.filter((stop) => added["stop-" + stop.id]);
+  /** Adds what the rider chose. False if that isn't possible. */
+  function write(choose) {
+    const old = setting("space");
+    const added = choose(old);
+    if (!Object.keys(added).length) return false;
+    save({ space: { ...old, ...added } });
+    setNow(Date.now());
+    return true;
+  }
+  const arrivals = (added) => [...STOPS, ...STARS].filter((stop) => added["stop-" + stop.id]);
 
   async function payRides() {
     const rides = [];
@@ -37,8 +49,8 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     for (const log of latest.current.logs) {
       if (log.dateLabel < from || setting("space")["ride-" + log.id]) continue;
       const ride = await recordings("get", log.id).catch(() => null);
-      const work = ride?.samples?.length
-        ? rideWork(ride.samples, log.ftp || latest.current.ftp)
+      const work = ride?.samples?.length && !(log.outside && log.avgWatts == null)
+        ? rideWork(ride.samples, log.ftp || latest.current.ftp, ride.workout)
         : { fuel: log.seconds / 30, alloy: 0 };
       rides.push(toRide(log, ride?.workout, work));
     }
@@ -68,20 +80,16 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     now: Math.max(now, ...Object.values(book).slice(-1).map((entry) => entry.at ?? 0)),
     /** Pays a ride that just ended. Returns what is new in the log book. */
     bank(log, workout, samples) {
-      const added = add([toRide(log, workout, rideWork(samples, log.ftp || ftp))]);
+      const added = add([toRide(log, workout, rideWork(samples, log.ftp || ftp, workout))]);
       setNow(Date.now());
       return added;
     },
     /** Whether the rider has seen the guide, on any device. */
     met: !!book[GUIDE],
     meet: () => save({ space: { ...setting("space"), [GUIDE]: { at: Date.now() } } }),
-    build(ship, part) {
-      const old = setting("space");
-      const added = build(old, ship, part);
-      if (!Object.keys(added).length) return false;
-      save({ space: { ...old, ...added } });
-      setNow(Date.now());
-      return true;
-    },
+    build: (ship, part) => write((book) => build(book, ship, part)),
+    depart: (star) => write((book) => depart(book, star)),
+    settleIn: (place, building) => write((book) => settleIn(book, place, building)),
+    buyPaint: (id) => write((book) => buyPaint(book, id)),
   };
 }

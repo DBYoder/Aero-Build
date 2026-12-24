@@ -27,7 +27,7 @@ export const PHASES = [
 ];
 const goals = {};
 for (const { id, group, name } of DISCIPLINES)
-  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(" (XCO)", "")]);
+  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(/ \((XCO|XCC)\)/, "")]);
 export const bases = [
   ["general", "Mixed"],
   ["traditional", "Steady"],
@@ -153,6 +153,14 @@ export function FitnessFields({ plan, profile, importedFtp }) {
         disabled={!plan.rampFits}
         onChange={(on) => plan.setPowerSource(on ? "ramp" : "manual")}
       />
+      {plan.rampFits && (
+        <Switch
+          label="Ramp test in easy weeks"
+          note="Keeps your FTP right"
+          checked={plan.retest}
+          onChange={plan.setRetest}
+        />
+      )}
       <ExperienceField value={plan.experience} onChange={plan.setExperience} />
       {plan.experience !== "beginner" && (
         <Switch
@@ -242,10 +250,17 @@ export function ReplaceField({ plan }) {
 }
 
 /** Every setting, for the Plan screens. */
-export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pullingIcu, syncMessage }) {
+export function PlanOptions({ plan, profile, importedFtp, intervalsApiKey, pullingIcu, syncMessage, timeOff, onTimeOff }) {
   return (
     <div className="menus">
       <Group>
+        {plan.hasPlan && (
+          <Row
+            label="Time off"
+            note={timeOff ? `${shortDate(timeOff.from)} to ${shortDate(timeOff.to)}` : "Holiday or illness"}
+            onClick={onTimeOff}
+          />
+        )}
         <Row label="Step by step" note="Make a plan in 4 steps" onClick={() => plan.setGuided(true)} />
       </Group>
       <Group title="Goal">

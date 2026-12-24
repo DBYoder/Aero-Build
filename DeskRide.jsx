@@ -1,7 +1,7 @@
 // The desktop's ride screen: four numbers, the workout, and one row of buttons.
 // WorkoutHUD.jsx keeps all ride state.
 import React from "react";
-import { FastForward, Pause, Play, Settings2 } from "lucide-react";
+import { Check, FastForward, Pause, Play, Settings2 } from "lucide-react";
 import { title } from "./Desk.jsx";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
@@ -47,6 +47,7 @@ export default function DeskRide({
   hw,
   profile,
   message,
+  inRamp,
   act,
   wide,
 }) {
@@ -54,14 +55,10 @@ export default function DeskRide({
   const { route } = s;
   const measured = requiredMetric(route) === "watts";
   const meter = meterNames[route.watts];
-  const trainer =
-    s.target == null
-      ? ""
-      : route.mode === "match"
-        ? `Trainer ${s.target} W, ${s.matchPhase || "settling"}`
-        : route.mode === "erg" && meter
-          ? `Trainer ${s.target} W`
-          : "";
+  const match = route.mode === "match";
+  const trainer = s.target == null ? "" : `Trainer ${s.target} W` + (match ? `, ${s.matchPhase || "settling"}` : "");
+  // Every row stays, also while it is empty. Otherwise the numbers would move the chart.
+  const second = measured && (match || (route.mode === "erg" && !!meter));
   const hrZone = s.hr != null && profile.maxHr ? Math.round((s.hr / profile.maxHr) * 100) + "% of max" : "";
   const waiting = route.rpm !== "auto" && !s.sources.rpm;
   const soon = ride.isPlaying && blockRemaining <= 10 && nextBlock;
@@ -76,7 +73,7 @@ export default function DeskRide({
           <span className="grow ride-prompt" role="status">
             {!ride.isPlaying && message}
           </span>
-          <Earning samples={ride.samples} ftp={ftp} />
+          <Earning samples={ride.samples} ftp={ftp} workout={workout} />
           {desktop.open && (
             <button
               type="button"
@@ -127,19 +124,19 @@ export default function DeskRide({
               {ride.isPlaying && <i style={{ left: lock.pos + "%", background: lock.color }} />}
             </span>
             <span className="line">
-              <span className="grow">
-                Target {targetWatts} W
-                {watts == null ? (
-                  <em>{measured ? "Waiting for power" : "Free ride"}</em>
-                ) : (
-                  ride.isPlaying && <em style={{ color: lock.color }}>
-                    {lock.text}
-                    {meter && ride.tenSecondPower != null && ` · 10 s ${ride.tenSecondPower} W`}
-                  </em>
-                )}
-              </span>
-              {trainer && <small>{trainer}</small>}
+              <span className="grow">Target {targetWatts} W</span>
+              {watts == null ? (
+                <em>{measured ? "No power yet" : "Free ride"}</em>
+              ) : (
+                ride.isPlaying && <em style={{ color: lock.color }}>{lock.text}</em>
+              )}
             </span>
+            {second && (
+              <span className="line" title={trainer}>
+                <span className="grow">{trainer || "\u00a0"}</span>
+                {meter && ride.tenSecondPower != null && <em>10 s: {ride.tenSecondPower} W</em>}
+              </span>
+            )}
           </Box>
           <Box
             label="Heart rate"
@@ -203,8 +200,8 @@ export default function DeskRide({
             {ride.isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
             {ride.isPlaying ? "Pause" : ride.hasPoints ? "Resume" : "Start"}
           </button>
-          <button type="button" className="btn" onClick={() => act("right")}>
-            <FastForward size={18} /> Skip
+          <button type="button" className={inRamp ? "btn main" : "btn"} onClick={() => act("right")}>
+            {inRamp ? <Check size={18} /> : <FastForward size={18} />} {inRamp ? "Done" : "Skip"}
           </button>
           <button type="button" className="btn" onClick={() => act("left")}>
             +1 min

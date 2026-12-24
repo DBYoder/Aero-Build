@@ -7,9 +7,9 @@ import "./space.css";
 
 export const Earning = (props) => useSpaceOn() && <Meter {...props} />;
 
-function Meter({ samples, ftp }) {
+function Meter({ samples, ftp, workout }) {
   const meter = useRef(null);
-  meter.current ??= { ...rideMeter(ftp), read: 0, now: "fuel" };
+  meter.current ??= { ...rideMeter(ftp, workout), read: 0, now: "fuel" };
   const m = meter.current;
   // `samples` grows by one row per second, and starts full in a ride that goes on.
   for (; m.read < samples.length; m.read++) m.now = m.add(samples[m.read][1]) ?? m.now;

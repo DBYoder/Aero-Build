@@ -266,6 +266,8 @@ function snapshot() {
     },
     mediaFocus,
     mediaStatus,
+    // Full screen has no window buttons, so Aero shows its own.
+    full: main.isFullScreen(),
     vault: canSave(),
     open: hasPlayer(),
     playerKind: native ? "htpc" : player ? "web" : "",
@@ -615,6 +617,8 @@ function handlers() {
     if (starting && config.plexEnabled !== false && config.autoOpen && !hasPlayer()) openPlayer();
   });
   ipc("displays", snapshot);
+  // Not at once: the answer to the page comes first.
+  ipc("close", () => void setTimeout(() => main.close()));
   ipc("configure", (next) => {
     if (!["auto", "web", "htpc"].includes(next.player))
       throw Error("Unknown player");
@@ -843,6 +847,8 @@ app
         });
       }
     });
+    main.on("enter-full-screen", changed);
+    main.on("leave-full-screen", changed);
     main.on("closed", () => {
       if (!quitting) app.quit();
     });

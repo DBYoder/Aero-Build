@@ -1,3 +1,4 @@
+import { levelOf } from "./levels.mjs";
 import { libraryId } from "./search.mjs";
 
 export function zone(pct) {
@@ -56,53 +57,17 @@ export function stats(steps, ftp) {
   };
 }
 
-// Deterministic 1.0-10.0 difficulty scorer for built-in, local, and Domestique workouts
-export function scoreWorkoutLevel(intervals, focusZone, ifVal, tss, sweetSpotSec) {
-  const durMin = intervals.reduce((n, b) => n + b.durationSec, 0) / 60 || 1;
-  const workSec = intervals
-    .filter((b) =>
-      focusZone === 2
-        ? b.pctFtp >= 56 && b.pctFtp <= 75
-        : focusZone === 3
-          ? b.pctFtp >= 76 && b.pctFtp <= 94
-          : focusZone === 4
-            ? b.pctFtp >= 95 && b.pctFtp <= 105
-            : focusZone === 5
-              ? b.pctFtp >= 106 && b.pctFtp <= 125
-              : b.pctFtp > 125,
-    )
-    .reduce((n, b) => n + b.durationSec, 0);
-
-  let raw = 1.0;
-  if (focusZone === 1) {
-    raw = 1.0 + Math.min(2.5, (durMin / 45) * 1.5);
-  } else if (focusZone === 2) {
-    raw = 1.2 + durMin / 25 + Math.max(0, (ifVal - 0.6) * 10);
-  } else if (focusZone === 3) {
-    const ssMin = sweetSpotSec / 60;
-    // Tempo below sweet spot counts too, but less.
-    raw = 1.5 + Math.max(ssMin / 11, workSec / 60 / 16) + Math.max(0, (ifVal - 0.78) * 16) + tss / 95;
-  } else if (focusZone === 4) {
-    raw = 1.6 + workSec / 520 + Math.max(0, (ifVal - 0.82) * 18) + tss / 90;
-  } else if (focusZone === 5) {
-    raw = 1.8 + workSec / 260 + Math.max(0, (ifVal - 0.8) * 16) + tss / 95;
-  } else {
-    raw = 2.0 + workSec / 140 + Math.max(0, (ifVal - 0.75) * 14) + tss / 100;
-  }
-  return +Math.max(1.0, Math.min(10.0, raw)).toFixed(1);
-}
-
 /** Calories are an estimate: a rider burns about 1 kcal for each kJ at the pedals, because
  * the body turns only about 24% of its energy into work. */
 const kcal = (joules) => Math.round(joules / 10_000) * 10;
-/** For a workout with this FTP, at `scale` percent of its intensity. A ramp test ends for
- * most riders where FTP is 75% of the last minute, so its later steps don't count. */
+/** A ramp test ends for most riders where FTP is 75% of the last minute, so its later steps
+ * don't count. */
+const usualPart = (w, intervals = w.intervals) => intervals.filter((b) => !w.isRampTest || b.pctFtp <= 100 / 0.75);
+/** The numbers of a workout, for any FTP. */
+export const workoutStats = (w, intervals) => stats(usualPart(w, intervals).map((b) => [b.durationSec, b.pctFtp]), 100);
+/** For a workout with this FTP, at `scale` percent of its intensity. */
 export const workoutKcal = (w, ftp, scale = 100) =>
-  kcal(
-    w.intervals
-      .filter((b) => !w.isRampTest || b.pctFtp <= 100 / 0.75)
-      .reduce((sum, b) => sum + b.durationSec * (b.pctFtp || 0), 0) * (ftp / 100) * (scale / 100),
-  );
+  kcal(usualPart(w).reduce((sum, b) => sum + b.durationSec * (b.pctFtp || 0), 0) * (ftp / 100) * (scale / 100));
 /** For a ride, or null without a power meter. */
 export const rideKcal = (avgWatts, seconds) => (avgWatts == null ? null : kcal(avgWatts * seconds));
 
@@ -156,16 +121,10 @@ export function workout(row) {
     .reduce((n, b) => n + b.durationSec, 0);
   const isSweetSpot =
     sweetSpotSec >= Math.min(480, duration * 0.2) && peak <= 105;
-  const level =
-    typeof row.level === "number"
-      ? row.level
-      : // Sweet spot goes up to 94% of FTP, which is in the threshold zone.
-        scoreWorkoutLevel(intervals, isSweetSpot ? 3 : focus, metrics.ifVal, metrics.tss, sweetSpotSec);
   const isKeyStress = isSweetSpot || focus >= 4;
-  return {
+  const result = {
     ...meta,
     ...metrics,
-    level,
     sweetSpotSec,
     isSweetSpot,
     isKeyStress,
@@ -177,6 +136,8 @@ export function workout(row) {
     peak,
     tags: row.tags || [row.source, "Z" + focus],
   };
+  result.level = row.level ?? levelOf(result);
+  return result;
 }
 
 const fitted = new WeakMap();
@@ -202,7 +163,7 @@ export function fitWorkout(w, minutes) {
   const steady = blocks
     .filter((b) => b.pctFtp >= 56 && b.pctFtp <= 75)
     .reduce((best, b) => (b.durationSec > (best?.durationSec || 0) ? b : best), null);
-  const pctFtp = w.zone === 1 ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
+  const pctFtp = w.zone === 1 || w.isRampTest ? 50 : (w.zone === 2 && steady?.pctFtp) || 62;
   const intervals = [...blocks];
   if (blocks[end]?.pctFtp === pctFtp) {
     intervals[end] = { ...blocks[end], durationSec: blocks[end].durationSec + extra };
@@ -219,7 +180,8 @@ export function fitWorkout(w, minutes) {
   zones[zone(pctFtp)] += extra;
   const full = {
     ...w,
-    ...stats(intervals.map((b) => [b.durationSec, b.pctFtp]), 100),
+    ...workoutStats(w, intervals),
+    durationMin: minutes,
     id: `${w.id}@${minutes}`,
     name: w.name.replace(/(?<![×x\d/])(\d+)( ?min\b(?!\/)|$)/g, (text, n, unit) =>
       Math.abs(n - w.durationMin) <= 1 ? minutes + unit : text,
@@ -228,6 +190,8 @@ export function fitWorkout(w, minutes) {
     zones,
     durationSec: minutes * 60,
   };
+  // A longer endurance ride is a harder one.
+  if (!w.isTrainerTest) full.level = levelOf(full);
   known.set(minutes, full);
   return full;
 }

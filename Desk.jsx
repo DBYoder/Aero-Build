@@ -1,11 +1,11 @@
 // What the desktop screens share: the menu, the page head, small menus that open
 // from a button, charts without an axis, and the names of workouts.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Sun, X, Zap } from "lucide-react";
+import { Bluetooth, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, Minimize2, Sun, TrendingUp, X, Zap } from "lucide-react";
 import { useBack } from "./back.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { Art } from "./space/Art.jsx";
-import { CalendarIcon, LibraryIcon, PlanIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
+import { CalendarIcon, LibraryIcon, PlanIcon, ProgressIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
 import { useSpaceOn } from "./space/on.jsx";
 import { workoutKcal } from "./training.mjs";
 
@@ -48,6 +48,7 @@ const pages = [
   ["today", "Today", Sun],
   ["calendar", "Calendar", CalendarDays],
   ["planner", "Plan", ChartNoAxesColumn],
+  ["progress", "Progress", TrendingUp],
   ["library", "Library", BookOpen],
   ["devices", "Devices", Bluetooth],
 ];
@@ -55,6 +56,7 @@ const spacePages = [
   ["today", "Today", TodayIcon],
   ["calendar", "Calendar", CalendarIcon],
   ["planner", "Plan", PlanIcon],
+  ["progress", "Progress", ProgressIcon],
   ["library", "Library", LibraryIcon],
   ["ship", "Ship", ShipIcon],
   ["devices", "Devices", Bluetooth],
@@ -105,6 +107,18 @@ export function SideMenu({ active, onSelect, name, children }) {
   );
 }
 
+/** For full screen, where the window has no buttons of its own. */
+export const WindowButtons = () => (
+  <div className="window-buttons">
+    <button type="button" aria-label="Leave full screen" title="Leave full screen" onClick={() => window.aero.screen("workout")}>
+      <Minimize2 size={17} />
+    </button>
+    <button type="button" aria-label="Close Aero" title="Close Aero" onClick={() => window.aero.close()}>
+      <X size={19} />
+    </button>
+  </div>
+);
+
 export const Head = ({ title, children }) => (
   <header className="head">
     <h1>{title}</h1>
@@ -138,6 +152,8 @@ export function Popover({ label, name, icon = <ChevronDown size={15} />, classNa
     root.current.querySelector(".pop").scrollIntoView({ block: "nearest" });
     const outside = (e) => !root.current.contains(e.target) && setOpen(false);
     function key(e) {
+      // The open list of a menu in here takes its own keys.
+      if (e.target.matches("option")) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         close();
@@ -216,10 +232,9 @@ export const Tabs = ({ label, value, options, onChange }) => (
   </div>
 );
 
-/** The shape of a workout, without numbers. */
-export const Bars = React.memo(function Bars({ intervals }) {
+/** The shape of a workout, without numbers. `top` is the % of FTP at the top. */
+export const Bars = React.memo(function Bars({ intervals, top = Math.max(110, ...intervals.map((b) => b.pctFtp)) }) {
   const total = intervals.reduce((n, b) => n + b.durationSec, 0) || 1;
-  const top = Math.max(110, ...intervals.map((b) => b.pctFtp));
   let x = 0;
   return (
     <svg className="bars" viewBox={`0 0 ${total} ${top}`} preserveAspectRatio="none" aria-hidden="true">
@@ -266,12 +281,20 @@ export const Numbers = ({ rows, large }) => (
 /** A question over the page. Without onClose it needs an answer. */
 export function Dialog({ label, onClose, children }) {
   const panel = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useBack(!!onClose, onClose);
   useEffect(() => {
     const from = document.activeElement;
     panel.current.focus({ preventScroll: true });
     if (!onClose) return;
-    const key = (e) => e.key === "Escape" && onClose();
+    // An open list of a menu in here takes the key first.
+    const key = (e) => {
+      if (e.key !== "Escape" || e.target.matches?.("option")) return;
+      // Quick settings below this stay open.
+      e.preventDefault();
+      close.current();
+    };
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);

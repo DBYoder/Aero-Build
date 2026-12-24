@@ -1,9 +1,10 @@
 // The Athlete profile screen of the Android app.
 import React, { useState } from "react";
-import { AlertCircle, Check, CloudUpload } from "lucide-react";
+import { AlertCircle, Check, CloudUpload, TrendingUp } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
+import { RideReview, useRecording } from "./RideReview.jsx";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
 import { dayKey, findWorkout, rideKcal } from "./training.mjs";
@@ -17,17 +18,19 @@ const exports = [
   ["erg", "Interval report", "CSV, target and actual power"],
 ];
 
-function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
+function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClose }) {
   const [sharing, setSharing] = useState(false);
+  const ride = useRecording(log, ftp);
+  // Until it's read, and for rides without power.
+  const plan = workout.intervals.length > 0 && (
+    <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={110} mode="compact" />
+  );
   return (
     <Sheet label={workout.name} onClose={onClose}>
       <p className="menu-note">
-        {date(log.dateLabel)} • Effort {log.rpe}/10
-        {feltText(log) && " • " + feltText(log)}
+        {[date(log.dateLabel), log.outside, log.rpe && `Effort ${log.rpe}/10`, feltText(log)].filter(Boolean).join(" • ")}
       </p>
-      {workout.intervals.length > 0 && (
-        <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={90} mode="compact" />
-      )}
+      <RideReview ride={ride} table other={plan || null} />
       <dl className="ride-facts">
         {[
           ["Time", formatTime(log.seconds)],
@@ -43,7 +46,9 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
         ))}
       </dl>
       <div className="menu-rows">
-        {!uploads ? null : log.uploaded ? (
+        {log.outside && <Row icon={Check} label="From Intervals.icu" />}
+        {log.outside && <Row label="Don’t count this ride" tone="danger" onClick={() => onForget(log)} />}
+        {!uploads || log.outside ? null : log.uploaded ? (
           <Row icon={Check} label="On Intervals.icu" />
         ) : (
           <Row
@@ -53,7 +58,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
             onClick={() => onExport(log, true)}
           />
         )}
-        <Row label="Share or save" value={sharing ? "" : "FIT, TCX, CSV"} onClick={() => setSharing(!sharing)} />
+        {!log.outside && <Row label="Share or save" value={sharing ? "" : "FIT, TCX, CSV"} onClick={() => setSharing(!sharing)} />}
         {sharing &&
           exports.map(([format, name, note]) => (
             <Row key={format} label={name} note={note} disabled={busy} onClick={() => onExport(log, false, format)} />
@@ -81,10 +86,13 @@ export default function MobileProfile({
   library,
   sending,
   exportRide,
+  onProgress,
+  openRide,
+  setOpenRide,
+  onForget,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
-  const [openRide, setOpenRide] = useState("");
   const change = (values) => setProfile((prev) => ({ ...prev, ...values }));
   const queued = logs.filter((l) => l.queued);
   const workoutOf = (log) =>
@@ -113,6 +121,9 @@ export default function MobileProfile({
             <AlertCircle size={20} /> {profile.ftp} W is an estimate. Set your FTP or do the ramp test.
           </p>
         )}
+        <Group>
+          <Row icon={TrendingUp} label="Your progress" note="FTP, levels, best powers" onClick={onProgress} />
+        </Group>
         <Group title="You">
           <Field label="Name" type="text" value={profile.name} disabled={syncing} onChange={(name) => change({ name })} />
           <Field
@@ -235,6 +246,10 @@ export default function MobileProfile({
           ftp={profile.ftp}
           busy={!!sending}
           onExport={exportRide}
+          onForget={(log) => {
+            setOpenRide("");
+            onForget(log);
+          }}
           onClose={() => setOpenRide("")}
         />
       )}

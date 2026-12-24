@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { noDownloads, skipSetup } from "./first-start.mjs";
+import { skipSetup } from "./first-start.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "aero-linux-"));
 const launch = async (exe) =>
@@ -56,7 +56,6 @@ try {
     await app.close();
   }
   app = await launch(process.env.AERO_EXECUTABLE);
-  await noDownloads(app);
   const w = await app.firstWindow();
   w.setDefaultTimeout(16000);
   await skipSetup(w);

@@ -2,7 +2,8 @@
 import React from "react";
 import { Check, ChevronDown, ChevronRight, Play } from "lucide-react";
 import { Connected, Facts, Head, Item, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
-import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
+import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 
 /** One line above the workout that needs an answer. */
 export const Notice = ({ children, actions }) => (
@@ -89,7 +90,7 @@ export default function DeskToday({
         <>
           <Facts workout={workout} ftp={ftp} large />
           <div className="today-chart">
-            <IntervalProfileChart intervals={workout.intervals} ftp={ftp} height="100%" mode="clean" />
+            <PowerChart intervals={workout.intervals} ftp={ftp} />
           </div>
           <div className="line">
             <button type="button" className="btn go big" onClick={onStart}>
@@ -146,7 +147,7 @@ export default function DeskToday({
               {w || name ? (
                 <>
                   <span title={w ? w.name : name}>{w ? title(w) : name}</span>
-                  <small>{span(minutes)}</small>
+                  {minutes != null && <small>{span(minutes)}</small>}
                 </>
               ) : (
                 <span className="sub">{hasPlan ? "Rest" : "–"}</span>

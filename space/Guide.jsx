@@ -6,18 +6,20 @@ import { android } from "../platform.mjs";
 import Setup, { Points } from "../Setup.jsx";
 import { Art, ShipArt } from "./Art.jsx";
 import { PARTS, shipState } from "./rules.mjs";
-import { Amount, Eta, useScale, Week } from "./Ship.jsx";
+import { useLook } from "./Paint.jsx";
+import { ahead, Amount, Eta, useScale, Week } from "./Ship.jsx";
 
 /** The ship in front of the stars. `ghost` shows it with these parts, on and off. */
-export function Hero({ ship = "plane", built = 0, ghost, ahead = "moon", children }) {
+export function Hero({ ship = "plane", built = 0, levels, ghost, ahead = "moon", children }) {
   const stage = useRef(null);
   const size = useScale(stage);
+  const [look] = useLook();
   return (
     <div className="sp-hero" ref={stage}>
       <Art name={ahead} size={2} className="sp-ahead" />
       {!!size && (
         <div className="sp-hull">
-          <ShipArt ship={ship} built={built} ghost={ghost} size={size} label="Your ship" />
+          <ShipArt ship={ship} built={built} levels={levels} ghost={ghost} look={look} size={size} label="Your ship" />
         </div>
       )}
       {children}
@@ -28,7 +30,7 @@ export const ALL_PARTS = (1 << PARTS.length) - 1;
 
 const PAYS = [
   ["fuel", "Fuel", "Zones 1 and 2. Flies the ship."],
-  ["alloy", "Alloy", "Zone 3 and up. Builds parts."],
+  ["alloy", "Alloy", "Zone 3 and up. Builds and upgrades parts."],
   ["crystal", "Crystal", "Finished workouts. Builds parts."],
 ];
 
@@ -72,7 +74,7 @@ export default function Guide({ space, week, onDone }) {
       title: "Fill your week",
       body: (
         <>
-          <Points items={["A full week pays a bonus", "Easy weeks pay the same", "The ship flies on while you rest"]} />
+          <Points items={["A full week pays a bonus and finds a real place in space", "Each planned ride grows your crew", "Easy weeks pay the same", "The ship flies on while you rest"]} />
           <Week week={week} />
         </>
       ),
@@ -81,7 +83,7 @@ export default function Guide({ space, week, onDone }) {
       title: flown ? "You’re on your way" : "Ready to launch",
       body: (
         <div className="sp-beside">
-          <Hero ship={ship.id} built={ship.built} ahead={(state.next ?? state.last).id}>
+          <Hero ship={ship.id} built={ship.built} levels={ship.levels} ahead={ahead(state)}>
             <Eta state={state} />
           </Hero>
           <div className="sp-has">

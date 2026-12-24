@@ -23,7 +23,6 @@ export default function Welcome({
   syncing,
   importedFtp,
   workouts,
-  adding,
   trainer,
   onDone,
 }) {
@@ -328,7 +327,7 @@ export default function Welcome({
               />
               <Row label="Space game" value={inSpace ? "On" : "Off"} />
               <Row label="Aero account" value={account.on ? "On" : "Off"} />
-              <Row label="Workouts" value={adding ? "Adding…" : workouts.toLocaleString()} />
+              <Row label="Workouts" value={workouts.toLocaleString()} />
             </div>
           ),
           status: "You can change this later.",

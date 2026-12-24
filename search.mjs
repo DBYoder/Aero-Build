@@ -1,3 +1,5 @@
+import { kindOf } from "./levels.mjs";
+
 // An offline query is a union of alternatives. All the constraints inside an
 // alternative apply together. Numeric comparisons use the actual work blocks.
 const names = [
@@ -601,7 +603,7 @@ function evaluate(w, b, levels) {
     score += Math.min(1, fraction / typical) + fraction * 0.1;
   } else if (id === "hard") score += Math.min(1.15, w.ifVal);
 
-  const level = levels?.[category(w)];
+  const level = levels?.[kindOf(w)];
   if (level != null) score -= Math.min(0.45, Math.abs(level - w.level) * 0.08);
   const target = b.limits.minutes?.target;
   if (target != null) score -= Math.abs(minutes - target) * 0.045;
@@ -824,13 +826,17 @@ export function recommend(
   );
   const reason = prefs.tired
     ? "You reported fatigue or poor sleep."
-    : load.sleepHrs != null && load.sleepHrs < 6
-      ? "Recorded sleep was under six hours."
-      : load.tsb != null && load.tsb <= -15
-        ? "Recent load is above baseline."
-        : recent
-          ? "You logged a hard session in the last 36 hours."
-          : "";
+    : load.shortSleep
+      ? "Last night’s sleep was short."
+      : load.lowHrv
+        ? "Your heart rate variability is low."
+        : load.highRhr
+          ? "Your resting heart rate is high."
+          : load.tsb != null && load.tsb <= -15
+            ? "Recent load is above baseline."
+            : recent
+              ? "You logged a hard session in the last 36 hours."
+              : "";
   const query = prefs.branches
     ? structuredClone(prefs)
     : parseQuery("z" + prefs.zone + " up to " + prefs.minutes + "min");

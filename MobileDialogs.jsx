@@ -3,23 +3,27 @@
 import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
+import { doubtReason } from "./ftp.mjs";
+import { RideReview } from "./RideReview.jsx";
 import { DateRow, Row, Switch } from "./Menu.jsx";
+import { EFFORTS } from "./levels.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
 export const shortDay = (key) =>
   new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-export function ScheduleSheet({ workout, today, plans, library, onAdd, onClose }) {
-  const [day, setDay] = useState(today);
+/** `from` is the day that a planned ride moves away from. */
+export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onClose }) {
+  const [day, setDay] = useState(from === today ? addDaysStr(today, 1) : today);
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
       label={workout.name}
       onClose={onClose}
       footer={
-        <button disabled={!day || day < today} onClick={() => onAdd(day)}>
-          {planned && planned.id !== workout.id ? "Replace" : "Schedule"}
+        <button disabled={!day || day < today || day === from} onClick={() => onAdd(day)}>
+          {planned && planned.id !== workout.id ? "Replace" : from ? "Move" : "Schedule"}
         </button>
       }
     >
@@ -49,13 +53,6 @@ export function ScheduleSheet({ workout, today, plans, library, onAdd, onClose }
   );
 }
 
-export const efforts = [
-  [2, "Easy"],
-  [4, "Moderate"],
-  [6, "Hard"],
-  [8, "Very hard"],
-  [10, "All out"],
-];
 export const causes = [
   ["sleep", "Sleep"],
   ["nutrition", "Fueling"],
@@ -77,11 +74,13 @@ export function RideCompleteSheet({
   uploads,
   onSave,
   onDiscard,
+  onClose,
 }) {
   const test = ride.workout.isRampTest;
   return (
     <Sheet
       label="Ride complete"
+      onClose={onClose}
       footer={
         <button disabled={saving} onClick={onSave}>
           {uploads ? "Save and upload" : "Save"}
@@ -89,6 +88,7 @@ export function RideCompleteSheet({
       }
     >
       <p className="menu-note">{ride.workout.name}</p>
+      <RideReview ride={ride} height={84} />
       <dl className="ride-facts">
         <div>
           <dt>Time</dt>
@@ -110,7 +110,7 @@ export function RideCompleteSheet({
       <div className="menu-rows">
         <div className="picks" role="group" aria-label="Effort">
           <span className="menu-label">Effort</span>
-          {efforts.map(([value, name]) => (
+          {EFFORTS.map(([value, name]) => (
             <button key={value} type="button" className="chip" aria-pressed={effort === value} onClick={() => setEffort(value)}>
               {name}
             </button>
@@ -136,7 +136,7 @@ export function RideCompleteSheet({
         {test && ramp?.sufficientData && (
           <Switch
             label={`Use ${ramp.calculatedFtp} W as my FTP`}
-            note={`${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+            note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
             checked={applyFtp}
             onChange={setApplyFtp}
           />
@@ -149,8 +149,8 @@ export function RideCompleteSheet({
 
 export function InterruptedRide({ ride, unfinished, onResume, onSave, onDiscard }) {
   return (
-    <section className="menu-rows interrupted" aria-label="Unfinished ride">
-      <Row label="Unfinished ride" note={`${ride.workout.name} • ${formatTime(ride.samples.length)}`} />
+    <section className="menu-rows interrupted" aria-label="Your last ride">
+      <Row label={unfinished ? "Unfinished ride" : "Unsaved ride"} note={`${ride.workout.name} • ${formatTime(ride.samples.length)}`} />
       <div className="picks">
         {unfinished && (
           <button type="button" className="chip chip-main" onClick={onResume}>

@@ -2,7 +2,7 @@
 // styles.css, so turning the phone never restarts anything. WorkoutHUD.jsx
 // keeps all ride state and the desktop layout.
 import React from "react";
-import { FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
+import { Check, FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
 import { meterNames } from "./meters.mjs";
@@ -52,6 +52,7 @@ export default function MobileRide({
   hw,
   profile,
   message,
+  inRamp,
   act,
 }) {
   const { state } = hw;
@@ -82,7 +83,7 @@ export default function MobileRide({
             {currentBlock?.name ? " • " + currentBlock.name : ""}
           </p>
         </div>
-        <Earning samples={ride.samples} ftp={ftp} />
+        <Earning samples={ride.samples} ftp={ftp} workout={workout} />
         <button className="icon-button" aria-label="Quick settings" onClick={ride.settings}>
           <Settings2 size={24} />
         </button>
@@ -200,7 +201,7 @@ export default function MobileRide({
         <div className="ride-steps">
           <button onClick={press("left")}>+1 min</button>
           <button onClick={press("right")}>
-            Skip <FastForward size={18} />
+            {inRamp ? "Done" : "Skip"} {inRamp ? <Check size={18} /> : <FastForward size={18} />}
           </button>
         </div>
         <button

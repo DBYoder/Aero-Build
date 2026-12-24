@@ -30,13 +30,17 @@ function weekText({ days, preview }) {
   return parts.filter(Boolean).join(" • ");
 }
 
-/** `onLeave` goes back from the first step to the plan that the rider has. */
-export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave }) {
+/** `onLeave` goes to where the rider was before. A setup opened from the plan's own
+ * screen closes to that screen instead. */
+export const leaveSetup = (plan, onLeave) => (plan.seen ? () => plan.setGuided(false) : onLeave);
+
+/** `inPage` is for the desktop. Its page has the way out. */
+export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave, inPage }) {
   const [step, setStep] = useState(0);
   const { preview } = plan;
-  const close = () => plan.setGuided(false);
-  const back = () => (step ? setStep(step - 1) : onLeave ? onLeave() : close());
-  useBack(true, back);
+  const leave = leaveSetup(plan, onLeave);
+  const back = () => (step ? setStep(step - 1) : leave());
+  useBack(step > 0 || !!leave, back);
   const next = (disabled) => ({ label: "Continue", run: () => setStep(step + 1), disabled });
   const view = [
     {
@@ -95,8 +99,18 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, onLeave })
       ),
       status: plan.hasPlan && `Replaces your plan from ${shortDate(preview.config.startDate)}.`,
       main: { label: "Add to calendar", run: plan.handleApply, disabled: !!plan.error || !plan.validFtp || busy },
-      other: { label: "See every week", run: close },
+      other: { label: "See every week", run: () => plan.setGuided(false) },
     },
   ][step];
-  return <Setup name="Make a plan" head={`Step ${step + 1} of 4`} page={step} view={view} onBack={back} />;
+  return (
+    <Setup
+      name="Make a plan"
+      head={`Step ${step + 1} of 4`}
+      page={step}
+      view={view}
+      onBack={step > 0 && back}
+      onClose={!inPage && leave}
+      inPage={inPage}
+    />
+  );
 }

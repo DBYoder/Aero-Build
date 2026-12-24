@@ -58,6 +58,15 @@ function pick(source: any, checks: Record<string, Check>): Record<string, any> {
   );
 }
 
+const timeOff: Check = (v) =>
+  object(v) &&
+  day(v.from) &&
+  day(v.to) &&
+  flag(v.ill) &&
+  number(0, 100)(v.weeks) &&
+  list((ride) => map(plain)(ride) && day(ride.day) && text()(ride.id), 200)(v.dropped) &&
+  Object.values(v).every((field) => plain(field) || field === v.dropped);
+
 /** An entry in the log book of the space game (space/rules.mjs). */
 const entry: Check = (v) => {
   if (!object(v)) return false;
@@ -82,6 +91,11 @@ const readers: Record<string, (value: any) => unknown> = {
       motionSignal: text(40),
       progressionLevels: map(number(0, 20)),
       levelsFtp: number(50, 600),
+      levelRules: number(0, 1000),
+      levelsDay: day, // Of the last ride that counted for the levels
+      ftpKept: day, // When the rider last kept their FTP (ftp.mjs)
+      notPlanned: text(2000), // Rides that the rider took off the plan (useOutside.js)
+      look: text(200), // The paint of the ship (space/paint.mjs)
       saved: flag,
       imperial: flag,
       audioCues: flag,
@@ -98,9 +112,10 @@ const readers: Record<string, (value: any) => unknown> = {
     if (!object(config) || !map(plain)(phases)) return undefined;
     if (!map(map(plain), DAY)(dayMeta)) return undefined;
     const days = list(number(0, 6), 7);
-    const number28 = number(0, 28);
     return {
-      ...pick(rest, {}),
+      // The rider's levels that the plan counts on, and since when. And its time off, with
+      // the rides that it took out (timeoff.mjs).
+      ...pick(rest, { levels: map(number(0, 20)), levelsFrom: map(day), timeOff }),
       phases,
       dayMeta,
       config: pick(config, {
@@ -109,7 +124,7 @@ const readers: Record<string, (value: any) => unknown> = {
         dayMinutes: map(number(0, 600), /^[0-6]$/),
         rideDays: days, // Instead of dayMinutes in a plan by weekly time
         weeklyHours: number(0, 40),
-        totalWeeks: number28,
+        totalWeeks: number(0, 200), // Time off makes a plan longer.
         eventDate: text(10),
         firstWorkoutDay: number(0, 6), // This and restDays are from older plans.
         longRideDays: days,
@@ -159,7 +174,7 @@ function readLog(source: any): Record<string, any> | null {
     seconds: number(0),
     ...Object.fromEntries(
       ["tss", "avgWatts", "ifVal", "rpe", "ftp", "minIntensityPct", "ergBailoutCount",
-        "decouplingPct", "rampMapWatts", "rampCalculatedFtp"].map((key) => [key, amount]),
+        "decouplingPct", "rampMapWatts", "rampCalculatedFtp", "level"].map((key) => [key, amount]),
     ),
   });
   const { id, name } = log;

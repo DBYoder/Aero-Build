@@ -19,12 +19,20 @@ export function usePlan({
   activePlanMeta,
   plans,
   showToast,
+  today,
+  lost = 0, // Levels that a break has cost (levelsLost)
   guide = !activePlanMeta, // A rider without a plan starts with the setup.
   fresh, // Starts without the choices of the plan before.
 }) {
   const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
-  const [guided, setGuided] = useState(guide);
+  const [guided, showGuide] = useState(guide);
+  const [seen, setSeen] = useState(!guide); // The screen behind the setup
+  const setGuided = (on) => {
+    showGuide(on);
+    if (!on) setSeen(true);
+  };
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
+  const [retest, setRetest] = useState(saved?.retest ?? true); // A ramp test in easy weeks
   const [ftp, setFtp] = useState(profile.ftp || 200);
   const [weightKg, setWeightKg] = useState(profile.weightKg || 75);
   const [lthr, setLthr] = useState(
@@ -45,7 +53,7 @@ export function usePlan({
     saved?.eventDate ? "event" : "weeks",
   );
   const [totalWeeks, setTotalWeeks] = useState(
-    saved?.totalWeeks || 12,
+    Math.min(28, saved?.totalWeeks || 12), // Time off can have made it longer.
   );
   const [eventDate, setEventDate] = useState(
     saved?.eventDate || "",
@@ -77,7 +85,7 @@ export function usePlan({
   const [replaceFuture, setReplaceFuture] = useState(false);
 
   const preview = useMemo(() => {
-    const levels = riderLevels(profile, { ftp, weightKg, experience });
+    const levels = riderLevels(profile, { ftp, weightKg, experience, lost });
     return generateTrainingPlan(
       {
         startDate: startDate || dayKey(),
@@ -91,6 +99,7 @@ export function usePlan({
         experience,
         mastersMode,
         includeRampTest: powerSource === "ramp",
+        retest,
         ftp,
         weightKg,
       },
@@ -112,10 +121,12 @@ export function usePlan({
     experience,
     mastersMode,
     powerSource,
+    retest,
     ftp,
     weightKg,
     library,
     profile,
+    lost,
   ]);
 
   async function handleIntervalsPull() {
@@ -158,8 +169,9 @@ export function usePlan({
       lthr: Number(lthr) || profile.lthr,
       experience,
       mastersMode,
-      progressionLevels: riderLevels(profile, { ftp, weightKg, experience }),
+      progressionLevels: riderLevels(profile, { ftp, weightKg, experience, lost }),
       levelsFtp: ftp,
+      ...(lost > 0 && { levelsDay: today }),
       // With a ramp test, an estimated FTP stays an estimate until then.
       saved: profile.saved || powerSource !== "ramp" || ftp !== profile.ftp,
     });
@@ -187,7 +199,10 @@ export function usePlan({
     longDays: longDays.filter((day) => days.includes(day)),
     replaceFuture,
     guided,
+    seen,
     setPowerSource,
+    retest,
+    setRetest,
     setFtp,
     setWeightKg,
     setLthr,

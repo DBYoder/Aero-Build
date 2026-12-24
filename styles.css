@@ -25,9 +25,6 @@ input:focus-visible {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
-select option {
-  background: #191f2b;
-}
 input[type="checkbox"] {
   accent-color: #34d399;
 }
@@ -134,7 +131,7 @@ html[data-android] button:not(:disabled):active {
 }
 @media (min-width: 900px) and (max-height: 880px) {
   .hero-chart {
-    height: clamp(85px, calc(100vh - 640px), 152px) !important;
+    height: clamp(104px, calc(100vh - 620px), 172px) !important;
   }
 }
 @keyframes screen-in {
@@ -362,6 +359,11 @@ html[data-android] button:not(:disabled):active {
   color: #090b10;
   font-weight: 700;
 }
+.sheet-foot > button.quiet {
+  margin-top: 4px;
+  background: none;
+  color: #cbd5e1;
+}
 html[data-android] .aero-quick {
   width: 100%;
   max-width: none;
@@ -518,6 +520,11 @@ html[data-android] .aero-quick > :last-child {
 }
 .ride-status-live {
   color: #6ee7b7;
+}
+.ride-status-live > span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ride-power {
   grid-area: power;
@@ -846,6 +853,64 @@ html[data-android] .aero-quick > :last-child {
   font-size: 14px;
   font-weight: 600;
 }
+@media (max-height: 480px) {
+  .sheet-foot:has(> .quiet) {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 8px;
+  }
+  .sheet-foot > button.quiet {
+    margin: 0;
+  }
+}
+/* The rides that change in the plan (PlanChange.jsx) */
+.change-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 14px 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.change-note {
+  color: #a3b0c2;
+  font-size: 14px;
+}
+.effects {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.effects li + li {
+  margin-top: 6px;
+}
+.change-kind small {
+  color: #a3b0c2;
+  font-size: 14px;
+  font-weight: 400;
+}
+.changes > li {
+  display: grid;
+  grid-template-columns: 6.2em minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #ffffff14;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.changes > li > :not(:nth-child(2)) {
+  color: #a3b0c2;
+  font-variant-numeric: tabular-nums;
+}
+.changes s {
+  display: block;
+  color: #a3b0c2;
+  text-decoration: none;
+}
 .menu-rows {
   overflow: hidden;
   border-radius: 24px;
@@ -946,7 +1011,7 @@ html[data-android] button.menu-row:not(:disabled):active {
 .menu-pick:focus-within .menu-label {
   text-decoration: underline;
 }
-.menu-row > .menu-danger {
+.menu-row .menu-danger {
   background: #fda4af1f;
   color: #fda4af;
 }
@@ -992,11 +1057,6 @@ html[data-android] button.menu-row:not(:disabled):active {
   text-align: right;
   text-align-last: right;
   text-overflow: ellipsis;
-}
-.menu-select option,
-.menu-select optgroup {
-  background: #12171f;
-  color: #fff;
 }
 .menu-input {
   width: 76px;
@@ -1297,8 +1357,17 @@ html[data-android] .switch:checked {
   background: #12171f;
 }
 .today-hero > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
   font-weight: 600;
+}
+.today-rest {
+  border-color: #ffffff1f;
+}
+.today-rest > p:first-child {
+  color: #a3b0c2;
 }
 .today-hero h2 {
   font-size: 24px;
@@ -1645,6 +1714,9 @@ html[data-android]:has(.sheet) .app-toast {
 .welcome-head .icon-button {
   margin-left: -12px;
 }
+.welcome-head .close {
+  margin: 0 -12px 0 auto;
+}
 .welcome-page {
   display: grid;
   flex: 1;
@@ -1760,4 +1832,103 @@ html[data-android] .welcome-page {
     padding: 10px 4px;
     font-size: 14px;
   }
+}
+
+/* A workout with its scale (PowerChart.jsx) */
+.power-chart {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 30px minmax(0, 1fr) 46px;
+  width: 100%;
+  height: 100%;
+  color: #a1a7b8;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.power-chart:has(> .power-time) {
+  grid-template-rows: minmax(0, 1fr) 20px;
+}
+.power-watts,
+.power-time {
+  position: relative;
+}
+.power-watts span {
+  position: absolute;
+  left: 0;
+  transform: translateY(50%);
+}
+.power-time {
+  grid-column: 2;
+}
+.power-time span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.power-plot {
+  position: relative;
+  min-width: 0;
+  border-bottom: 1px solid #ffffff2e;
+}
+.power-plot > :not(i, .power-ftp) {
+  position: relative;
+}
+.power-plot > i {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid #ffffff1a;
+}
+.power-ftp {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1.5px solid #ffffffb3;
+  pointer-events: none;
+}
+.power-ftp span {
+  position: absolute;
+  left: calc(100% + 6px);
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* The readings get a line of their own where the buttons leave them little room. */
+.sensor-more {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.sensor-more > .menu-text {
+  flex: 1 1 200px;
+}
+.sensor-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* Spin down and zero offset: one thing to do, readable from the saddle */
+.calibration {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-height: 120px;
+  padding: 0 16px;
+  text-align: center;
+  text-wrap: balance;
+}
+.calibration b {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.calibration span {
+  color: #94a3b8;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.calibration:is([data-step="coast"], [data-step="done"]) b {
+  color: #6ee7b7;
+}
+.calibration[data-step="failed"] b {
+  font-size: 19px;
 }

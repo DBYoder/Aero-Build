@@ -20,6 +20,7 @@ export const TodayIcon = icon([
 export const LibraryIcon = icon(["M4 4v16M9 4v16M14 4v16M18 5l3 15"]);
 export const CalendarIcon = icon(["M3 5h18v16H3zM3 10h18M8 2v5M16 2v5"]);
 export const PlanIcon = icon(["M3 20h4v-5h5v-5h5V5h4"]);
+export const ProgressIcon = icon(["M3 17l6-6 4 4 8-9", "M15 6h6v6"]);
 export const ShipIcon = icon([
   "M12 2c4 4 5 8 5 13H7c0-5 1-9 5-13z",
   "M7 12l-4 5v3l4-2M17 12l4 5v3l-4-2M10 19v3M14 19v3",
