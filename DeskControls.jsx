@@ -122,7 +122,7 @@ export function MediaPanel({ hw }) {
           </button>
         )}
       </div>
-      {on && d.displays.length === 1 && <p className="sub">Only one screen found. Extend your desktop to put Plex on a TV.</p>}
+      {on && d.displays.length === 1 && <p className="sub">One screen found. For Plex on a TV, extend the desktop.</p>}
       {d.open && (
         <div className="line wrap" role="group" aria-label="Plex remote">
           {remote.map((key) => (
@@ -345,7 +345,7 @@ export function Diagnostics({ hw }) {
         />
         <Row
           label="Save a troubleshooting file"
-          note="You choose who gets it"
+          note="Aero sends nothing"
           onClick={async () => {
             try {
               if (await window.aero.diagnostics("export")) setFeedback("File saved");

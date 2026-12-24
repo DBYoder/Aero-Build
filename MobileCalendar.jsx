@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Sheet } from "./AndroidShell";
+import { Shape, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
@@ -59,12 +60,10 @@ export default function MobileCalendar({
   const planRow = ({ key, plan }) =>
     plan && (
       <button key={key} type="button" className="menu-row" onClick={() => setOpen(key)}>
-        <i className="zone-dot" style={{ background: ZONES[plan.zone].color }} />
+        <Shape workout={plan} />
         <span className="menu-text">
-          <span className="menu-label">{plan.name}</span>
-          <span className="menu-note">
-            {plan.durationMin} min • {plan.tss} TSS
-          </span>
+          <span className="menu-label">{title(plan)}</span>
+          <span className="menu-note">{plan.durationMin} min</span>
         </span>
         <ChevronRight size={18} className="menu-more" />
       </button>
@@ -72,7 +71,7 @@ export default function MobileCalendar({
   const details = (d) => (
     <>
       {d.rides.map((ride) => (
-        <Row key={ride.id} icon={Check} label={ride.name} note={[ride.outside, `${Math.round(ride.seconds / 60)} min`, `${ride.tss ?? "—"} TSS`].filter(Boolean).join(" • ")}>
+        <Row key={ride.id} icon={Check} label={title(ride)} note={[ride.outside, `${Math.round(ride.seconds / 60)} min`, `${ride.tss ?? "—"} TSS`].filter(Boolean).join(" • ")}>
           {uploads && !ride.uploaded && (
             <button type="button" className="menu-action" disabled={uploading} onClick={() => exportRide(ride, true)}>
               Upload
@@ -88,7 +87,7 @@ export default function MobileCalendar({
           note={aboutOf(ride).join(" • ")}
         >
           {ride.seconds > 0 && d.key <= today && d.plan && !isDone(d.plan, d.key, d.rides) && (
-            <button type="button" className="menu-action" disabled={outside.busy} aria-label={"Count as " + d.plan.name} onClick={() => outside.count(ride, d.plan)}>
+            <button type="button" className="menu-action" disabled={outside.busy} aria-label={"Count as " + title(d.plan)} onClick={() => outside.count(ride, d.plan)}>
               Count
             </button>
           )}
@@ -149,7 +148,7 @@ export default function MobileCalendar({
                 <button
                   key={d.key}
                   type="button"
-                  aria-label={format(d.key, { weekday: "long", month: "long", day: "numeric" }) + (d.plan ? ", " + d.plan.name : "")}
+                  aria-label={format(d.key, { weekday: "long", month: "long", day: "numeric" }) + (d.plan ? ", " + title(d.plan) : "")}
                   aria-pressed={d.key === selected}
                   aria-current={d.key === today ? "date" : undefined}
                   style={i ? undefined : { gridColumnStart: ((at(first).getDay() + 6) % 7) + 1 }}
@@ -196,7 +195,7 @@ export default function MobileCalendar({
 
       {openDay?.plan && (
         <Sheet
-          label={openDay.plan.name}
+          label={title(openDay.plan)}
           onClose={() => setOpen("")}
           footer={
             <button onClick={() => launch({ workout: openDay.plan, scale: 100, layout: "single" })}>Start</button>

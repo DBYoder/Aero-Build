@@ -141,13 +141,13 @@ try {
   served = Buffer.from(bytes);
   served[served.length >> 1] ^= 1;
   await button("Update to " + tag).click();
-  await w.getByText(/Update verification failed.*Your installation is unchanged/).first().waitFor();
+  await w.getByText(/Update verification failed.*Nothing changed/).first().waitFor();
   served = bytes;
 
   // Not during a ride.
   await w.evaluate(() => window.aero.ride(true, false));
   await button("Update to " + tag).click();
-  await w.getByText("Finish your ride before updating.").first().waitFor();
+  await w.getByText("Finish the ride before updating.").first().waitFor();
   await w.evaluate(() => window.aero.ride(false, false));
 
   await button("Update to " + tag).click();

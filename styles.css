@@ -906,10 +906,24 @@ html[data-android] .aero-quick > :last-child {
   color: #a3b0c2;
   font-variant-numeric: tabular-nums;
 }
-.changes s {
-  display: block;
+.change-shapes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   color: #a3b0c2;
-  text-decoration: none;
+}
+.change-shapes .shape:first-child {
+  opacity: 0.55;
+}
+.bars {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.shape {
+  flex: none;
+  width: 64px;
+  height: 28px;
 }
 .menu-rows {
   overflow: hidden;
@@ -1167,13 +1181,6 @@ html[data-android] .switch:checked {
   font-size: 13.5px;
 }
 .phase-names i,
-.week-days i {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 7px;
-  border-radius: 50%;
-}
 .phase-notes {
   display: grid;
   gap: 8px;
@@ -1202,9 +1209,9 @@ html[data-android] .switch:checked {
 }
 .week-days li {
   display: grid;
-  grid-template-columns: 6.4em 1fr auto;
-  gap: 8px;
-  align-items: baseline;
+  grid-template-columns: 6.4em auto 1fr auto;
+  gap: 10px;
+  align-items: center;
   padding: 7px 0;
   font-size: 15px;
 }

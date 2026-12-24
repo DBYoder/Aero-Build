@@ -23,7 +23,7 @@ const destinations = [
   { id: "planner", label: "Plan", icon: Flame },
   { id: "devices", label: "Devices", icon: Bluetooth },
 ];
-const inner = { profile: "Athlete profile", settings: "Settings", progress: "Your progress" };
+const inner = { profile: "Athlete profile", settings: "Settings", progress: "Progress" };
 /** The space game has a tab. Devices then opens from the pill at the top. */
 const spaceInner = { ...inner, devices: "Devices" };
 

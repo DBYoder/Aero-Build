@@ -241,7 +241,7 @@ async def api(req):
         elif op in ("athlete", "wellness", "upload", "activities", "streams"):
             key = body["key"].strip()
             if not key:
-                raise ValueError("Enter your Intervals.icu API key")
+                raise ValueError("Enter the Intervals.icu API key")
             async with ClientSession(timeout=ClientTimeout(total=30)) as session:
                 headers = {"Authorization": encode_basic_auth("API_KEY", key)}
                 if op == "athlete":

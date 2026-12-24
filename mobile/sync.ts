@@ -107,9 +107,9 @@ export function createSync({
     } catch (e) {
       const { code } = e as { code?: string };
       if (code === "certificate")
-        throw new Refusal("This isn’t the computer you paired. Disconnect, then pair again.");
+        throw new Refusal("This isn’t the paired computer. Disconnect, then pair again.");
       if (code === "unreachable")
-        throw new Refusal("Can’t reach your computer. Is Aero open there, on the same Wi-Fi?");
+        throw new Refusal("Can’t reach the computer. Is Aero open there, on the same Wi-Fi?");
       throw e;
     }
   }
@@ -139,7 +139,7 @@ export function createSync({
   /** One at a time, and never during a ride. */
   async function alone<T>(work: () => Promise<T>): Promise<T> {
     if (busy) throw new Refusal("A sync is running");
-    if (riding()) throw new Refusal("Pause your ride first");
+    if (riding()) throw new Refusal("Pause the ride first");
     busy = true;
     try {
       return await work();
@@ -169,7 +169,7 @@ export function createSync({
       });
       // Someone in between can't know this without the code.
       if (reply.proof !== (await proof(code, "computer", fingerprint, nonce)))
-        throw new Refusal("That wasn’t your computer. Nothing was sent. Check the address.");
+        throw new Refusal("That wasn’t the computer. Nothing was sent. Check the address.");
       await vault.set({ name: "sync", value: String(reply.key) });
       const name = String(reply.name || "Computer").slice(0, 60);
       const computer: Computer = { host, fingerprint, name, last: null, workouts: [] };
@@ -189,7 +189,7 @@ export function createSync({
   const run = ({ signal, onProgress }: Options = {}): Promise<Result> =>
     alone(async () => {
       const computer = saved();
-      if (!computer) throw new Refusal("Pair with your computer first");
+      if (!computer) throw new Refusal("Pair with the computer first");
       const { value: key } = await vault.get({ name: "sync" }).catch(() => ({ value: null }));
       // A transfer to a new phone leaves the key behind.
       if (!key) throw new Refusal("Disconnect, then pair again");

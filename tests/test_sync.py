@@ -163,7 +163,7 @@ class SyncTests(ServerCase):
             reply = await self.ask("pair", {"name": "x", "nonce": "b" * 64, "proof": wrong})
             self.assertEqual(reply, (403, {"error": "That code isn’t right"}))
         reply = await self.ask("pair", {"name": "x", "nonce": "b" * 64, "proof": good})
-        self.assertEqual(reply, (403, {"error": "Get a new code on your computer"}))
+        self.assertEqual(reply, (403, {"error": "Get a new code on the computer"}))
         self.assertEqual(self.sync.phones, [])
 
     async def test_keys_are_not_kept_readable_and_can_be_revoked(self):
@@ -398,7 +398,7 @@ class PhoneTests(ServerCase):
         await self.sync.stop()
         self.sync.pem.unlink()
         await self.sync.start()
-        self.assertIn("isn’t the computer", (await self.tell("run"))["error"])
+        self.assertIn("isn’t the paired computer", (await self.tell("run"))["error"])
 
     async def test_leaving_forgets_the_phone_on_both_sides(self):
         await self.meet()

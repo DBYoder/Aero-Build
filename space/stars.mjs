@@ -26,7 +26,7 @@ const BY_LENGTH = [
     ["cygni61", "61 Cygni", 11, "Two orange stars that circle each other in about 700 years."],
     ["procyon", "Procyon", 11, "Its name means before the dog, because it rises before Sirius."],
     ["epsindi", "Epsilon Indi", 12, "From here, the Sun would shine near the Big Dipper’s bowl."],
-    ["tauceti", "Tau Ceti", 12, "You can see it by eye in the Whale."],
+    ["tauceti", "Tau Ceti", 12, "Visible by eye in the Whale."],
     ["kapteyn", "Kapteyn’s Star", 13, "It’s more than twice as old as the Sun."],
     ["gliese581", "Gliese 581", 20, "In 2008 a message was sent here. It arrives in 2029."],
   ],

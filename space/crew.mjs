@@ -30,7 +30,7 @@ export const CREW = [
     story: [
       "Came aboard with a heating pad and no watch.",
       "Put a chair in the engine room. It’s always taken.",
-      "Says rest is when you get stronger. It is.",
+      "Says rest makes riders stronger. It does.",
       "Hid the stopwatch. Nobody missed it.",
       "Grows lavender next to the airlock.",
       "Talked the whole crew into a nap before launch.",

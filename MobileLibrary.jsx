@@ -2,6 +2,7 @@
 import React, { useRef, useState } from "react";
 import { CalendarPlus, Heart, Search, Shuffle, Trash2 } from "lucide-react";
 import { MoreOnScroll, Sheet } from "./AndroidShell";
+import { title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -21,17 +22,17 @@ const sources = [
   ["Aero", "Aero"],
   ["Domestique", "Domestique"],
   ["Trainer tests", "Trainer tests"],
-  ["Local", "Your files"],
+  ["Local", "Imported"],
 ];
 
 function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite, onAlternatives, onRemove }) {
   const zone = ZONES[w.zone];
   return (
     <article className="workout-card" data-workout-seconds={w.durationSec}>
-      <h3>{w.name}</h3>
+      <h3>{title(w)}</h3>
       <p className="menu-note">
         <i className="zone-dot" style={{ background: zone.color }} />
-        {w.durationMin} min • {w.tss} TSS • {workoutKcal(w, ftp)} kcal • Level {w.level}
+        {w.durationMin} min • {workoutKcal(w, ftp)} kcal • Level {w.level}
       </p>
       <PowerChart intervals={w.intervals} ftp={ftp} height={112} />
       <div className="card-actions">
@@ -39,24 +40,24 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
           {addTo ? "Add to " + addTo : "Ride now"}
         </button>
         {!addTo && (
-          <button type="button" className="round-button" aria-label={"Schedule " + w.name} onClick={onSchedule}>
+          <button type="button" className="round-button" aria-label={"Schedule " + title(w)} onClick={onSchedule}>
             <CalendarPlus size={20} />
           </button>
         )}
-        <button type="button" className="round-button" aria-label={"Workouts like " + w.name} onClick={onAlternatives}>
+        <button type="button" className="round-button" aria-label={"Workouts like " + title(w)} onClick={onAlternatives}>
           <Shuffle size={20} />
         </button>
         <button
           type="button"
           className="round-button"
-          aria-label={"Favorite " + w.name}
+          aria-label={"Favorite " + title(w)}
           aria-pressed={favorite}
           onClick={onFavorite}
         >
           <Heart size={20} fill={favorite ? "currentColor" : "none"} />
         </button>
         {onRemove && (
-          <button type="button" className="round-button" aria-label={"Remove " + w.name} onClick={onRemove}>
+          <button type="button" className="round-button" aria-label={"Remove " + title(w)} onClick={onRemove}>
             <Trash2 size={20} />
           </button>
         )}
@@ -113,7 +114,7 @@ function Filters({ f, count, onClose, importing, onFiles }) {
       </div>
       <Group title="Add workouts">
         <Row
-          label="Import your files"
+          label="Import files"
           note="ZWO, ERG or MRC"
           disabled={importing}
           onClick={() => picker.current.click()}
@@ -177,7 +178,7 @@ export default function MobileLibrary({
       )}
       {alternatives ? (
         <div className="menu-rows">
-          <Row label={"Like " + alternatives.anchor.name} note={counted(list.length)}>
+          <Row label={"Like " + title(alternatives.anchor)} note={counted(list.length)}>
             <button type="button" className="menu-action" onClick={onCloseAlternatives}>
               Back
             </button>
@@ -252,7 +253,7 @@ export default function MobileLibrary({
             onRemove={
               w.source === "Local" &&
               (() => {
-                if (confirm("Remove this workout? Your rides are kept.")) onRemove(w.id);
+                if (confirm("Remove this workout? Rides stay.")) onRemove(w.id);
               })
             }
           />

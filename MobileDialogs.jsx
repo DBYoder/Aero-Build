@@ -2,6 +2,7 @@
 // interrupted ride.
 import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
+import { title } from "./Desk.jsx";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { doubtReason } from "./ftp.mjs";
 import { RideReview } from "./RideReview.jsx";
@@ -19,7 +20,7 @@ export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onC
   const planned = findWorkout(library, plans[day]);
   return (
     <Sheet
-      label={workout.name}
+      label={title(workout)}
       onClose={onClose}
       footer={
         <button disabled={!day || day < today || day === from} onClick={() => onAdd(day)}>
@@ -35,7 +36,7 @@ export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onC
               <button
                 key={key}
                 type="button"
-                aria-label={shortDay(key) + (other ? ", " + other.name : "")}
+                aria-label={shortDay(key) + (other ? ", " + title(other) : "")}
                 aria-pressed={day === key}
                 onClick={() => setDay(key)}
               >
@@ -47,7 +48,7 @@ export function ScheduleSheet({ workout, from, today, plans, library, onAdd, onC
           })}
         </div>
         <DateRow label="Date" value={day} min={today} onChange={setDay} />
-        {planned && planned.id !== workout.id && <Row label={planned.name} note="Planned that day" />}
+        {planned && planned.id !== workout.id && <Row label={title(planned)} note="Planned that day" />}
       </div>
     </Sheet>
   );
@@ -87,7 +88,7 @@ export function RideCompleteSheet({
         </button>
       }
     >
-      <p className="menu-note">{ride.workout.name}</p>
+      <p className="menu-note">{title(ride.workout)}</p>
       <RideReview ride={ride} height={84} />
       <dl className="ride-facts">
         <div>
@@ -132,11 +133,11 @@ export function RideCompleteSheet({
             ))}
           </div>
         )}
-        {test && !ramp?.sufficientData && <Row label="Test not finished" note="Your FTP stays the same" />}
+        {test && !ramp?.sufficientData && <Row label="Test not finished" note="FTP unchanged" />}
         {test && ramp?.sufficientData && (
           <Switch
-            label={`Use ${ramp.calculatedFtp} W as my FTP`}
-            note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+            label={`Use ${ramp.calculatedFtp} W as FTP`}
+            note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, best minute`}
             checked={applyFtp}
             onChange={setApplyFtp}
           />
@@ -149,8 +150,8 @@ export function RideCompleteSheet({
 
 export function InterruptedRide({ ride, unfinished, onResume, onSave, onDiscard }) {
   return (
-    <section className="menu-rows interrupted" aria-label="Your last ride">
-      <Row label={unfinished ? "Unfinished ride" : "Unsaved ride"} note={`${ride.workout.name} • ${formatTime(ride.samples.length)}`} />
+    <section className="menu-rows interrupted" aria-label="Last ride">
+      <Row label={unfinished ? "Unfinished ride" : "Unsaved ride"} note={`${title(ride.workout)} • ${formatTime(ride.samples.length)}`} />
       <div className="picks">
         {unfinished && (
           <button type="button" className="chip chip-main" onClick={onResume}>

@@ -41,12 +41,12 @@ public class WelcomeTest {
         try (AppScreen app = new AppScreen()) {
             app.restart("const p = JSON.parse(localStorage.getItem('aero:profile')); delete p.welcomed;" +
                 " localStorage.setItem('aero:profile', JSON.stringify(p))");
-            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            app.waitFor(TITLE, "\"Aero account?\"");
             app.tap("document.querySelector('.welcome .big-button')");
-            app.waitFor(TITLE, "\"Your Aero account\"");
+            app.waitFor(TITLE, "\"Aero account\"");
             app.picture("Setup account");
             app.tap("document.querySelector('.welcome .quiet-button')");
-            app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
+            app.waitFor(TITLE, "\"Intervals.icu?\"");
             for (boolean landscape : new boolean[] { true, false }) {
                 app.turn(landscape);
                 app.picture("Setup" + (landscape ? " landscape" : " portrait"));
@@ -61,7 +61,7 @@ public class WelcomeTest {
             // The app is still where the rider left it.
             app.waitFor(TITLE, "\"Connect Intervals.icu\"");
             app.back();
-            app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
+            app.waitFor(TITLE, "\"Intervals.icu?\"");
             app.finishSetup();
             assertEquals("\"false false\"", app.run(
                 "(() => { const p = JSON.parse(localStorage.getItem('aero:profile')); return p.useIntervals + ' ' + p.useAi; })()"));
@@ -78,18 +78,18 @@ public class WelcomeTest {
         try (AppScreen app = new AppScreen()) {
             app.turn(false);
             app.restart("localStorage.removeItem('aero:profile')");
-            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            app.waitFor(TITLE, "\"Aero account?\"");
             app.tap(other);
-            app.waitFor(TITLE, "\"Do you use Intervals.icu?\"");
+            app.waitFor(TITLE, "\"Intervals.icu?\"");
             app.tap(other);
-            app.waitFor(TITLE, "\"About you\"");
+            app.waitFor(TITLE, "\"Rider\"");
             app.picture("Setup rider");
             assertEquals("\"true \"", app.run(next + ".disabled + ' ' + " + field("Weight") + ".value"));
             app.run("[...document.querySelectorAll('.welcome .segments button')].find((b) => b.textContent === 'Metric').click()");
             app.run(type("Weight", "70"));
             app.waitFor(next + ".disabled", "false");
             app.tap(next);
-            app.waitFor(TITLE, "\"Do you know your FTP?\"");
+            app.waitFor(TITLE, "\"FTP\"");
             assertEquals("true", app.run(next + ".disabled"));
             app.run(type("FTP", "240"));
             app.waitFor(next + ".disabled", "false");
@@ -97,11 +97,11 @@ public class WelcomeTest {
             // A rider who doesn't know it after all.
             app.run(type("FTP", ""));
             app.tap(other);
-            app.waitFor(TITLE, "\"Want an AI coach?\"");
+            app.waitFor(TITLE, "\"AI coach?\"");
             app.tap(other);
-            app.waitFor(TITLE, "\"Want the space game?\"");
+            app.waitFor(TITLE, "\"Space game?\"");
             app.tap(other);
-            app.waitFor(TITLE, "\"Find your FTP\"");
+            app.waitFor(TITLE, "\"Ramp test\"");
             for (boolean landscape : new boolean[] { true, false }) {
                 app.turn(landscape);
                 app.picture("Setup ramp test" + (landscape ? " landscape" : " portrait"));
@@ -112,8 +112,8 @@ public class WelcomeTest {
             assertEquals("\"70 175 false\"", app.run("(({ weightKg, ftp, saved }) => [weightKg, ftp, saved].join(' '))(" + profile + ")"));
             // Today asks again until there is an FTP.
             app.run("[...document.querySelectorAll('.nav-bar button')].find((b) => b.textContent.includes('Today')).click()");
-            app.waitFor("document.querySelector('main').textContent.includes('Aero uses 175 W for now')", "true");
-            app.picture("Find your FTP");
+            app.waitFor("document.querySelector('main').textContent.includes('175 W is an estimate')", "true");
+            app.picture("Ramp test");
             app.run("[...document.querySelectorAll('main .menu-action')].find((b) => b.textContent === 'Keep 175 W').click()");
             app.waitFor(profile + ".saved", "true");
         }
@@ -138,32 +138,32 @@ public class WelcomeTest {
         try (AppScreen app = new AppScreen()) {
             app.restart("localStorage.removeItem('aero:space'); const p = JSON.parse(localStorage.getItem('aero:profile'));" +
                 " delete p.welcomed; delete p.useSpace; p.saved = true; localStorage.setItem('aero:profile', JSON.stringify(p))");
-            app.waitFor(TITLE, "\"Do you want an Aero account?\"");
+            app.waitFor(TITLE, "\"Aero account?\"");
             // The rider is known, so those two pages only go on.
-            String known = "['About you', 'Do you know your FTP?'].includes(" + TITLE + ")";
-            for (int i = 0; i < 6 && !"\"Want the space game?\"".equals(app.run(TITLE)); i++) {
+            String known = "['Rider', 'FTP'].includes(" + TITLE + ")";
+            for (int i = 0; i < 6 && !"\"Space game?\"".equals(app.run(TITLE)); i++) {
                 app.run("(" + known + " ? " + next + " : " + other + ").click()");
                 Thread.sleep(300);
             }
             try {
-                fits(app, "Want the space game?");
+                fits(app, "Space game?");
                 assertEquals("false", app.run(inSpace));
                 app.tap(next);
                 app.waitFor(TITLE, "\"The game is on\"");
                 assertEquals("true", app.run(inSpace));
                 app.tap(next);
-                app.waitFor(TITLE, "\"You’re all set\"");
+                app.waitFor(TITLE, "\"All set\"");
                 app.tap(next);
-                for (String title : new String[] { "This is your ship", "Every ride pays", "Fill your week" }) {
+                for (String title : new String[] { "The ship", "Every ride pays", "Full weeks" }) {
                     fits(app, title);
                     app.tap(next);
                 }
                 // It depends on whether another test left a ride.
-                app.waitFor("['Ready to launch', 'You’re on your way'].includes(" + TITLE + ")", "true");
+                app.waitFor("['Ready to launch', 'On the way'].includes(" + TITLE + ")", "true");
                 String last = app.run(TITLE).replace("\"", "");
                 fits(app, last);
                 app.back();
-                app.waitFor(TITLE, "\"Fill your week\"");
+                app.waitFor(TITLE, "\"Full weeks\"");
                 app.tap(next);
                 app.waitFor(TITLE, '"' + last + '"');
                 app.tap(next);
@@ -198,7 +198,7 @@ public class WelcomeTest {
             app.restart("");
             app.waitFor("Boolean(document.querySelector('.today-start'))", "true");
             app.tap("document.querySelector('.today-start')");
-            app.waitFor(sheet + ".startsWith('How do you feel?')", "true");
+            app.waitFor(sheet + ".startsWith('Feeling today?')", "true");
             app.back();
             app.waitFor("document.querySelectorAll('.sheet, .ride').length", "0");
             app.tap("document.querySelector('.today-start')");

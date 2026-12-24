@@ -640,7 +640,7 @@
   max-width: 1160px;
   padding: 12px 36px 36px;
 }
-:where([data-space]) .desk .sp-page:not(.sp-patches, .sp-atlas, .sp-voyage) {
+:where([data-space]) .desk .sp-page:not(.sp-badges, .sp-report, .sp-atlas, .sp-voyage) {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   grid-auto-flow: dense;
@@ -670,6 +670,28 @@
 }
 :where([data-space]) .desk .sp-patches li {
   height: 100px;
+}
+
+:where([data-space]) .desk .sp-expedition {
+  grid-template-columns: 72px 1fr;
+  gap: 20px;
+  max-width: 640px;
+}
+:where([data-space]) .desk .sp-to-report {
+  width: 100%;
+  max-width: 640px;
+  margin-top: 12px;
+}
+:where([data-space]) .desk .sp-report {
+  max-width: 640px;
+  margin: 0;
+}
+:where([data-space]) .desk .sp-flown {
+  grid-template-columns: repeat(6, 1fr);
+  max-width: 900px;
+}
+:where([data-space]) .desk .sp-flown h3 {
+  font-size: 14px;
 }
 
 :where([data-space]) .desk .sp-crew {
@@ -755,6 +777,22 @@
 :where([data-space]) .desk .sp-banked > .sp-acts {
   max-width: 1080px;
   padding: 0 36px 12px;
+}
+
+/* The ship above the workout during a ride. */
+:where([data-space]) .desk .sp-flight {
+  --fly: 44px;
+  margin: 0 84px 0 0;
+}
+@media (max-height: 760px) {
+  :where([data-space]) .desk .sp-flight {
+    --fly: 30px;
+  }
+}
+@media (max-height: 640px) {
+  :where([data-space]) .desk .sp-flight {
+    display: none;
+  }
 }
 
 /* Narrow windows. The ride's message gets a line of its own beside the new counter. */

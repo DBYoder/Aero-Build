@@ -29,7 +29,7 @@ const names = {
 };
 const control = {
   erg: "Trainer holds the target",
-  match: "Your power meter holds the target",
+  match: "Holds the target on the power meter",
   free: "Trainer isn't controlled",
   grade: "Fixed slope",
   resistance: "Fixed resistance",
@@ -223,7 +223,7 @@ function Sensors({ hw, imperial }) {
               <RefreshCw size={22} className="menu-icon animate-spin" />
               <span className="menu-text" role="status">
                 <span className="menu-label">Scanning…</span>
-                {none && <span className="menu-note">Pedal, or put on your strap</span>}
+                {none && <span className="menu-note">Pedal, or put on the strap</span>}
               </span>
               <button type="button" className="menu-action" onClick={() => hw.listen(false)}>
                 Stop
@@ -300,7 +300,7 @@ function TrainerControl({ hw }) {
       {r.mode === "erg" && meterRoles.includes(r.watts) && (
         <Row
           label="Use PowerMatch"
-          note="Hold the target on your power meter"
+          note="Holds the target on the power meter"
           disabled={!!busy}
           onClick={() => route({ mode: "match" })}
         />

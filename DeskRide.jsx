@@ -10,6 +10,7 @@ import { requiredMetric } from "./motion.mjs";
 import { speed } from "./services.mjs";
 import { controlLabel } from "./shared/controls";
 import { Earning } from "./space/Earning.jsx";
+import { Flight } from "./space/Flight.jsx";
 
 const Box = ({ label, from, value, unit, children, ...rest }) => (
   <div className="ride-box" {...rest}>
@@ -173,6 +174,7 @@ export default function DeskRide({
               "Last interval"
             )}
           </p>
+          <Flight seconds={totalSec} elapsed={elapsedSec} moving={ride.isPlaying} />
           <div>
             <IntervalProfileChart
               intervals={intervals}

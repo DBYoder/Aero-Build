@@ -5,12 +5,14 @@ import React from "react";
 import { Check, FastForward, Heart, Minus, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { modes } from "./Devices";
 import { formatTime, IntervalProfileChart } from "./IntervalProfileChart";
+import { title } from "./Desk.jsx";
 import { meterNames } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
 import { haptic } from "./platform.mjs";
 import { speed } from "./services.mjs";
 import { COLORS } from "./space/colors.js";
 import { Earning } from "./space/Earning.jsx";
+import { Flight } from "./space/Flight.jsx";
 
 function Tile({ label, value, unit, color, children, ...rest }) {
   const Tag = rest.onClick ? "button" : "div";
@@ -71,7 +73,7 @@ export default function MobileRide({
     <div className="ride tabular" onContextMenu={(e) => e.preventDefault()}>
       <header className="ride-head">
         <div className="min-w-0 flex-1">
-          <h1>{workout.name}</h1>
+          <h1>{title(workout)}</h1>
           <p>
             <b
               className={"zone-mark" + ([1, 3, 4].includes(zone.id) ? " zone-mark-light" : "")}
@@ -170,6 +172,7 @@ export default function MobileRide({
               )} W`
             : "Final interval"}
         </p>
+        <Flight seconds={totalSec} elapsed={elapsedSec} moving={ride.isPlaying} />
         <div className="flex-1 min-h-0">
           <IntervalProfileChart
             intervals={intervals}

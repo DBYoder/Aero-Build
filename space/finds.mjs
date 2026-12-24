@@ -45,7 +45,7 @@ export const SETS = [
     name: "Asteroids",
     finds: [
       ["ceres", "Ceres", "The largest thing in the asteroid belt, and a dwarf planet."],
-      ["vesta", "Vesta", "So bright that you can sometimes see it without a telescope."],
+      ["vesta", "Vesta", "Bright enough to see without a telescope, sometimes."],
       ["bennu", "Bennu", "A probe brought 121 grams of it to Earth in 2023."],
       ["ida", "Ida", "The first asteroid found to have its own moon."],
       ["dimorphos", "Dimorphos", "A spacecraft hit it on purpose in 2022 and changed its path."],
@@ -73,7 +73,7 @@ export const SETS = [
       ["epseridani", "Epsilon Eridani", "A young star with belts of dust around it."],
       ["vanmaanen", "Van Maanen’s Star", "A dead star about as wide as Earth, 14 light-years away."],
       ["epsindi", "Epsilon Indi", "Two brown dwarfs circle it, too small to become stars."],
-      ["lalande", "Lalande 21185", "A red star 8 light-years away. You need binoculars for it."],
+      ["lalande", "Lalande 21185", "A red star 8 light-years away. Binoculars show it."],
       ["ross128", "Ross 128", "A calm red star, 11 light-years away."],
       ["kapteyn", "Kapteyn’s Star", "It circles our galaxy the other way around."],
     ],
@@ -196,7 +196,7 @@ export const SETS = [
     id: "nebulae",
     name: "Nebulae and clusters",
     finds: [
-      ["orion", "Orion Nebula", "A cloud where new stars are born. You can see it by eye."],
+      ["orion", "Orion Nebula", "A cloud where new stars are born. Visible by eye."],
       ["pleiades", "Pleiades", "People call them the Seven Sisters. There are over 1,000."],
       ["crab", "Crab Nebula", "What’s left of a star that people saw explode in 1054."],
       ["ringnebula", "Ring Nebula", "The glowing shell of a dying star."],
@@ -215,7 +215,7 @@ export const SETS = [
     id: "galaxies",
     name: "Galaxies",
     finds: [
-      ["andromeda", "Andromeda", "You can see it by eye, 2.5 million light-years away."],
+      ["andromeda", "Andromeda", "Visible by eye, 2.5 million light-years away."],
       ["sagittarius", "Sagittarius A*", "The black hole in the middle of our galaxy: 4 million Suns."],
       ["whirlpool", "Whirlpool", "A spiral that pulls on its small neighbor."],
       ["magellan", "Large Magellanic Cloud", "A small galaxy next to ours, best seen from the south."],

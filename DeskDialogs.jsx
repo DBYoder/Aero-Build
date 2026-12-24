@@ -93,13 +93,13 @@ export function RideCompleteDialog({
         <div className="menu-rows">
           {ramp?.sufficientData ? (
             <Switch
-              label={`Use ${ramp.calculatedFtp} W as my FTP`}
-              note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, your best minute`}
+              label={`Use ${ramp.calculatedFtp} W as FTP`}
+              note={doubtReason[ramp.doubt] ?? `${Math.round(ramp.ratio * 100)}% of ${ramp.mapWatts} W, best minute`}
               checked={applyFtp}
               onChange={setApplyFtp}
             />
           ) : (
-            <Row label="Test not finished" note="Your FTP stays the same" />
+            <Row label="Test not finished" note="FTP unchanged" />
           )}
         </div>
       )}
@@ -129,7 +129,7 @@ export function RideDialog({ log, ftp, onClose }) {
         ]}
       />
       {ride && <RideReview ride={ride} height={150} table />}
-      {ride === null && <p className="sub">The details of this ride aren’t on this device.</p>}
+      {ride === null && <p className="sub">Details aren’t on this device.</p>}
     </Dialog>
   );
 }

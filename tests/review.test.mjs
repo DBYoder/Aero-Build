@@ -28,65 +28,65 @@ test("every interval has what was planned and what was done", () => {
   const { intervals, wanted, full, text, chart } = review(LONG, all(LONG));
   assert.deepEqual([wanted, full, intervals.length], [3, 3, 3]);
   assert.deepEqual(intervals[0], { seconds: 600, target: 196, watts: 196, hr: 140, intensity: 100, held: true });
-  assert.equal(text, "You held all 3 intervals, and your heart rate stayed steady.");
+  assert.equal(text, "All 3 intervals held, heart rate steady.");
   assert.equal(chart.reduce((sum, b) => sum + b.durationSec, 0), 3600);
   assert.equal(chart.length, 7);
 });
 
 test("the sentence says what matters most", () => {
   const say = (change) => review(LONG, all(LONG, change)).text;
-  assert.equal(say((i) => (i === 5 ? { share: 0.9 } : {})), "Interval 3 was 10% under its target. You held the others.");
-  assert.equal(say((i) => (i > 1 ? { share: 0.88 } : {})), "2 of 3 intervals were under their target, the last one by 12%.");
-  assert.equal(say(() => ({ share: 0.9 })), "All intervals were under their target, the last one by 10%.");
-  assert.equal(say(() => ({ intensity: 92 })), "You turned the power down to 92% and held all 3 intervals.");
-  assert.equal(say((i) => (i === 5 ? { intensity: 90 } : {})), "You finished all 3 intervals, with less power in interval 3.");
-  assert.equal(say(() => ({ intensity: 105 })), "You turned the power up to 105% and held all 3 intervals.");
-  assert.equal(say((i) => ({ hr: 150 + i * 3 })), "You held all 3 intervals. Your heart rate was 12 beats higher in the last one.");
-  assert.equal(say((i) => ({ hr: 150 + i })), "You held all 3 intervals.");
-  assert.equal(say(() => ({ hr: null })), "You held all 3 intervals.");
+  assert.equal(say((i) => (i === 5 ? { share: 0.9 } : {})), "Interval 3 was 10% under target, the others held.");
+  assert.equal(say((i) => (i > 1 ? { share: 0.88 } : {})), "2 of 3 intervals under target, the last by 12%.");
+  assert.equal(say(() => ({ share: 0.9 })), "All intervals under target, the last by 10%.");
+  assert.equal(say(() => ({ intensity: 92 })), "All 3 intervals held, power turned down to 92%.");
+  assert.equal(say((i) => (i === 5 ? { intensity: 90 } : {})), "All 3 intervals finished, with less power in interval 3.");
+  assert.equal(say(() => ({ intensity: 105 })), "All 3 intervals held, power turned up to 105%.");
+  assert.equal(say((i) => ({ hr: 150 + i * 3 })), "All 3 intervals held. Heart rate 12 beats higher in the last.");
+  assert.equal(say((i) => ({ hr: 150 + i })), "All 3 intervals held.");
+  assert.equal(say(() => ({ hr: null })), "All 3 intervals held.");
 });
 
 test("intervals of a few seconds are finished, not held", () => {
   const { text, intervals } = review(SHORT, all(SHORT, () => ({ share: 0.9 })));
-  assert.equal(text, "You finished all 12 intervals.");
+  assert.equal(text, "All 12 intervals finished.");
   assert.ok(intervals.every((interval) => interval.held === null));
 });
 
 test("a ride that ended early shows what is left", () => {
   const early = review(LONG, all(LONG).slice(0, 4));
-  assert.equal(early.text, "You finished 2 of 3 intervals.");
+  assert.equal(early.text, "2 of 3 intervals finished.");
   assert.deepEqual(early.chart.filter((b) => b.missed).map((b) => b.durationSec), [300, 600, 600]);
-  assert.equal(review(LONG, [[0], [1, 200]]).text, "You stopped during the interval.");
-  assert.equal(review(LONG, [[0, 400]]).text, "You stopped before the intervals.");
+  assert.equal(review(LONG, [[0], [1, 200]]).text, "Stopped during the interval.");
+  assert.equal(review(LONG, [[0, 400]]).text, "Stopped before the intervals.");
   // Only the easy end is missing.
-  assert.match(review(LONG, all(LONG).slice(0, 6)).text, /^You held all 3 intervals/);
-  assert.equal(review(EASY, [[0, 2400]]).text, "You rode 40 of 60 minutes.");
-  assert.equal(review(EASY, [[0, 2]]).text, "You rode less than a minute.");
+  assert.match(review(LONG, all(LONG).slice(0, 6)).text, /^All 3 intervals held/);
+  assert.equal(review(EASY, [[0, 2400]]).text, "40 of 60 min ridden.");
+  assert.equal(review(EASY, [[0, 2]]).text, "Under a minute.");
 });
 
 test("skipping and going back are no riddle", () => {
   // The rider skips the second interval at once, and later repeats the third.
   const skipped = review(LONG, [[0], [1], [2], [3, 5], [4], [5], [6]]);
-  assert.deepEqual([skipped.full, skipped.text], [2, "You finished 2 of 3 intervals."]);
+  assert.deepEqual([skipped.full, skipped.text], [2, "2 of 3 intervals finished."]);
   assert.deepEqual(skipped.chart.filter((b) => b.missed), []);
   const again = review(LONG, [[0], [1], [2], [3], [4], [5], [4], [5], [6]]);
   assert.deepEqual([again.full, again.intervals.length], [3, 4]);
-  assert.match(again.text, /^You held all 3 intervals/);
+  assert.match(again.text, /^All 3 intervals held/);
 });
 
 test("easy rides", () => {
   const say = (more, w = EASY) => review(w, all(w, () => more)).text;
-  assert.equal(say({}), "Your heart rate stayed steady all the way.");
-  assert.equal(say({ hr: null }), "You rode it as planned.");
-  assert.equal(say({ hr: (i) => 130 + i / 200 }), "You rode it as planned.", "a small rise is usual");
-  assert.match(say({ hr: (i) => 125 + i / 100 }), /^Your heart rate rose in the second half/);
-  assert.equal(say({ share: 1.2, hr: null }), "You rode 20% harder than planned. Easy rides work best easy.");
-  assert.equal(say({ intensity: 120, hr: null }), "You turned the power up to 120%. Easy rides work best easy.");
+  assert.equal(say({}), "Heart rate steady all the way.");
+  assert.equal(say({ hr: null }), "Ridden as planned.");
+  assert.equal(say({ hr: (i) => 130 + i / 200 }), "Ridden as planned.", "a small rise is usual");
+  assert.match(say({ hr: (i) => 125 + i / 100 }), /^Heart rate rose in the second half/);
+  assert.equal(say({ share: 1.2, hr: null }), "20% harder than planned. Easy rides work best easy.");
+  assert.equal(say({ intensity: 120, hr: null }), "Power turned up to 120%. Easy rides work best easy.");
 });
 
 test("rides from before the targets were saved use the workout", () => {
   const samples = ride(LONG, all(LONG, (i) => (i === 5 ? { share: 0.9 } : {}))).map((row) => row.slice(0, 5));
-  assert.equal(reviewRide({ samples, workout: LONG, ftp: FTP }).text, "Interval 3 was 10% under its target. You held the others.");
+  assert.equal(reviewRide({ samples, workout: LONG, ftp: FTP }).text, "Interval 3 was 10% under target, the others held.");
 });
 
 test("a ramp in whole watts is still one block after the other", () => {
@@ -104,13 +104,13 @@ test("a lost connection takes nothing away but its own seconds", () => {
   const gone = (from, to) => ride(LONG, all(LONG)).map((row, i) => (i >= from && i < to ? [row[0], null, null, ...row.slice(3)] : row));
   const short = reviewRide({ samples: gone(700, 730), workout: LONG, ftp: FTP });
   assert.deepEqual([short.intervals[0].watts, short.intervals[0].held], [196, true]);
-  assert.match(short.text, /^You held all 3 intervals/);
+  assert.match(short.text, /^All 3 intervals held/);
   assert.ok(short.line.every(([, watts]) => Number.isFinite(watts)));
   // Most of an interval of its own: nothing can be said about that one.
   const lost = make([[600, 55], [120, 110], [120, 50], [120, 110], [120, 50], [120, 110], [2400, 50]]);
   const samples = ride(lost, all(lost)).map((row, i) => (i >= 840 && i < 960 ? [row[0], null, ...row.slice(2)] : row));
   const { intervals, text } = reviewRide({ samples, workout: lost, ftp: FTP });
-  assert.deepEqual([intervals[1].watts, intervals[1].held, text], [null, null, "You finished all 3 intervals."]);
+  assert.deepEqual([intervals[1].watts, intervals[1].held, text], [null, null, "All 3 intervals finished."]);
   assert.equal(reviewRide({ samples: gone(0, 1000), workout: LONG, ftp: FTP }), null);
 });
 

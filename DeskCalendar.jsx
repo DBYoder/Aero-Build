@@ -33,7 +33,7 @@ function RideMenu({ ride, busy, uploads, onExport, onForget }) {
       <Popover name={"More about " + ride.name} label="" icon={<MoreHorizontal size={18} />}>
         {(close) => (
           <Item
-            label="Don’t count this ride"
+            label="Don’t count"
             onClick={() => {
               close();
               onForget(ride);
@@ -266,7 +266,7 @@ export default function DeskCalendar({
               </button>
             )}
           </div>
-          {!logs.length && <p className="sub">Your rides appear here.</p>}
+          {!logs.length && <p className="sub">No rides yet</p>}
           <ul className="list rides">
             {logs.slice(0, shown).map((r) => (
               <li key={r.id}>

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { onDay } from "./Desk.jsx";
+import { onDay, Shape, title } from "./Desk.jsx";
 import { ftpReason } from "./ftp.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -56,9 +56,9 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
     <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
       <p style={{ color: zone.color }}>
         {done && <Check size={16} strokeWidth={3} aria-hidden="true" />}
-        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Your choice"} • {workout.isRampTest ? "FTP test" : zone.name}
+        {done ? "Done today" : suggested ? "Suggested" : planned && !original ? "Planned today" : "Chosen"} • {workout.isRampTest ? "FTP test" : zone.name}
       </p>
-      <h2>{workout.name}</h2>
+      <h2>{title(workout)}</h2>
       {space ? (
         <p className="hero-facts">
           {facts.map(([value, unit]) => (
@@ -85,7 +85,7 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
           </button>
         ) : (
           backup && (
-            <button type="button" className="round-button" aria-label={"Swap for " + backup.name} onClick={onSwap}>
+            <button type="button" className="round-button" aria-label={"Swap for " + title(backup)} onClick={onSwap}>
               <Shuffle size={20} />
             </button>
           )
@@ -103,14 +103,17 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
 function RestDay({ kicker, next }) {
   return (
     <section className="today-hero today-rest">
-      <p>{kicker}</p>
+      {kicker && <p>{kicker}</p>}
       <h2>Rest day</h2>
       <p className="menu-note">
-        Next: {onDay(next.key, { weekday: "long" })} • {next.workout.name}
+        Next: {onDay(next.key, { weekday: "long" })} • {title(next.workout)}
       </p>
+      <Shape workout={next.workout} />
     </section>
   );
 }
+
+const minutes = (w) => `${w.durationMin} min • Level ${w.level}`;
 
 /** Another workout for today, or another day for this one. */
 function ChangeSheet({ ride, onAlternatives, onClose }) {
@@ -119,13 +122,12 @@ function ChangeSheet({ ride, onAlternatives, onClose }) {
     onClose();
     work();
   };
-  const minutes = (w) => `${w.durationMin} min • Level ${w.level}`;
   return (
     <Sheet label="Change workout" onClose={onClose}>
       <div className="menu-rows">
-        {original && <Row label={original.name} note={`Planned • ${minutes(original)}`} onClick={pick(() => ride.onUse(original))} />}
+        {original && <Row workout={original} label={title(original)} note={`Planned • ${minutes(original)}`} onClick={pick(() => ride.onUse(original))} />}
         {ride.options().map(([note, w]) => (
-          <Row key={w.id} label={w.name} note={`${note.replace(/\.$/, "")} • ${minutes(w)}`} onClick={pick(() => ride.onUse(w))} />
+          <Row key={w.id} workout={w} label={title(w)} note={`${note.replace(/\.$/, "")} • ${minutes(w)}`} onClick={pick(() => ride.onUse(w))} />
         ))}
         <Row label="Similar workouts" onClick={pick(() => onAlternatives(workout))} />
         <Row label="Choose from Library" onClick={pick(ride.onLibrary)} />
@@ -198,7 +200,7 @@ export default function MobileToday({
       <div className="menus">
         {findFtp && (
           <div className="menu-rows">
-            <Row label="Find your FTP" note={`Aero uses ${profile.ftp} W for now`} />
+            <Row label="FTP" note={`${profile.ftp} W is an estimate`} />
             <div className="menu-row">
               <button type="button" className="menu-action" onClick={onRampTest}>
                 Ramp test
@@ -246,7 +248,7 @@ export default function MobileToday({
         )}
         {newFtp && (
           <div className="menu-rows">
-            <Row label={`${newFtp.up ? "Raise" : "Lower"} your FTP?`} note={ftpReason(newFtp)} />
+            <Row label={`${newFtp.up ? "Raise" : "Lower"} FTP?`} note={ftpReason(newFtp)} />
             <div className="menu-row">
               <button type="button" className="menu-action" onClick={onNewFtp}>
                 Use {newFtp.ftp} W
@@ -269,7 +271,7 @@ export default function MobileToday({
         ) : rest ? (
           <RestDay kicker={ride.kicker} next={ride.next} />
         ) : (
-          <p className="menu-status">No workout fits. Change the time or focus.</p>
+          <p className="menu-status">No workout fits</p>
         )}
         {planned && hint && (
           <div className="menu-rows">
@@ -291,7 +293,7 @@ export default function MobileToday({
           />
           <Chips label="Focus" options={focuses} value={focus} onSelect={(id) => onAdjust("focus", id)} />
           {!suggested && suggestion && suggestion.id !== workout?.id && (
-            <Row label={suggestion.name} note={`${ZONES[suggestion.zone].name} • Level ${suggestion.level}`}>
+            <Row workout={suggestion} label={title(suggestion)} note={minutes(suggestion)}>
               <button type="button" className="menu-action" onClick={() => ride.onUse(suggestion)}>
                 Choose
               </button>
@@ -311,7 +313,7 @@ export default function MobileToday({
             />
           )}
         </Group>
-        <Group title={load ? "You today" : "Plan"}>
+        <Group title={load ? "Readiness" : "Plan"}>
           {load && (
             <Row label={ready} note={light.brief}>
               <i className="zone-dot" style={{ background: color }} />
@@ -333,7 +335,7 @@ export default function MobileToday({
           {offerIntervals && (
             <Row label="Connect Intervals.icu" note="Adds fitness, sleep and HRV" onClick={onConnect} />
           )}
-          <Row label={hasPlan ? "Change your plan" : "Make a training plan"} onClick={onPlan} />
+          <Row label={hasPlan ? "Change plan" : "Make a plan"} onClick={onPlan} />
         </Group>
       </div>
     </div>

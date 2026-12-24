@@ -2,7 +2,7 @@
 // closer look at the rides that would change. adapt.mjs works out the changes.
 import React from "react";
 import { Sheet } from "./AndroidShell";
-import { Dialog, title } from "./Desk.jsx";
+import { Dialog, Shape, title } from "./Desk.jsx";
 import { shortDay } from "./MobileDialogs.jsx";
 import { KINDS } from "./planner.mjs";
 
@@ -13,7 +13,7 @@ export function planQuestion({ kinds, changes }) {
   const easier = kinds.filter(isEasier).length;
   const name = kinds.length === 1 ? KINDS[kinds[0].kind].replace(/^\w(?=[a-z])/, (c) => c.toLowerCase()) : "hard";
   return {
-    ask: easier && easier < kinds.length ? "Adjust your plan?" : `Make ${name} rides ${easier ? "easier" : "harder"}?`,
+    ask: easier && easier < kinds.length ? "Adjust the plan?" : `Make ${name} rides ${easier ? "easier" : "harder"}?`,
     note: `${changes.length} ${changes.length === 1 ? "ride" : "rides"}, same length`,
   };
 }
@@ -22,7 +22,7 @@ function Changes({ change, levels }) {
   return change.kinds.map(({ kind }) => (
     <React.Fragment key={kind}>
       <h3 className="change-kind">
-        {KINDS[kind]} <small>Your level: {levels[kind]}</small>
+        {KINDS[kind]} <small>Level {levels[kind]}</small>
       </h3>
       <ul className="changes">
         {change.changes
@@ -30,9 +30,8 @@ function Changes({ change, levels }) {
           .map(({ day, from, to }) => (
             <li key={day}>
               <span>{shortDay(day)}</span>
-              <span>
-                <s>{title(from)}</s>
-                {title(to)}
+              <span className="change-shapes" aria-label={`${title(from)}, then ${title(to)}`}>
+                <Shape workout={from} /> → <Shape workout={to} />
               </span>
               <span aria-label={`Level ${from.level}, then ${to.level}`}>
                 {from.level} → {to.level}
@@ -48,7 +47,7 @@ export default function PlanChange({ desk, change, levels, onApply, onKeep, onCl
   const { ask, note } = planQuestion(change);
   const body = (
     <>
-      <p className={desk ? "sub" : "change-note"}>{note}. Your other rides stay.</p>
+      <p className={desk ? "sub" : "change-note"}>{note}. Other rides stay.</p>
       <Changes change={change} levels={levels} />
     </>
   );

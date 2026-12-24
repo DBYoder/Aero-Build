@@ -454,11 +454,6 @@
 }
 
 /* Workouts */
-.desk .bars {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
 .desk .facts {
   display: flex;
   flex-wrap: wrap;
@@ -514,7 +509,11 @@
   align-items: center;
   gap: 6px;
 }
-.desk .week-strip svg,
+.desk .week-strip .bars {
+  height: 34px;
+  margin: 5px 0 3px;
+}
+.desk .week-strip .lucide,
 .desk .month svg,
 .desk .list svg.lucide-check,
 .desk .recorded h2 svg {
@@ -635,14 +634,6 @@
 .desk .details > .line > .btn {
   flex: 1;
   padding-inline: 10px;
-}
-.desk .about {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--soft);
-  font-size: 14px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
 }
 .desk .recorded {
   display: grid;
@@ -1340,7 +1331,7 @@
   border-radius: 14px;
   background: var(--panel);
 }
-.ride-plot > div {
+.ride-plot > div:last-child {
   flex: 1;
   min-height: 0;
 }

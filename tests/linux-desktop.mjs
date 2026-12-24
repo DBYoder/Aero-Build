@@ -84,7 +84,7 @@ try {
   if (process.env.AERO_CHECK_UPDATES) {
     await settings("About");
     await click("Check for updates");
-    await visible("You’re up to date.");
+    await visible("Up to date");
     console.log("Private GitHub release check passed");
   }
   assert.ok(
@@ -152,8 +152,8 @@ try {
   await w.getByLabel("Use an AI coach").uncheck();
   console.log("The coach's key and model are saved and removed");
   await settings("Ride");
-  await w.getByLabel("Start when I pedal").check();
-  await w.getByLabel("Resume when I pedal").check();
+  await w.getByLabel("Start by pedaling").check();
+  await w.getByLabel("Resume by pedaling").check();
   await w.getByLabel("Detect riding by").selectOption("rpm");
   const trackAudio = () =>
     w.evaluate(() => {

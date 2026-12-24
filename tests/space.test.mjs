@@ -4,10 +4,11 @@ import { describe, test } from "node:test";
 import { fromItems, toItems } from "../shared/account.ts";
 import { readItem, readSettings } from "../shared/checks.ts";
 import { BUILDINGS, cost, PLACES, SUPPLY } from "../space/outposts.mjs";
+import { EXPEDITIONS } from "../space/expeditions.mjs";
 import { patches } from "../space/patches.mjs";
 import {
-  affordable, blocked, build, BURN, distance, GUIDE, LEVELS, outposts, PARTS, perk, price, rideWork, settle, settleIn, SHIPS, shipState, STOPS, weekGoal,
-  weekStart, weekState,
+  affordable, blocked, build, BURN, distance, expedition, expeditions, GUIDE, LEVELS, outposts, PARTS, perk, price, rideWork, settle, settleIn, SHIPS,
+  shipState, STOPS, weekGoal, weekStart, weekState,
 } from "../space/rules.mjs";
 
 const DAY = 86400000;
@@ -260,7 +261,7 @@ describe("Upgrades", () => {
     assert.equal(pay(buy(whole, 0, 2)).alloy, 1120);
     assert.equal(perk(0, 1), "Fly 10% further per ride");
     assert.equal(perk(0, 1, 2), "Fly 10 → 12% further per ride");
-    assert.equal(perk(5, 5), "27 alloy and 9 crystal every week you ride");
+    assert.equal(perk(5, 5), "27 alloy and 9 crystal every week with a ride");
   });
 
   test("strong shields also help with a second missed ride, but a missed ride is no full week", () => {
@@ -424,4 +425,109 @@ test("weeks start on Monday, also when the clock changes", () => {
   assert.equal(weekStart("2026-11-01"), "2026-10-26");
   assert.equal(weekStart("2026-03-29"), "2026-03-23");
   assert.equal(weekStart("2027-01-01"), "2026-12-28");
+});
+
+describe("Expeditions", () => {
+  // January 2027 starts on a Friday, so its expedition is from the 4th to the 31st.
+  const from2027 = { "start-2027-01-01": { at: at("2027-01-01") } };
+  const days = (first, weeks, each) =>
+    Array.from({ length: weeks }, (_, w) => each.map((d) => new Date(at(first, 12) + (7 * w + d) * DAY).toLocaleDateString("sv"))).flat();
+  const four = (first = "2027-01-04") => days(first, 4, [1, 3, 5, 6]);
+  /** Does these rides one after the other, each on its day. */
+  const live = (book, done, planned, extra) =>
+    done.reduce((all, day) => play(all, [ride(day, extra)], { ...planned, now: at(day, 20), today: day }), book);
+
+  test("each month has one, for four weeks from its first Monday", () => {
+    const on = (day) => expedition({}, {}, null, day);
+    assert.deepEqual(["2027-01-03", "2027-01-04", "2027-01-10", "2027-02-01"].map((day) => [on(day).name, on(day).on]), [
+      ["Huygens", false],
+      ["Huygens", true],
+      ["Huygens", true],
+      ["Perseverance", true],
+    ]);
+    assert.deepEqual([on("2027-01-04").from, on("2027-01-04").to], ["2027-01-04", "2027-02-01"]);
+    // March 2027 has five Mondays. In its last week, the next one waits.
+    assert.deepEqual([on("2027-03-29").on, on("2027-03-29").name, on("2027-03-29").from], [false, "Vostok 1", "2027-04-05"]);
+    assert.equal(on("2027-12-30").name, "Huygens");
+    assert.equal(on("2027-12-30").from, "2028-01-03");
+    assert.equal(EXPEDITIONS.length, 12);
+  });
+
+  test("three of every four planned rides earn the patch, on the ride that gets there", () => {
+    const planned = plan(four());
+    const twelve = live(from2027, four().slice(0, 12), planned);
+    assert.equal(twelve["expedition-2027-01"].at, twelve["ride-r" + four()[11]].at);
+    assert.equal(live(from2027, four().slice(0, 11), planned)["expedition-2027-01"], undefined);
+    // It doesn't matter which rides, so there's no streak to break.
+    const some = four().filter((_, i) => i % 4 !== 2);
+    assert.ok(live(from2027, some, planned)["expedition-2027-01"]);
+    assert.deepEqual(expeditions(twelve).map((one) => one.times.length), [1, ...Array(11).fill(0)]);
+  });
+
+  test("it pays nothing, and harder or longer rides don't help", () => {
+    const planned = plan(four());
+    const done = four().slice(0, 12);
+    const [easy, hard] = [easyHour, { fuel: 0, alloy: 180 }].map((work) => live(from2027, done, planned, { work })["expedition-2027-01"]);
+    assert.deepEqual(easy, hard);
+    assert.deepEqual(Object.keys(easy), ["at"]);
+  });
+
+  test("rides beyond the plan and unfinished ones don't count", () => {
+    const planned = plan(days("2027-01-04", 4, [1, 3]));
+    const more = live(from2027, days("2027-01-04", 2, [0, 1, 2, 3, 4, 5]), planned);
+    assert.equal(expedition(more, planned.plans, planned.planMeta, "2027-01-17").done, 4);
+    assert.equal(more["expedition-2027-01"], undefined);
+    const short = live(from2027, four(), plan(four()), { seconds: 1800 });
+    assert.equal(short["expedition-2027-01"], undefined);
+  });
+
+  test("without a plan it's nine finished workouts", () => {
+    const book = live(from2027, days("2027-01-04", 3, [1, 3, 5]));
+    assert.ok(book["expedition-2027-01"]);
+    assert.equal(expedition({}, {}, null, "2027-01-04").goal, 9);
+  });
+
+  test("a week of holidays in the plan asks for nothing", () => {
+    const rest = plan([...days("2026-12-28", 2, [1, 3, 5, 6]), ...days("2027-01-18", 4, [1, 3, 5, 6])]);
+    const now = expedition({}, rest.plans, rest.planMeta, "2027-01-04");
+    assert.deepEqual([now.goal, now.on, now.open], [9, true, true]);
+    // The end of a plan isn't one.
+    const over = plan(days("2026-12-28", 2, [1, 3, 5, 6]));
+    assert.equal(expedition({}, over.plans, over.planMeta, "2027-01-04").goal, Math.ceil(0.75 * (4 + 3 + 3 + 3)));
+    // Four weeks away don't earn a patch.
+    const away = plan([...days("2026-12-28", 1, [1]), ...days("2027-02-01", 1, [1])]);
+    assert.deepEqual(settle(from2027, { rides: [], ...away, now: at("2027-01-31"), today: "2027-01-31" }), {});
+    assert.equal(expedition({}, away.plans, away.planMeta, "2027-01-04").name, "Perseverance");
+  });
+
+  test("one that is out of reach makes way for the next", () => {
+    const planned = plan(four());
+    const show = (today) => expedition(from2027, planned.plans, planned.planMeta, today);
+    assert.deepEqual([show("2027-01-11").name, show("2027-01-11").open], ["Huygens", true]);
+    assert.deepEqual([show("2027-01-18").name, show("2027-01-18").on], ["Perseverance", false]);
+  });
+
+  test("it comes back every year, and the patch keeps the years", () => {
+    const again = four("2028-01-03");
+    const one = live(from2027, four(), plan(four()));
+    const both = live(one, again, plan(again));
+    assert.deepEqual(expeditions(both)[0].times.map((time) => new Date(time).getFullYear()), [2027, 2028]);
+    assert.equal(expedition(both, {}, null, "2028-01-30").earned, true);
+  });
+
+  test("a new plan doesn't earn the patches of old months", () => {
+    const six = plan(days("2027-01-04", 4, [0, 1, 2, 3, 4, 5]));
+    const done = days("2027-01-04", 4, [1, 3, 5]).slice(0, 10);
+    const book = live(from2027, done, six);
+    assert.equal(book["expedition-2027-01"], undefined);
+    const march = plan(days("2027-03-01", 4, [1]));
+    assert.deepEqual(Object.keys(settle(book, { rides: [], ...march, now: at("2027-03-01"), today: "2027-03-01" })).filter((id) => id.startsWith("exp")), []);
+  });
+
+  test("the account keeps them", () => {
+    const book = live(from2027, four().slice(0, 12), plan(four()));
+    const items = toItems({ profile: {}, favorites: [], plans: {}, planMeta: null, workouts: {}, rides: {}, space: book });
+    const entry = items["space/expedition-2027-01"];
+    assert.deepEqual(readItem("space/expedition-2027-01", entry), book["expedition-2027-01"]);
+  });
 });

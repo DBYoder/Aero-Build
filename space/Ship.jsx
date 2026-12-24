@@ -2,7 +2,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Paintbrush } from "lucide-react";
 import { android, haptic } from "../platform.mjs";
-import { Art, artSize, Blocks, count, Face, Find, Sample, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { Art, artSize, Blocks, count, Expedition, Face, Find, Sample, SHIP_SIZE, ShipArt } from "./Art.jsx";
 import { atlas, FINDS, scanned } from "./atlas.mjs";
 import { CREW, crew, promoted } from "./crew.mjs";
 import { SETS } from "./finds.mjs";
@@ -11,7 +11,9 @@ import { BUILDINGS } from "./outposts.mjs";
 import { KINDS, newPaints, readLook } from "./paint.mjs";
 import Paint, { useLook } from "./Paint.jsx";
 import { patches } from "./patches.mjs";
-import { affordable, blocked, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
+import Report from "./Report.jsx";
+import { firstYear, years } from "./report.mjs";
+import { affordable, blocked, expedition, expeditions, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import "./space.css";
 
@@ -30,11 +32,13 @@ export const PAGES = [
   ["patches", "Patches"],
 ];
 
-export default function Ship({ space, logs, plans, planMeta, today, workoutOf, onGuide }) {
+export default function Ship({ space, logs, plans, planMeta, today, workoutOf, onGuide, notify }) {
   const [page, setPage] = useState("ship");
+  const [reporting, setReporting] = useState(false);
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
+  const flown = useMemo(() => expeditions(book), [book]);
   const sky = useMemo(() => atlas(book), [book]);
   const people = useMemo(() => crew(book, logs, workoutOf), [book, logs]);
   const bases = useMemo(() => outposts(book), [book]);
@@ -45,11 +49,12 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
     atlas: `${sky.found.length} of ${FINDS.length}`,
     crew: `${people.filter((member) => member.rides).length} of ${CREW.length}`,
     stores: "",
-    patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
+    patches: `${earned.filter((p) => p.at).length + flown.filter((e) => e.times.length).length} of ${earned.length + flown.length}`,
   };
   function open(id) {
     haptic();
     setPage(id);
+    setReporting(false);
     window.scrollTo(0, 0);
   }
   const tabs = (
@@ -88,7 +93,22 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
-      {page === "patches" && <Patches list={earned} />}
+      {page === "patches" &&
+        (reporting ? (
+          <Report book={book} logs={logs} notify={notify} onClose={() => setReporting(false)} />
+        ) : (
+          <Patches
+            list={earned}
+            flown={flown}
+            now={expedition(book, plans, planMeta, today)}
+            year={firstYear(years(logs))}
+            onReport={() => {
+              haptic();
+              setReporting(true);
+              window.scrollTo(0, 0);
+            }}
+          />
+        ))}
     </div>
   );
 }
@@ -135,7 +155,7 @@ export function Eta({ state, onTrip }) {
       <button type="button" className="sp-eta" onClick={onTrip}>
         <b className="sp-num">Where to?</b>
         <span>
-          Choose your next star <ChevronRight size={14} />
+          Choose the next star <ChevronRight size={14} />
         </span>
       </button>
     );
@@ -150,7 +170,7 @@ export function Eta({ state, onTrip }) {
         </>
       ) : !next ? (
         <>
-          <b className="sp-num">You made it</b>
+          <b className="sp-num">Arrived</b>
           <span>{(beyond?.reached.at(-1) ?? state.last).name}</span>
         </>
       ) : days == null ? (
@@ -397,7 +417,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
           <div className="sp-way" style={{ "--part": next.part }}>
             <Art name={from ? "star-" + from.id : "centauri"} size={from ? 1 : 0.7} label={from?.name ?? "Alpha Centauri"} />
             <span className="sp-line-ahead">
-              <Art name={flying} size={2} label="Your ship" />
+              <Art name={flying} size={2} label="Ship" />
             </span>
             <Art name={"star-" + next.id} label={next.name} />
           </div>
@@ -419,16 +439,16 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
       )}
       {!!choice.length && (
         <section className="sp-choose">
-          <h2>Choose your next star</h2>
-          <p>Full weeks fly you there.{ahead >= 0.1 && ` You’ve flown ${ahead.toFixed(1)} already.`}</p>
-          <div role="radiogroup" aria-label="Your next star">
+          <h2>Choose the next star</h2>
+          <p>Full weeks fly there.{ahead >= 0.1 && ` ${ahead.toFixed(1)} flown already.`}</p>
+          <div role="radiogroup" aria-label="Next star">
             {choice.map((star) => (
               <button key={star.id} type="button" role="radio" aria-checked={star === chosen} onClick={() => (haptic(), setPicked(star.id))}>
                 <Art name={"star-" + star.id} />
                 <span>
                   <b>{star.name}</b>
                   <strong>
-                    {star.weeks} weeks{star === fits && <em>Fits your plan</em>}
+                    {star.weeks} weeks{star === fits && <em>Fits the plan</em>}
                   </strong>
                   <span>{star.fact}</span>
                 </span>
@@ -452,7 +472,7 @@ function Voyage({ beyond: { reached, next, ahead, choice }, flying, planned, onD
       )}
       {!next && !choice.length && (
         <section className="sp-card">
-          <h2>You’ve been to every star</h2>
+          <h2>Every star reached</h2>
         </section>
       )}
     </>
@@ -518,7 +538,7 @@ function Trip({ state, book }) {
           })}
           {next && (
             <span className="sp-stop" style={{ left: here[0], top: here[1] }}>
-              <Art name={flying(state)} size={2} label="Your ship" style={{ transform: `rotate(${turn}deg)` }} />
+              <Art name={flying(state)} size={2} label="Ship" style={{ transform: `rotate(${turn}deg)` }} />
             </span>
           )}
         </div>
@@ -566,7 +586,7 @@ function Stores({ state, week, book, logs, workoutOf, onGuide }) {
       )}
       {store("alloy", "Alloy", "Harder riding, zone 3 and up", goal ? state.has.alloy / goal.cost.alloy : 1, goal && "of " + count(goal.cost.alloy))}
       {store("crystal", "Crystal", "Finished workouts", goal ? state.has.crystal / goal.cost.crystal : 1, goal && "of " + count(goal.cost.crystal))}
-      {goal && <p className="sp-note">Bars show your next {goal.level ? "upgrade" : "part"}: {goal.ship.parts[goal.p]}</p>}
+      {goal && <p className="sp-note">Next {goal.level ? "upgrade" : "part"}: {goal.ship.parts[goal.p]}</p>}
       <Week week={week} />
       {last && (
         <section className="sp-card">
@@ -607,7 +627,7 @@ export function Week({ week }) {
         </span>
       </div>
       <Blocks part={week.done / week.goal} of={week.goal} tone="week" />
-      <p>{week.full ? "Full week. Bonus paid." : week.byPlan ? "Finish your planned rides for a bonus" : "Finish three workouts for a bonus"}</p>
+      <p>{week.full ? "Full week. Bonus paid." : week.byPlan ? "Bonus after all planned rides" : "Bonus after three workouts"}</p>
     </section>
   );
 }
@@ -628,20 +648,68 @@ function Profile({ intervals }) {
   );
 }
 
-function Patches({ list }) {
+/** The current expedition or the next one, the year's flight report, the patches of all
+ * twelve expeditions, and the milestones. */
+function Patches({ list, flown, now, year, onReport }) {
+  const month = +now.month.slice(5) - 1;
+  const day = (key, shift = 0) => shortDate(new Date(key + "T12:00:00").getTime() + shift * 86400000);
   return (
-    <ul className="sp-page sp-patches">
-      {list.map((patch) => (
-        <li key={patch.id} className={patch.at ? "" : "sp-open"}>
-          <Art name={"patch-" + patch.id} />
-          <div>
-            <h2>{patch.name}</h2>
-            <p>{patch.how}</p>
-          </div>
-          <span>{patch.at ? shortDate(patch.at) : patch.so}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="sp-page sp-badges">
+      <section className="sp-card sp-expedition" aria-label="Expedition">
+        {/* With the edge that it will have. */}
+        <Expedition index={month} years={flown[month].times.length + !now.earned} />
+        <div>
+          <h2>{now.name}</h2>
+          <p>{now.fact}</p>
+          {now.on && !now.earned && (
+            <div className="sp-line">
+              <Blocks part={now.done / now.goal} of={now.goal} tone="week" label={`${now.done} of ${now.goal} rides`} />
+              <span className="sp-num">
+                {now.done} of {now.goal}
+              </span>
+            </div>
+          )}
+          <p className={now.earned ? "sp-got" : ""}>
+            {now.earned
+              ? "Patch earned"
+              : now.on
+                ? `${now.byPlan ? "Planned rides" : "Workouts"} until ${day(now.to, -1)}`
+                : `${now.goal} ${now.byPlan ? "planned rides" : "workouts"} from ${day(now.from)}`}
+          </p>
+        </div>
+      </section>
+      {year && (
+        <button type="button" className="sp-card sp-to-report" onClick={onReport}>
+          <Art name="plane" size={2} />
+          <h2>Flight report</h2>
+          <span className="sp-num">{year}</span>
+          <ChevronRight size={18} />
+        </button>
+      )}
+      <h2 className="sp-heading">Expeditions</h2>
+      <ul className="sp-flown">
+        {flown.map((one, i) => (
+          <li key={one.id} className={one.times.length ? "" : "sp-open"} title={one.fact}>
+            <Expedition index={i} years={one.times.length} />
+            <h3>{one.name}</h3>
+            <span>{one.times.map((at) => new Date(at).getFullYear()).join(", ") || new Date(2027, i, 5).toLocaleDateString(undefined, { month: "short" })}</span>
+          </li>
+        ))}
+      </ul>
+      <h2 className="sp-heading">Milestones</h2>
+      <ul className="sp-patches">
+        {list.map((patch) => (
+          <li key={patch.id} className={patch.at ? "" : "sp-open"}>
+            <Art name={"patch-" + patch.id} />
+            <div>
+              <h2>{patch.name}</h2>
+              <p>{patch.how}</p>
+            </div>
+            <span>{patch.at ? shortDate(patch.at) : patch.so}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -660,7 +728,7 @@ function Atlas({ sky: { found, all, part } }) {
     <div className="sp-page sp-atlas">
       <div className="sp-card sp-scan">
         <div className="sp-line">
-          <h2>{all ? "You found them all" : "Next find"}</h2>
+          <h2>{all ? "All found" : "Next find"}</h2>
           {!all && <span className="sp-num">{Math.floor(part * 100 + 1e-6)}%</span>}
         </div>
         <Blocks part={part} label={`${Math.round(part * 100)}%`} />
@@ -715,7 +783,7 @@ function Crew({ people }) {
   const [open, setOpen] = useState(null);
   return (
     <div className="sp-page">
-      <p className="sp-note">Every planned ride helps one of them, easy ones too.</p>
+      <p className="sp-note">Each planned ride grows one of them.</p>
       <ul className="sp-crew">
         {people.map(({ id, name, job, type, first, steps, next, left, part }, i) => {
           const latest = steps.at(-1);
@@ -725,7 +793,7 @@ function Crew({ people }) {
                 <Face index={i} rank={0} />
                 <div>
                   <h2>{job}</h2>
-                  <p>Comes with your first {first}</p>
+                  <p>Comes with the first {first}</p>
                 </div>
               </li>
             );
@@ -768,7 +836,7 @@ function Crew({ people }) {
 }
 
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, book, logs, workoutOf, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, expedition, book, logs, workoutOf, onShip, onDetails }) {
   const grown = useMemo(() => promoted(book, added, logs, workoutOf), [book, added]);
   const scan = useMemo(() => scanned(book, added), [book, added]);
   const painted = useMemo(() => newPaints(book, added, logs, log), [book, added]);
@@ -841,6 +909,18 @@ export function RideBanked({ log, added, note, week, book, logs, workoutOf, onSh
             </div>
           ))}
           {scan.full.map((set) => extra(<Art name="cheering" />, `Set complete: ${set.name}`, {}))}
+          {expeditions(added).map(
+            (one, i) =>
+              !!one.times.length && (
+                <div className="sp-extra sp-found" key={one.id}>
+                  <Expedition index={i} years={expeditions({ ...book, ...added })[i].times.length} />
+                  <div>
+                    <h2>{one.name} patch earned</h2>
+                    <p>{one.fact}</p>
+                  </div>
+                </div>
+              ),
+          )}
           {row("fuel", "Fuel", "Zones 1 and 2")}
           {row("alloy", "Alloy", "Zone 3 and up")}
           {row(
@@ -862,6 +942,12 @@ export function RideBanked({ log, added, note, week, book, logs, workoutOf, onSh
           {!!beyond?.choice.length && (
             <div className="sp-extra">
               <h2>Next: choose a star on the Trip page</h2>
+            </div>
+          )}
+          {expedition.on && !expedition.earned && ride.crystal > 0 && (
+            <div className="sp-extra sp-scanned">
+              <h2>{expedition.name}</h2>
+              <Blocks part={expedition.done / expedition.goal} of={expedition.goal} tone="week" label={`${expedition.done} of ${expedition.goal} rides`} />
             </div>
           )}
           {!scan.news.length && !scan.all && ride.crystal > 0 && (

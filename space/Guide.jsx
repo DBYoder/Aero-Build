@@ -19,7 +19,7 @@ export function Hero({ ship = "plane", built = 0, levels, ghost, ahead = "moon",
       <Art name={ahead} size={2} className="sp-ahead" />
       {!!size && (
         <div className="sp-hull">
-          <ShipArt ship={ship} built={built} levels={levels} ghost={ghost} look={look} size={size} label="Your ship" />
+          <ShipArt ship={ship} built={built} levels={levels} ghost={ghost} look={look} size={size} label="Ship" />
         </div>
       )}
       {children}
@@ -46,11 +46,11 @@ export default function Guide({ space, week, onDone }) {
   const flown = Object.keys(book).some((id) => id.startsWith("ride-"));
   const view = [
     {
-      title: "This is your ship",
+      title: "The ship",
       body: (
         <div className="sp-beside">
           <Hero ghost={ALL_PARTS} />
-          <p>Your rides build it and fly it to Alpha Centauri.</p>
+          <p>Rides build it and fly it to Alpha Centauri.</p>
         </div>
       ),
     },
@@ -71,16 +71,16 @@ export default function Guide({ space, week, onDone }) {
       ),
     },
     {
-      title: "Fill your week",
+      title: "Full weeks",
       body: (
         <>
-          <Points items={["A full week pays a bonus and finds a real place in space", "Each planned ride grows your crew", "Easy weeks pay the same", "The ship flies on while you rest"]} />
+          <Points items={["Pay a bonus and find a real place in space", "Easy weeks pay the same", "Rest days still fly"]} />
           <Week week={week} />
         </>
       ),
     },
     {
-      title: flown ? "You’re on your way" : "Ready to launch",
+      title: flown ? "On the way" : "Ready to launch",
       body: (
         <div className="sp-beside">
           <Hero ship={ship.id} built={ship.built} levels={ship.levels} ahead={ahead(state)}>
@@ -93,7 +93,7 @@ export default function Guide({ space, week, onDone }) {
           </div>
           <Points
             items={[
-              flown ? "Your latest rides are on board" : "Your first ride launches it",
+              flown ? "Latest rides are on board" : "The first ride launches it",
               android && "Devices is now at the top",
             ].filter(Boolean)}
           />

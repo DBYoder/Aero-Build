@@ -50,11 +50,11 @@ try {
     await window.aero.ride(true, false);
   });
   await click("Download update");
-  await w.getByText("Finish your ride before updating.").waitFor();
+  await w.getByText("Finish the ride before updating.").waitFor();
   await w.evaluate(() => window.aero.ride(false, false));
   await click("Download update");
   await w
-    .getByText(/Ready: |Your installation is unchanged/)
+    .getByText(/Ready: |Nothing changed/)
     .waitFor({ timeout: 90000 });
   assert.ok(
     await w
@@ -67,7 +67,7 @@ try {
   );
   await w.evaluate(() => window.aero.ride(true, false));
   await click("Restart to update");
-  await w.getByText("Finish your ride before updating.").waitFor();
+  await w.getByText("Finish the ride before updating.").waitFor();
   assert.equal(fs.readlinkSync(current), old);
   await w.evaluate(() => window.aero.ride(false, false));
   // Omit the Playwright debug args when relaunching outside the harness.

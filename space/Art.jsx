@@ -2,6 +2,7 @@
 // second one the flames are different, and they take turns.
 import React, { useLayoutEffect, useMemo, useRef } from "react";
 import crew from "./art/crew.png";
+import patches from "./art/expeditions.png";
 import findNames from "./art/finds.json";
 import finds from "./art/finds.png";
 import grounds from "./art/grounds.png";
@@ -21,6 +22,7 @@ import rocketB from "./art/rocket-b.png";
 import sheet from "./art/sheet.png";
 import starNames from "./art/stars.json";
 import stars from "./art/stars.png";
+import { EDGES, EXPEDITIONS } from "./expeditions.mjs";
 import { painter } from "./paint.mjs";
 
 const SHEET = [780, 826];
@@ -116,6 +118,25 @@ export function Find({ id, size = 1, className = "" }) {
         backgroundImage: `url(${finds})`,
         backgroundSize: `${side * across}px auto`,
         backgroundPosition: `${-(i % across) * side}px ${-Math.floor(i / across) * side}px`,
+      }}
+    />
+  );
+}
+
+/** The patch of an expedition, by its month from 0 on. Its edge changes with the `years`. */
+export function Expedition({ index, years = 1, size = 1 }) {
+  const side = 72 * size;
+  const edge = Math.min(EDGES, Math.max(1, years)) - 1;
+  return (
+    <span
+      className="sp-art"
+      aria-hidden
+      style={{
+        width: side,
+        height: side,
+        backgroundImage: `url(${patches})`,
+        backgroundSize: `${side * EXPEDITIONS.length}px auto`,
+        backgroundPosition: `${-index * side}px ${-edge * side}px`,
       }}
     />
   );
@@ -225,6 +246,49 @@ function recolor({ data, width }, paint) {
     const color = paint(data[i], data[i + 1], data[i + 2], at % width, Math.floor(at / width));
     if (color) data.set(color, i);
   }
+}
+
+// ---------------------------------------------------------- On a canvas --
+// The same drawings, for the picture of the flight report (Report.jsx).
+
+const loaded = (url) => new Promise((done) => withImage(url, done));
+
+/** Draws a part of a sheet: where it is there, and where it goes. */
+async function stamp(brush, url, [left, top, width, height], x, y, size) {
+  const image = await loaded(url);
+  brush.imageSmoothingEnabled = false;
+  brush.drawImage(image, left, top, width, height, x, y, width * size, height * size);
+}
+export const drawArt = (brush, name, x, y, size) =>
+  stamp(brush, name.startsWith("star-") ? stars : sheet, DRAWINGS[name].slice(0, 4), x, y, size);
+export function drawFind(brush, id, x, y, size) {
+  const i = findNames.indexOf(id);
+  return stamp(brush, finds, [(i % 13) * 48, Math.floor(i / 13) * 48, 48, 48], x, y, size);
+}
+export const drawExpedition = (brush, { index, years }, x, y, size) =>
+  stamp(brush, patches, [index * 72, (Math.min(EDGES, years) - 1) * 72, 72, 72], x, y, size);
+
+/** A ship with its parts and their levels, painted like the one on the Ship page. */
+export async function drawShip(brush, { id, built, levels }, look, x, y, size) {
+  const [width, height] = SHIP_SIZE;
+  const [still, , higher] = SHIPS[id];
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  const own = canvas.getContext("2d", { willReadFrequently: true });
+  const layer = async (url, across, down, paint) => {
+    const image = await loaded(url);
+    own.clearRect(0, 0, width, height);
+    own.drawImage(image, -across * width, -down * height);
+    if (paint) {
+      const picture = own.getImageData(0, 0, width, height);
+      recolor(picture, paint);
+      own.putImageData(picture, 0, 0);
+    }
+    brush.imageSmoothingEnabled = false;
+    brush.drawImage(canvas, x, y, width * size, height * size);
+  };
+  await layer(still, built % 8, Math.floor(built / 8), painter(look, id));
+  if (built !== 63) return;
+  for (const [part, level] of levels.entries()) if (level > 1) await layer(higher, part, level - 2, painter(look, id, level > 2));
 }
 
 /** A sample of a paint, 22 by 22 pixels: a piece of hull with some trim, or a flame. */

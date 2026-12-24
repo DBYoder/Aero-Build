@@ -17,8 +17,8 @@ function words(kind, state, kph, imperial) {
   switch (state?.step) {
     case undefined:
       return spin
-        ? ["Ride for 10 minutes first", "A warm trainer gives a better result."]
-        : ["Take your feet off the pedals", "Point one crank straight down, then don't touch it."];
+        ? ["Ride 10 minutes first", "The trainer must be warm."]
+        : ["Feet off the pedals", "One crank straight down. Don't touch it."];
     case "start":
       return [spin ? "Keep pedaling…" : "Keep the crank still…"];
     case "faster":
