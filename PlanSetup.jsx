@@ -24,7 +24,7 @@ export const STEPS = ["Goal", "Days", "Fitness"];
 
 /** `only` is the one step that an edited plan opens. `inPage` is for the desktop, whose
  * page has the way out. */
-export default function PlanSetup({ plan, profile, importedFtp, busy, only, onLeave, inPage }) {
+export default function PlanSetup({ plan, profile, importedFtp, busy, only, onLeave, onClose = onLeave, inPage }) {
   const [at, setStep] = useState(0);
   const step = only ?? at;
   const { preview } = plan;
@@ -69,7 +69,7 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, only, onLe
     {
       body: (
         <>
-          <PlanWeeks weeks={preview.weeks} ftp={plan.ftp} />
+          <PlanWeeks weeks={plan.weeks} ftp={plan.ftp} />
           {plan.conflicts > 0 && (
             <Group>
               <ReplaceField plan={plan} />
@@ -88,7 +88,7 @@ export default function PlanSetup({ plan, profile, importedFtp, busy, only, onLe
       page={step}
       view={{ title: STEPS[step] ?? "Plan", ...view }}
       onBack={(at > 0 || only != null) && back}
-      onClose={!inPage && only == null && onLeave}
+      onClose={!inPage && onClose}
       inPage={inPage}
     />
   );

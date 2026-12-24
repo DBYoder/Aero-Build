@@ -83,7 +83,7 @@ export default function DeskToday({
           <p className="sub">
             {[onDay(today, { weekday: "long" }), kicker].filter(Boolean).join(" · ")}
           </p>
-          <h2 className="hero-name">{workout ? title(workout) : rest ? "Rest day" : "Choose a ride"}</h2>
+          <h2 className="hero-name">{workout ? title(workout) : rest ? (event ? "Event day" : "Rest day") : "Choose a ride"}</h2>
         </div>
         {change}
       </div>
@@ -135,7 +135,7 @@ export default function DeskToday({
           </button>
         </div>
         <ol className="week-strip">
-          {week.map(({ key, workout: w, name, minutes, done }) => (
+          {week.map(({ key, workout: w, name, minutes, done, off }) => (
             <li key={key}>
               <button
                 type="button"
@@ -154,7 +154,7 @@ export default function DeskToday({
                     {minutes != null && <small>{span(minutes)}</small>}
                   </>
                 ) : (
-                  <span className="sub">{hasPlan ? "Rest" : "–"}</span>
+                  <span className="sub">{off ? "Paused" : hasPlan ? "Rest" : "–"}</span>
                 )}
               </button>
             </li>

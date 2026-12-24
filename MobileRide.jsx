@@ -82,7 +82,7 @@ export default function MobileRide({
               style={{ "--zone": zone.color }}
             >
               {zone.short}
-            </b> Interval {part.at} of {part.of}
+            </b> Step {part.at} of {part.of}
             {part.name ? " • " + part.name : ""}
           </p>
         </div>

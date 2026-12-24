@@ -7,7 +7,7 @@ import { Head, Shape, shortDay, title } from "./Desk.jsx";
 import { Group, Row } from "./Menu.jsx";
 import { dayNames, PHASES, ReplaceField, shortDate, span, weekLabel } from "./PlanFields.jsx";
 import PlanSetup, { STEPS } from "./PlanSetup.jsx";
-import { DISCIPLINES, editedWeeks, planWeeks, weekAt } from "./planner.mjs";
+import { DISCIPLINES, planOver, planWeeks, weekAt } from "./planner.mjs";
 import { workoutKcal } from "./training.mjs";
 import { COLORS } from "./space/colors.js";
 import { usePlan } from "./usePlan.js";
@@ -98,11 +98,13 @@ function Current({ desk, activePlanMeta: meta, plans, calendar, profile, today, 
   const { config } = meta;
   const weeks = useMemo(() => planWeeks(meta, plans, calendar), [meta, plans, calendar]);
   const week = weekAt(config, today);
-  const over = week > config.totalWeeks;
+  const over = planOver(config, today) || today === config.eventDate;
   const name = config.disciplineName || "Plan";
   const line = [
-    !week ? "Starts " + shortDate(config.startDate) : over ? "Finished" : `Week ${week} of ${config.totalWeeks}`,
-    config.eventDate && "Event " + shortDate(config.eventDate),
+    over
+      ? today === config.eventDate ? "Event today" : "Finished"
+      : week ? `Week ${week} of ${config.totalWeeks}` : "Starts " + shortDate(config.startDate),
+    config.eventDate && today < config.eventDate && "Event " + shortDate(config.eventDate),
     timeOff && `Paused ${shortDate(timeOff.from)} – ${shortDate(timeOff.to)}`,
   ]
     .filter(Boolean)
@@ -142,7 +144,8 @@ function Current({ desk, activePlanMeta: meta, plans, calendar, profile, today, 
 function Edit({ desk, plan, meta, plans, calendar, today, profile, importedFtp, busy, onLeave }) {
   const [step, setStep] = useState(-1);
   const { preview, changed } = plan;
-  useBack(desk && step < 0, onLeave);
+  const leave = () => (!changed || confirm("Discard changes?")) && onLeave();
+  useBack(step < 0, leave);
   const old = useMemo(() => planWeeks(meta, plans, calendar), [meta, plans, calendar]);
   if (step >= 0)
     return (
@@ -153,6 +156,7 @@ function Edit({ desk, plan, meta, plans, calendar, today, profile, importedFtp, 
           importedFtp={importedFtp}
           only={step}
           onLeave={() => setStep(-1)}
+          onClose={leave}
           inPage={desk}
         />
       </Steps>
@@ -160,7 +164,11 @@ function Edit({ desk, plan, meta, plans, calendar, today, profile, importedFtp, 
   const goal = DISCIPLINES.find((d) => d.id === plan.disciplineId)?.name;
   const { weeklyHours } = preview.shape;
   const notes = [
-    `${goal} • ${plan.lengthMode === "event" && plan.eventDate ? "Event " + shortDate(plan.eventDate) : plan.totalWeeks + " weeks"}`,
+    [
+      goal,
+      plan.lengthMode === "event" && plan.eventDate ? "Event " + shortDate(plan.eventDate) : plan.totalWeeks + " weeks",
+      plan.startDate > today && "Starts " + shortDate(plan.startDate),
+    ].filter(Boolean).join(" • "),
     plan.days.length ? `${dayNames(plan.days)} • ${span(weeklyHours * 60)} a week` : "",
     `FTP ${plan.ftp} W`,
   ];
@@ -178,7 +186,7 @@ function Edit({ desk, plan, meta, plans, calendar, today, profile, importedFtp, 
     <div className="plan-page">
       {desk && (
         <Head title="Edit plan">
-          <button type="button" className="text-btn" onClick={onLeave}>
+          <button type="button" className="text-btn" onClick={leave}>
             Cancel
           </button>
           {save}
@@ -201,7 +209,7 @@ function Edit({ desk, plan, meta, plans, calendar, today, profile, importedFtp, 
           {plan.error}
         </p>
       )}
-      <PlanWeeks weeks={changed ? editedWeeks(old, preview, meta.config) : old} current={weekAt(meta.config, today)} ftp={plan.ftp} />
+      <PlanWeeks weeks={changed ? plan.weeks : old} current={weekAt(changed ? preview.config : meta.config, today)} ftp={plan.ftp} />
       {!desk && <div className="menu-foot">{save}</div>}
     </div>
   );

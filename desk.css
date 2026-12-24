@@ -341,6 +341,7 @@
 }
 .desk .side-end {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: auto;
 }
@@ -607,21 +608,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
-.desk .split .cards {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .desk .card {
   padding: 15px 16px 14px;
   border-radius: 13px;
   background: var(--panel);
   text-align: left;
 }
-.desk .card:hover,
-.desk .card[aria-pressed="true"] {
+.desk .card:hover {
   background: #1f242a;
-}
-.desk .card[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px var(--go);
 }
 .desk .card b {
   display: block;
@@ -699,8 +693,8 @@
 .desk .month > button[aria-pressed="true"] {
   background: #1a2c25;
 }
-.desk .month > button:focus-visible {
-  outline-offset: -2px;
+.desk .month > button:focus {
+  outline-offset: -3px;
 }
 .desk .month > button[aria-current] > span {
   color: var(--text);
@@ -1020,6 +1014,9 @@
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--panel);
+}
+.desk .dialog[data-wide] > div {
+  width: min(680px, 100%);
 }
 .desk .dialog h2 {
   font-size: 24px;
@@ -1474,7 +1471,8 @@
   }
   /* The month and the chosen day fit in the window together. */
   .desk .month > :is(button, div) {
-    height: clamp(66px, (100vh - 276px) / var(--weeks), 142px);
+    height: clamp(56px, (100vh - 352px - var(--air) * 2.4) / var(--weeks), 142px);
+    scroll-margin-bottom: 240px;
   }
   .desk .month b {
     margin-top: 4px;
@@ -1529,9 +1527,6 @@
   }
   .desk .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .desk .split .cards {
-    grid-template-columns: minmax(0, 1fr);
   }
   .desk .hero-name {
     font-size: 34px;

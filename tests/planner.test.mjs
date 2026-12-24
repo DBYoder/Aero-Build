@@ -649,6 +649,10 @@ test("A planned ride moves with what the plan knows about it", () => {
   // A ride outside the plan only changes its day.
   const own = movePlanned({ "2027-03-05": "x" }, null, "2027-03-05", "2027-03-06", "x");
   assert.deepEqual(own, { plans: { "2027-03-05": null, "2027-03-06": "x" }, planMeta: null });
+  // The rider's own ride in place of the plan's stays the rider's.
+  const mine = movePlanned({ ...plans, "2027-03-02": "x" }, planMeta, "2027-03-02", "2027-03-10", "x");
+  assert.equal(mine.plans["2027-03-10"], "x");
+  assert.equal(mine.planMeta.dayMeta["2027-03-10"], undefined);
   // The same day changes nothing, and the plan that came in stays as it was.
   assert.deepEqual(movePlanned(plans, planMeta, "2027-03-02", "2027-03-02", "a"), { plans, planMeta });
   assert.deepEqual({ plans, planMeta }, before);
@@ -661,4 +665,14 @@ test("A ride marked too hard asks for an easy one for two days", () => {
   assert.equal(evaluateReadiness(rest, ride(50)).state, "GREEN");
   assert.equal(recommend(library, coachQuery(""), rest, ride(40)).recovery, true);
   assert.equal(recommend(library, coachQuery(""), rest, ride(50)).recovery, false);
+});
+
+test("A second ride of the day counts, however hard it was", () => {
+  const day = (n) => addDaysStr("2026-07-20", -n);
+  const logs = Array.from({ length: 20 }, (_, i) => ({ dateLabel: day(i), tss: 45 }));
+  const load = (other) => computeLocalLoadState(logs, logs.map((l) => ({ day: l.dateLabel, tss: 48, ...other })), "2026-07-20", null).ctl;
+  const alone = computeLocalLoadState(logs, [], "2026-07-20", null).ctl;
+  assert.ok(load({ start: "2026-07-20T17:00:00", seconds: 3600 }) > alone * 1.8);
+  // Without a time, it's the same ride.
+  assert.equal(load({}), alone);
 });

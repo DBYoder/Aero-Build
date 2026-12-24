@@ -234,7 +234,14 @@ export default function MobileLibrary({
         </>
       )}
       {!list.length && (
-        <p className="menu-status">{alternatives ? "None. Try Similar." : "No workouts match."}</p>
+        <p className="menu-status">
+          {alternatives ? "None. Try Similar." : "No workouts match."}
+          {!alternatives && filterCount > 0 && (
+            <button type="button" className="menu-action" onClick={filters.clear}>
+              Clear filters
+            </button>
+          )}
+        </p>
       )}
       <div className="workout-cards">
         {list.slice(0, shown).map((w) => (

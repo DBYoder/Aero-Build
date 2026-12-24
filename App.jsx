@@ -32,7 +32,7 @@ import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mj
 import { levelsLost, shortfall, USUAL_EFFORT } from "./levels.mjs";
 import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
 import { dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
-import { daysAway, keepGoing, keepTimeOff, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
+import { daysAway, keepGoing, replacePlan, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
@@ -44,6 +44,8 @@ import {
   LEVEL_RULES,
   addDaysStr,
   daysBetween,
+  planOver,
+  recountLevels,
   riderLevels,
   calculateRampTestResult,
   computeLocalLoadState,
@@ -51,7 +53,6 @@ import {
   evaluatePostRideAdaptation,
   evaluateReadiness,
   isTired,
-  mergeSchedule,
   movePlanned,
 } from "./planner.mjs";
 import {
@@ -263,9 +264,20 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [replaced, setReplaced] = useRemembered("replaced", null);
   const [rideAnyway, setRideAnyway] = useState("");
   const [addTo, setAddTo] = useState("");
+  const addFrom = useRef("today");
+  /** The Library, to choose a ride for this day. */
+  function chooseFor(day, from) {
+    addFrom.current = from;
+    clearFilters();
+    setActiveTab("library");
+    setAddTo(day);
+  }
+  /** Back to the day that it was for. */
+  const leaveAdd = () => (addFrom.current === "today" ? setActiveTab("today") : openCalendar({ day: addTo }));
   useEffect(() => {
     if (activeTab !== "library") setAddTo("");
   }, [activeTab]);
+  useBack(!!addTo && activeTab === "library", leaveAdd);
   useBack(!!scheduleModalWorkout, () => setScheduleModalWorkout(null));
 
   // Active Live Workout Session & Post-Ride RPE Modal
@@ -465,6 +477,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       showToast("Local recordings are still loading");
       return;
     }
+    // Its recording would take the place of the one that waits for an answer.
+    if (rpeSummary) return;
     if (pending && !session.resume) {
       showToast("Finish the interrupted ride first");
       if (!android) setActiveTab("today");
@@ -560,9 +574,13 @@ function AeroTrainerApp({ notice, onRestore }) {
   const lost = useMemo(() => levelsLost(rideDays, profile.levelsDay, today), [rideDays, profile, today]);
   const levels = useMemo(() => riderLevels(profile, { lost }), [profile, lost]);
   const planReady = archiveReady && catalog.length > 0;
+  const hasPlan = !!planMeta && !(planMeta.config?.startDate && planOver(planMeta.config, today));
   const planParts = useMemo(
-    () => ({ plans, planMeta, library: CALENDAR_LIBRARY, levels, experience: profile.experience }),
-    [plans, planMeta, CALENDAR_LIBRARY, levels, profile],
+    () => ({
+      plans, planMeta, library: CALENDAR_LIBRARY, levels, experience: profile.experience,
+      swapped: replaced?.day === today && !replaced.back ? replaced : null,
+    }),
+    [plans, planMeta, CALENDAR_LIBRARY, levels, profile, replaced, today],
   );
   // One question at a time: after a break, first how to come back. And with another FTP
   // the plan changes anyway.
@@ -624,16 +642,12 @@ function AeroTrainerApp({ notice, onRestore }) {
   }
   const swapHint = trafficLight.state !== "GREEN" && !!todayPlannedWorkout?.isKeyStress;
   function applyGeneratedPlan(preview, replaceFuture = false) {
-    const { next, dayMeta, added } = mergeSchedule(plans, preview, replaceFuture, planMeta);
+    const { added, ...next } = replacePlan({ ...planParts, today }, preview, replaceFuture);
     if (!added) {
       showToast("These days already have workouts");
       return false;
     }
-    const { config, phases, levels, createdAt, from } = preview;
-    // The rides before it don't say how hard the new ones may be.
-    const levelsFrom = Object.fromEntries(Object.keys(levels).map((kind) => [kind, from]));
-    const meta = { config, phases, dayMeta, levels, levelsFrom, createdAt };
-    savePlan(keepTimeOff(planMeta, { ...planParts, plans: next, planMeta: meta, day: from }));
+    savePlan(next);
     setReplaced(null);
     setPlanEdit("");
     if (planEdit === "edit") {
@@ -764,6 +778,11 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => findWorkouts(pref, override?.pref === pref && override.loadState === loadState),
     [WORKOUT_LIBRARY, pref, loadState, recentLogs, elsewhere, override, profile],
   );
+  // As many as the Library lists.
+  const matches = useMemo(() => {
+    const ids = new Set(coachRec.matches);
+    return new Set(WORKOUT_LIBRARY.filter((w) => ids.has(w.id)).map(copyOf)).size;
+  }, [WORKOUT_LIBRARY, coachRec]);
   const primaryWorkout = WORKOUT_LIBRARY.find(
     (w) => w.id === ((swap && coachRec.backupId) || coachRec.primaryId),
   );
@@ -773,8 +792,9 @@ function AeroTrainerApp({ notice, onRestore }) {
       (w) => w.id === (swap ? coachRec.primaryId : coachRec.backupId),
     );
   function scheduleOn(key, workout) {
+    const before = plans[key];
     setPlans((old) => ({ ...old, [key]: workout.id }));
-    showToast("Added to " + shortDay(key));
+    showToast("Added to " + shortDay(key), before && (() => setPlans((old) => ({ ...old, [key]: before }))));
   }
   /** Takes a ride out of the plan. */
   function dropRide(key) {
@@ -792,7 +812,10 @@ function AeroTrainerApp({ notice, onRestore }) {
     const next = movePlanned(plans, planMeta, from, to, workout.id);
     setPlans(next.plans);
     setPlanMeta(next.planMeta);
-    showToast("Moved to " + shortDay(to));
+    showToast("Moved to " + shortDay(to), () => {
+      setPlans((old) => ({ ...old, [from]: plans[from], [to]: plans[to] }));
+      setPlanMeta(planMeta);
+    });
   }
   /** With another FTP, the rider's levels and the watts of every ride change. The coming
    * rides of the plan follow at once, as the rider has already said yes. */
@@ -1070,6 +1093,9 @@ function AeroTrainerApp({ notice, onRestore }) {
     try {
       await recordings("delete", log.id);
       setLogs((old) => old.filter((l) => l.id !== log.id));
+      // The levels are counted again without it (useLevels.js).
+      const others = logs.some((l) => l.id !== log.id);
+      setProfile((prev) => ({ ...prev, ...(others ? { levelRules: undefined } : recountLevels(prev, [])) }));
       showToast("Ride deleted");
     } catch (e) {
       showToast("Could not delete the ride • " + e.message);
@@ -1173,7 +1199,9 @@ function AeroTrainerApp({ notice, onRestore }) {
   function easyDay(workout, worn = trafficLight.state === "RED") {
     const easy = findWorkout(
       CALENDAR_LIBRARY,
-      worn || workout.durationMin < 45 ? "w-z1-rec-30" : "w-z2-flush-45@" + workout.durationMin,
+      worn || workout.durationMin <= 30
+        ? "w-z1-rec-30"
+        : (workout.durationMin < 45 ? "w-z1-rec-30@" : "w-z2-flush-45@") + workout.durationMin,
     );
     const move =
       easy && workout.id === plans[today] && !riddenToday
@@ -1207,7 +1235,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       .filter((key) => key > today && planMeta?.dayMeta?.[key] && find(plans[key]))
       .sort()[0];
     const rest =
-      !planned && !own && !ridden && !!coming && planMeta.config?.startDate <= today && rideAnyway !== today;
+      !planned && !own && !ridden && hasPlan && planMeta.config?.startDate <= today && rideAnyway !== today;
     const fixed = planned || own || (ridden && find(ridden.workoutId));
     const workout = rest ? null : fixed || primaryWorkout;
     const done = !!workout && ridden?.workoutId === workout.id;
@@ -1255,7 +1283,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           ? "Done today"
         : rest
           ? offToday ? "Paused" : ""
-          : meta
+          : meta && planMeta.config.startDate <= today
             ? `${meta.weekRole === "Deload" ? "Easy week" : meta.phase}, week ${meta.week} of ${planMeta.config.totalWeeks}`
             : planned
               ? "Planned"
@@ -1268,16 +1296,12 @@ function AeroTrainerApp({ notice, onRestore }) {
       short,
       options,
       hint,
-      next: rest && { key: coming, workout: find(plans[coming]) },
+      event: rest && planMeta.config.eventDate === today,
+      next: rest && coming && { key: coming, workout: find(plans[coming]) },
       scale,
       onStart: () => launch({ workout, scale }),
       onUse: (w) => (swapHint && w.id === easy?.id ? relief.run() : rideToday(w)),
-      onLibrary: () => {
-        setCalendarAt(null);
-        clearFilters();
-        setActiveTab("library");
-        setAddTo(today);
-      },
+      onLibrary: () => chooseFor(today, "today"),
       onMove: () => openSchedule(workout, today),
       onSkip: () => dropRide(today),
       onSchedule: () => openSchedule(workout),
@@ -1308,10 +1332,11 @@ function AeroTrainerApp({ notice, onRestore }) {
           workout: plan,
           name: ridden && title({ ...ridden, name: nameOf(ridden) }),
           minutes: plan ? plan.durationMin : ridden?.seconds > 0 ? ridden.seconds / 60 : null,
-          done: done && !(key === today && ride.short),
+          done,
+          off: !!timeOff && key >= timeOff.from && key <= timeOff.to,
         };
       }),
-      hasPlan: !!planMeta,
+      hasPlan,
       notices: (
         <>
           {pending && (
@@ -1442,7 +1467,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           trainer={rampReady}
           connect={async () => ((await sync(true)) ? "" : refused.current || "Could not connect. Try again.")}
           importedFtp={importedFtp}
-          workouts={WORKOUT_LIBRARY.length}
+          workouts={new Set(WORKOUT_LIBRARY.map(copyOf)).size}
           onDone={(test) => {
             setProfile((prev) => ({
               ...prev,
@@ -1580,11 +1605,6 @@ function AeroTrainerApp({ notice, onRestore }) {
       ]
         .filter(Boolean)
         .join(" · ");
-    const chooseFor = (key) => {
-      clearFilters();
-      setActiveTab("library");
-      setAddTo(key);
-    };
     return (
       <div className="desk app" data-full={hw.desktop.full || undefined}>
         {hw.desktop.full && <WindowButtons />}
@@ -1639,10 +1659,9 @@ function AeroTrainerApp({ notice, onRestore }) {
               onAdd={(workout) => {
                 if (addTo === today && todayPlannedWorkout) rideToday(workout);
                 else scheduleOn(addTo, workout);
-                if (addTo === today && !calendarAt) setActiveTab("today");
-                else openCalendar({ day: addTo });
+                leaveAdd();
               }}
-              onCancelAdd={() => setAddTo("")}
+              onCancelAdd={leaveAdd}
               onRide={(workout) => launch({ workout, scale: 100 })}
               onSchedule={openSchedule}
             />
@@ -1661,12 +1680,12 @@ function AeroTrainerApp({ notice, onRestore }) {
               fitness={fitness}
               onStart={(workout) => launch({ workout, scale: 100 })}
               onChoose={(key) => {
-                setCalendarAt({ day: key });
-                chooseFor(key);
+                chooseFor(key, "calendar");
               }}
               onMove={openSchedule}
               onRemove={dropRide}
               timeOff={timeOff}
+              hasPlan={hasPlan}
               exportRide={exportRide}
               sending={sending}
               uploads={intervalsOn}
@@ -1767,7 +1786,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 : modes[hardware.route.mode] + " • Ready"
             }
             onSelect={openTab}
-            onUp={goUp}
+            onUp={pressBack}
           />}
         {!ship && <div
           key={activeTab}
@@ -1788,6 +1807,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             <MobileToday
               ride={rideOfToday()}
               coach={coachRec}
+              matches={matches}
               suggestion={primaryWorkout}
               backup={backupWorkout}
               profile={profile}
@@ -1807,7 +1827,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onAdjust={adjustCoach}
               load={intervalsOn && loadState}
               light={trafficLight}
-              hasPlan={!!planMeta}
+              hasPlan={hasPlan}
               onPlan={() => openTab("planner")}
               offerIntervals={intervalsOn && !intervalsApiKey}
               onConnect={openAccount}
@@ -1860,11 +1880,11 @@ function AeroTrainerApp({ notice, onRestore }) {
               ftp={profile.ftp}
               onRide={(workout) => launch({ workout, scale: 100 })}
               addTo={addTo}
-              onCancelAdd={() => setAddTo("")}
+              onCancelAdd={leaveAdd}
               onAdd={(workout) => {
                 if (addTo === today && todayPlannedWorkout) rideToday(workout);
                 else scheduleOn(addTo, workout);
-                setActiveTab(addTo === today ? "today" : "calendar");
+                leaveAdd();
               }}
               onSchedule={(workout) => openSchedule(workout)}
             />
@@ -1879,7 +1899,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onMove={openSchedule}
               onRemove={dropRide}
               timeOff={timeOff}
-              hasPlan={!!planMeta}
+              hasPlan={hasPlan}
               onPlan={() => openTab("planner")}
               onOpen={setOpenRide}
               logs={logs}
@@ -1888,10 +1908,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               library={CALENDAR_LIBRARY}
               ftp={profile.ftp}
               launch={launch}
-              onAdd={(key) => {
-                setActiveTab("library");
-                setAddTo(key);
-              }}
+              onAdd={(day) => chooseFor(day, "calendar")}
               waiting={intervalsApiKey ? logs.filter((l) => !l.uploaded).length : 0}
               uploading={!!sending}
               onUpload={uploadUnsyncedRides}

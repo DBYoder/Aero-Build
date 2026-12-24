@@ -408,9 +408,29 @@ try {
   await waitText("Target 90 min · Threshold");
   await rideCards.first().click();
   // The picture and the numbers, without a description.
-  await w.locator(".details .power-chart").waitFor();
-  assert.match(await w.locator(".details .facts").innerText(), /min\s+\d+ kcal/);
-  assert.equal(await w.locator(".details").getByText("min in Threshold").count(), 0);
+  const ride = w.locator(".dialog");
+  await ride.locator(".power-chart").waitFor();
+  assert.match(await ride.locator(".facts").innerText(), /min\s+\d+ kcal/);
+  assert.equal(await ride.getByText("min in Threshold").count(), 0);
+  await click("Close");
+  // The same with the controller: down goes to the card below, and A opens the ride with
+  // its main button ready.
+  const card = (n) => rideCards.nth(n).evaluate((el) => document.activeElement === el);
+  await rideCards.nth(1).focus();
+  await navigate("down");
+  assert.ok(await card(4));
+  await navigate("up");
+  assert.ok(await card(1));
+  await navigate("right");
+  assert.ok(await card(2));
+  await navigate("a");
+  assert.equal(await focused(), "Ride");
+  await navigate("right");
+  assert.equal(await focused(), "Schedule");
+  await navigate("b");
+  await ride.waitFor({ state: "detached" });
+  assert.ok(await card(2));
+  await navigate("a");
   await click("Similar");
   for (const kind of ["Easier", "Harder", "Shorter", "Longer", "Similar"]) {
     await click(kind);

@@ -143,7 +143,7 @@ export default function DeskRide({
                 {watts != null && ride.isPlaying && lock.text}
               </span>
             </Box>
-            <Box name="time" label={`Interval ${part.at} of ${part.of}`} value={formatTime(partLeft)}>
+            <Box name="time" label={`Step ${part.at} of ${part.of}`} value={formatTime(partLeft)}>
               <span className="under">{part.name}</span>
             </Box>
             <Box label="Cadence" title={rpmFrom} value={s.rpm ?? "–"} unit="rpm">

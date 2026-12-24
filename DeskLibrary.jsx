@@ -1,8 +1,7 @@
-// The desktop's Library: one row of filters, cards, and the details of one workout.
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Heart, Play, Search, X } from "lucide-react";
-import { useBack } from "./back.mjs";
-import { Connected, Facts, Head, Item, longDay, onDay, Popover, span, Tabs, title } from "./Desk.jsx";
+// The desktop's Library: one row of filters, cards, and one workout over them.
+import React, { useEffect, useRef, useState } from "react";
+import { Check, Heart, Play, Search } from "lucide-react";
+import { Connected, Dialog, Facts, Head, Item, longDay, onDay, Popover, span, Tabs, title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -110,25 +109,19 @@ function Pick({ label, value, options, onChange }) {
 
 function Details({ workout: w, ftp, day, favorite, onFavorite, onRide, onAdd, onSchedule, onSimilar, onRemove, onClose }) {
   return (
-    <aside className="details" aria-label={title(w)} tabIndex={-1}>
-      <div className="line">
-        <h2 className="grow">{title(w)}</h2>
-        <button type="button" className="text-btn" aria-label="Close" onClick={onClose}>
-          <X size={18} />
-        </button>
-      </div>
-      <PowerChart intervals={w.intervals} ftp={ftp} height={150} />
+    <Dialog label={title(w)} wide onClose={onClose}>
+      <PowerChart intervals={w.intervals} ftp={ftp} height={220} />
       <Facts workout={w} ftp={ftp} />
-      {day ? (
-        <button type="button" className="btn go" onClick={() => onAdd(w)}>
-          Add to {onDay(day, { weekday: "long" })}
-        </button>
-      ) : (
-        <button type="button" className="btn go" onClick={() => onRide(w)}>
-          <Play size={16} fill="currentColor" /> Ride
-        </button>
-      )}
       <div className="line">
+        <button type="button" className="btn go grow" onClick={() => (day ? onAdd : onRide)(w)}>
+          {day ? (
+            `Add to ${onDay(day, { weekday: "long" })}`
+          ) : (
+            <>
+              <Play size={16} fill="currentColor" /> Ride
+            </>
+          )}
+        </button>
         {!day && (
           <button type="button" className="btn" onClick={() => onSchedule(w)}>
             Schedule
@@ -146,7 +139,7 @@ function Details({ workout: w, ftp, day, favorite, onFavorite, onRide, onAdd, on
           Remove from Library
         </button>
       )}
-    </aside>
+    </Dialog>
   );
 }
 
@@ -182,27 +175,6 @@ export default function DeskLibrary({
   const picker = useRef(null);
   useEffect(() => setShown(24), [list]);
   const workout = selected && list.find((w) => w.id === selected);
-  const close = () => {
-    const card = page.current.querySelector('.card[aria-pressed="true"]');
-    if (!card) return setSelected(null);
-    choose(card, null);
-    card.focus({ preventScroll: true });
-  };
-  useBack(!!workout, close);
-  // The cards get another width beside the details. The chosen one stays where it was.
-  const clicked = useRef(null);
-  const page = useRef(null);
-  useLayoutEffect(() => {
-    if (!clicked.current) return;
-    const [card, top] = clicked.current;
-    clicked.current = null;
-    window.scrollBy(0, card.getBoundingClientRect().top - top);
-    if (selected) page.current.querySelector(".details")?.focus({ preventScroll: true });
-  }, [selected]);
-  const choose = (card, id) => {
-    clicked.current = [card, card.getBoundingClientRect().top];
-    setSelected(id);
-  };
   const filtered = filterCount > 0 || !!search.trim();
   const favorite = (id) => setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
   return (
@@ -320,23 +292,16 @@ export default function DeskLibrary({
           </button>
         )}
       </div>
-      <div
-        ref={page}
-        className={workout ? "split" : ""}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && workout) close();
-        }}
-      >
+      <div>
         <div>
-          <div className="cards">
+          <div className="cards" data-pad-grid>
             {list.slice(0, shown).map((w) => (
               <button
                 key={w.id}
                 type="button"
                 className="card"
                 data-workout-seconds={w.durationSec}
-                aria-pressed={w === workout}
-                onClick={(e) => choose(e.currentTarget, w === workout ? null : w.id)}
+                onClick={() => setSelected(w.id)}
               >
                 <b title={w.name}>{title(w)}</b>
                 <PowerChart intervals={w.intervals} ftp={ftp} height={76} still />
@@ -365,11 +330,14 @@ export default function DeskLibrary({
             onRide={onRide}
             onAdd={onAdd}
             onSchedule={onSchedule}
-            onSimilar={onAlternatives}
+            onSimilar={(w) => {
+              setSelected(null);
+              onAlternatives(w);
+            }}
             onRemove={(w) =>
               confirm("Remove this workout and its dates? Rides stay.") && onRemove(w.id)
             }
-            onClose={close}
+            onClose={() => setSelected(null)}
           />
         )}
       </div>

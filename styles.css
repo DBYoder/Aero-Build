@@ -83,7 +83,7 @@ html[data-android] .text-\[10px\] {
 html[data-android] :is(.text-\[11px\], .text-xs) {
   font-size: 12.5px;
 }
-html[data-android] :is(main, .sheet, .aero-quick) :is(button, select, summary),
+html[data-android] :is(main, .sheet, .welcome, .aero-quick) :is(button, select, summary),
 html[data-android] .field {
   min-height: 44px;
 }
@@ -1166,6 +1166,16 @@ html[data-android] button.menu-row:not(:disabled):active {
   text-align-last: right;
   text-overflow: ellipsis;
 }
+/* A short label leaves more room for a long name. */
+.menu-row:has(> .menu-select) > .menu-text {
+  flex: 1 0 auto;
+  max-width: 44%;
+}
+.menu-row > .menu-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+}
 .menu-input {
   width: 76px;
   height: 44px;
@@ -1757,6 +1767,15 @@ html[data-android] .switch:checked {
 html[data-android]:has(.sheet, .ride) .app-toast {
   top: calc(var(--top) + 12px);
   bottom: auto;
+}
+@media (orientation: landscape) {
+  /* Beside the sheet. */
+  html[data-android]:has(.sheet) .app-toast {
+    top: auto;
+    bottom: calc(var(--bottom) + 12px);
+    left: calc(var(--left) + 12px);
+    right: calc(min(560px, 72vw) + 12px);
+  }
 }
 
 /* ------------------------------------------- Setup and the start of a ride --

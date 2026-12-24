@@ -2,7 +2,7 @@
 // plan goes on, and the rider doesn't catch up. After a week or more, a plan without an
 // event goes on where it stopped, and the first days back are easy.
 import { adaptPlan, applyChanges } from "./adapt.mjs";
-import { addDaysStr, daysBetween, pickWorkout } from "./planner.mjs";
+import { addDaysStr, daysBetween, mergeSchedule, pickWorkout } from "./planner.mjs";
 import { findWorkout, fitWorkout } from "./training.mjs";
 
 /** How many days back are easy: after an illness as many as it took, up to a week. */
@@ -48,16 +48,22 @@ function settled({ timeOff, ...planMeta }) {
 }
 
 /** The plan with time off on these days, and what that means for the rider. `instead`
- * changes the time off that the plan has. The library needs the ramp test too. */
-export function takeTimeOff({ plans: from0, planMeta: meta0, library, experience, from, to, ill = false, instead = false }) {
+ * changes the time off that the plan has. `swapped` is the plan's ride of a day (id, day)
+ * that the rider wanted to replace, which a day off undoes. The library needs the ramp test
+ * too. */
+export function takeTimeOff({ plans: given, planMeta: meta0, library, experience, from, to, ill = false, instead = false, swapped }) {
+  const undo = swapped && from <= swapped.day && swapped.day <= to && given[swapped.day] && meta0.dayMeta[swapped.day]?.id === swapped.id;
+  const from0 = undo ? { ...given, [swapped.day]: swapped.id } : given;
   const { plans, planMeta } = instead ? withoutTimeOff(from0, meta0) : { plans: from0, planMeta: settled(meta0) };
-  const { eventDate } = planMeta.config;
+  const { eventDate, startDate } = planMeta.config;
   const off = daysBetween(from, to) + 1;
+  // Days off before a plan starts don't move it.
+  const held = Math.max(0, daysBetween(startDate > from ? startDate : from, to) + 1);
   const rides = Object.keys(planMeta.dayMeta)
     .filter((day) => day >= from && untouched(plans, day, planMeta.dayMeta[day]))
     .sort();
   // An event doesn't wait. Whole weeks, so that every ride keeps its day of the week.
-  const weeks = eventDate || !rides.length ? 0 : Math.floor(off / 7);
+  const weeks = eventDate || !rides.length ? 0 : Math.floor(held / 7);
   const next = { ...plans };
   const dayMeta = { ...planMeta.dayMeta };
   for (const day of rides) {
@@ -106,18 +112,17 @@ export function takeTimeOff({ plans: from0, planMeta: meta0, library, experience
   };
 }
 
-/** When a plan started, if it still runs on this day, without the weeks that waited for a
- * time off. So its weeks count on from where the rider is. */
-export function runningSince(planMeta, day) {
+/** The start and the length of a plan that isn't over on this day, without the weeks that
+ * wait for a time off. So an edit goes on from where the rider is. */
+export function spanOf(planMeta, day) {
   const { startDate, eventDate, totalWeeks } = planMeta?.config ?? {};
-  if (!startDate || !planMeta.phases || day <= startDate) return null;
+  if (!startDate || !planMeta.phases) return null;
   if (day >= (eventDate || addDaysStr(startDate, totalWeeks * 7))) return null;
   const { base, build, specialty, taper } = planMeta.phases;
   const { timeOff } = planMeta;
   const later = timeOff?.to >= day ? timeOff.weeks : 0;
   const waited = Math.max(0, totalWeeks - (base + build + specialty + taper) - later);
-  const since = addDaysStr(startDate, waited * 7);
-  return since > day ? null : { startDate: since, totalWeeks: totalWeeks - waited - later };
+  return { startDate: addDaysStr(startDate, waited * 7), totalWeeks: totalWeeks - waited - later };
 }
 
 /** A new plan keeps the time off that the one before had, unless it's over. `old` is the
@@ -127,6 +132,18 @@ export function keepTimeOff(old, { plans, planMeta, library, experience, day }) 
   if (!timeOff || timeOff.to < day) return { plans, planMeta };
   const { from, to, ill } = timeOff;
   return takeTimeOff({ plans, planMeta, library, experience, from, to, ill });
+}
+
+/** A new or an edited plan (generateTrainingPlan) in place of the one before, `planMeta`,
+ * with the time off that isn't over. `added` and `kept` are from mergeSchedule. */
+export function replacePlan({ plans, planMeta, library, experience, today }, preview, replace) {
+  const { next, dayMeta, added, kept } = mergeSchedule(plans, preview, replace, planMeta);
+  const { config, phases, levels, createdAt, from } = preview;
+  // The rides before it don't say how hard the new ones may be.
+  const levelsFrom = Object.fromEntries(Object.keys(levels).map((kind) => [kind, from]));
+  const meta = { config, phases, dayMeta, levels, levelsFrom, createdAt };
+  const now = keepTimeOff(planMeta, { plans: next, planMeta: meta, library, experience, day: today });
+  return { plans: now.plans, planMeta: now.planMeta, added, kept };
 }
 
 /** An easy ride of the same length. */

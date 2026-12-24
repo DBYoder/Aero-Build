@@ -276,7 +276,8 @@ export function computeLocalLoadState(logs = [], activities = [], todayStr = day
   }
   for (const a of activities) {
     if (!a.day || a.tss == null) continue;
-    const duplicate = logs.some(
+    // Without its time, only the load can say that it's a ride from Aero (sameRide in outside.mjs).
+    const duplicate = !(a.start && a.seconds) && logs.some(
       (l) => l.dateLabel === a.day && Math.abs((l.tss || 0) - Number(a.tss)) <= 8,
     );
     if (!duplicate) {
@@ -398,7 +399,7 @@ export function evaluateReadiness(loadState, recentLogs = [], tiredFlag = false)
 
   return {
     state,
-    brief: brief[0] || "",
+    brief: state === "GREEN" ? "" : brief[0] || "",
     drivers: drivers.length
       ? drivers
       : ["Load ratio and recovery markers are within productive green thresholds"],
@@ -1102,6 +1103,10 @@ export const weekAt = ({ startDate }, day) => {
   return passed < 0 ? 0 : Math.floor(passed / 7) + 1;
 };
 
+/** Whether a plan has ended: its weeks are over, or its event. */
+export const planOver = (config, day) =>
+  weekAt(config, day) > config.totalWeeks || (!!config.eventDate && day > config.eventDate);
+
 /** The weeks of the plan on the calendar, with what the rider changed. */
 export function planWeeks({ config, dayMeta }, plans, library) {
   const weeks = Array.from({ length: config.totalWeeks }, (_, i) => ({
@@ -1124,16 +1129,6 @@ export function planWeeks({ config, dayMeta }, plans, library) {
     week.totalTss += workout?.tss || 0;
   }
   return weeks;
-}
-
-/** All weeks of a plan that is edited: its days so far (`old` has its planWeeks()), and
- * then the new ones. */
-export function editedWeeks(old, { weeks, from, config }, { startDate }) {
-  const first = weeks[0].week;
-  if (first < 2 || config.startDate !== startDate) return weeks;
-  const days = [...old[first - 1].days.filter((d) => d.date < from), ...weeks[0].days.filter((d) => d.date >= from)];
-  const sum = (what) => days.reduce((n, d) => n + (d.workout?.[what] || 0), 0);
-  return [...old.slice(0, first - 1), { ...weeks[0], days, totalMin: sum("durationMin"), totalTss: sum("tss") }, ...weeks.slice(1)];
 }
 
 /** Puts a new plan on the calendar in place of `old`, the meta of the plan before.
@@ -1163,7 +1158,9 @@ export function mergeSchedule(plans, preview, replace = false, old = null) {
 /** Moves a planned ride. It stays a ride of the plan, in the week of its new day. */
 export function movePlanned(plans, planMeta, from, to, id) {
   const next = { ...plans, [from]: null, [to]: id };
-  const meta = planMeta?.dayMeta?.[from];
+  const planned = planMeta?.dayMeta?.[from];
+  // What the rider chose instead of the plan's ride stays the rider's own.
+  const meta = !planned?.id || planned.id === plans[from] ? planned : null;
   if (!meta || from === to) return { plans: from === to ? { ...plans, [to]: id } : next, planMeta };
   const { [from]: _, ...dayMeta } = planMeta.dayMeta;
   const { startDate } = planMeta.config || {};

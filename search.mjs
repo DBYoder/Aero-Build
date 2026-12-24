@@ -555,7 +555,8 @@ function category(w) {
 }
 
 function evaluate(w, b, levels) {
-  const minutes = w.durationSec == null ? w.durationMin : w.durationSec / 60;
+  // As on the card, which rounds up.
+  const minutes = w.durationMin ?? Math.ceil(w.durationSec / 60);
   for (const key in b.limits)
     if (!fits(key === "minutes" ? minutes : w[key], b.limits[key])) return;
   if (b.avoid.some((id) => excludes(w, id))) return;
@@ -678,7 +679,7 @@ export function searchLibrary(library, q, { duration, zones, levels, level } = {
       if (
         duration &&
         duration !== b.limits.minutes &&
-        !fits(w.durationSec / 60, duration)
+        !fits(w.durationMin ?? Math.ceil(w.durationSec / 60), duration)
       )
         continue;
       if (q.lookup && details(w).title === q.lookup) {

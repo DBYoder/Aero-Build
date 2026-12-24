@@ -134,10 +134,12 @@ export function Field({ label, note, value, unit, min, max, step = 1, type = "nu
     if (next == null) setText(String(value ?? ""));
     else if (next !== value) onChange(next);
   }
+  const wrong = type === "number" && !!text.trim() && read(text) == null;
   return (
     <label className="menu-row">
-      <Text label={label} note={note} />
+      <Text label={label} note={wrong ? `${min}–${max}${unit ? " " + unit : ""}` : note} />
       <input
+        aria-invalid={wrong || undefined}
         className={"menu-input " + (type === "number" ? "tabular" : "menu-input-wide")}
         type={type === "number" ? "text" : type}
         inputMode={type === "number" ? (step === 1 ? "numeric" : "decimal") : undefined}

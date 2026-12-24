@@ -85,14 +85,14 @@ const rideFacts = (r) => [
   [rideKcal(r.avgWatts, r.seconds), "kcal"],
 ];
 
-function DayPanel({ day, off, today, ftp, menu, outside, onOpen, onStart, onChoose, onMove, onRemove }) {
+function DayPanel({ day, off, hasPlan, starts, today, ftp, menu, outside, onOpen, onStart, onChoose, onMove, onRemove }) {
   const { key, plan, meta, rides, external } = day;
   const past = key < today;
   return (
     <aside className="details" aria-label={longDay(key)}>
       <small>
         {longDay(key)}
-        {meta && plan && ` · ${meta.phase}, week ${meta.week}`}
+        {meta && plan && key >= starts && ` · ${meta.phase}, week ${meta.week}`}
       </small>
       {rides.map((r) => (
         <div key={r.id} className="recorded">
@@ -147,7 +147,7 @@ function DayPanel({ day, off, today, ftp, menu, outside, onOpen, onStart, onChoo
           )}
         </>
       )}
-      {!plan && !rides.length && !external.length && <p className="sub">{off ? "Paused" : past ? "No ride" : "Rest day"}</p>}
+      {!plan && !rides.length && !external.length && <p className="sub">{off ? "Paused" : past || !hasPlan ? "No ride" : "Rest day"}</p>}
       {!plan && !past && (
         <button type="button" className="btn" onClick={() => onChoose(key)}>
           Add a ride
@@ -163,6 +163,7 @@ export default function DeskCalendar({
   ftp,
   plans,
   planMeta,
+  hasPlan,
   timeOff,
   logs,
   activities,
@@ -323,7 +324,7 @@ export default function DeskCalendar({
         <div className="split">
           <div>
             {view === "month" ? (
-              <div className="month" style={{ "--weeks": Math.ceil((weekday(first) + days.length) / 7) }}>
+              <div className="month" data-pad-grid data-pad-days style={{ "--weeks": Math.ceil((weekday(first) + days.length) / 7) }}>
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => (
                   <small key={name}>{name}</small>
                 ))}
@@ -357,7 +358,7 @@ export default function DeskCalendar({
                 ))}
               </div>
             ) : (
-              <ul className="list">
+              <ul className="list" data-pad-days>
                 {days.map((d) => {
                   const { name, plan, done, off, label } = about(d);
                   const seconds = sum(d.rides, (r) => r.seconds) || d.external[0]?.seconds;
@@ -384,7 +385,7 @@ export default function DeskCalendar({
                             {plan && <span className="sub amount">{workoutKcal(plan, ftp)} kcal</span>}
                           </>
                         ) : (
-                          <span className="sub">{off ? "Paused" : "Rest"}</span>
+                          <span className="sub">{off ? "Paused" : hasPlan ? "Rest" : "–"}</span>
                         )}
                       </button>
                     </li>
@@ -400,6 +401,8 @@ export default function DeskCalendar({
             key={selected}
             day={day(selected)}
             off={isOff(selected)}
+            hasPlan={hasPlan}
+            starts={planMeta?.config?.startDate}
             today={today}
             ftp={ftp}
             menu={menu}

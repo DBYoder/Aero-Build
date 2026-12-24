@@ -57,6 +57,12 @@ export const ZONES = {
     pctMax: 220,
   },
 };
+/** The watts of a zone. Each starts right after the one before. */
+export function zoneWatts({ id, pctMax }, ftp) {
+  const top = (percent) => Math.round((ftp * percent) / 100);
+  const from = id === 1 ? 0 : top(ZONES[id - 1].pctMax) + 1;
+  return id === 7 ? from + "+" : `${from}–${top(pctMax)}`;
+}
 
 // Timer formatting
 // ============================================================================
@@ -121,7 +127,7 @@ export const IntervalProfileChart = memo(function IntervalProfileChart({
     [intervals],
   );
   const plotW = Math.max(1, dims.w);
-  const plotH = Math.max(40, dims.h);
+  const plotH = Math.max(10, dims.h);
 
   // Enrich blocks with startSec, endSec, actual target watts, and exact pixel geometry
   const enrichedBlocks = useMemo(() => {

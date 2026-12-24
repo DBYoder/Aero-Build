@@ -56,7 +56,7 @@ export default function MobileCalendar({
     if (monthly) list.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected]);
   const week = Array.from({ length: 7 }, (_, i) => day(addDaysStr(today, i)));
-  const planned = week.map((d) => d.plan).filter(Boolean);
+  const planned = week.filter((d) => !isDone(d.plan, d.key, d.rides)).map((d) => d.plan).filter(Boolean);
 
   const first = selected.slice(0, 8) + "01";
   const count = new Date(at(first).getFullYear(), at(first).getMonth() + 1, 0).getDate();
@@ -210,7 +210,7 @@ export default function MobileCalendar({
           label={title(openDay.plan)}
           onClose={() => setOpen("")}
           footer={
-            open >= today && (
+            open === today && (
               <button onClick={() => launch({ workout: openDay.plan, scale: 100, layout: "single" })}>Start</button>
             )
           }

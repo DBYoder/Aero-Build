@@ -22,7 +22,7 @@ export const PHASES = [
 ];
 const goals = {};
 for (const { id, group, name } of DISCIPLINES)
-  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(/ \((XCO|XCC)\)/, "")]);
+  (goals[group.replace(" (Bike Split)", "")] ??= []).push([id, name.replace(/ \(.*\)/, "")]);
 const bases = [
   ["general", "Mixed"],
   ["traditional", "Steady"],
@@ -63,7 +63,7 @@ export function GoalFields({ plan, all }) {
           label="Length"
           text={plan.totalWeeks + " weeks"}
           value={plan.totalWeeks}
-          min={4}
+          min={plan.minWeeks}
           max={28}
           step={1}
           onChange={plan.setTotalWeeks}

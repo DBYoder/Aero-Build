@@ -3,10 +3,11 @@ import {
   addDaysStr,
   defaultDayMinutes,
   generateTrainingPlan,
-  mergeSchedule,
+  planWeeks,
   riderLevels,
+  weekAt,
 } from "./planner.mjs";
-import { runningSince } from "./timeoff.mjs";
+import { replacePlan, spanOf } from "./timeoff.mjs";
 import { dayKey, findWorkout } from "./training.mjs";
 
 /** What the rider chose for a plan, and the plan it makes. */
@@ -14,6 +15,7 @@ export function usePlan({
   profile,
   setProfile,
   library,
+  calendar, // The library with the tests
   onApplyPlan,
   activePlanMeta,
   plans,
@@ -24,8 +26,12 @@ export function usePlan({
 }) {
   const [saved] = useState(fresh ? undefined : activePlanMeta?.config);
   const [soon] = useState(() => dayKey(rode ? 1 : 0));
-  // A plan that runs goes on: its weeks stay what they are.
-  const [began] = useState(() => (fresh ? null : runningSince(activePlanMeta, soon)));
+  // A plan that isn't over goes on: its weeks stay what they are.
+  const [began] = useState(() => (fresh ? null : spanOf(activePlanMeta, soon)));
+  const pause = activePlanMeta?.timeOff;
+  const [paused] = useState(!!pause && !pause.kept && pause.from <= soon && pause.to >= soon);
+  // During a pause, the rides since its first day still wait for its end (replacePlan).
+  const [from] = useState(paused && began ? pause.from : soon);
   const [powerSource, setPowerSource] = useState(profile.saved ? "manual" : "ramp");
   const [retest, setRetest] = useState(saved?.retest ?? true); // A ramp test in easy weeks
   const [ftp, setFtp] = useState(profile.ftp || 200);
@@ -41,14 +47,14 @@ export function usePlan({
   const [baseStyle, setBaseStyle] = useState(
     saved?.baseStyle || "general",
   );
-  const event = saved?.eventDate > soon ? saved.eventDate : ""; // Not one that is over
-  const [lengthMode, setLengthMode] = useState(event ? "event" : "weeks");
+  const [coming] = useState(saved?.eventDate > soon ? saved.eventDate : ""); // Not one that is over
+  const [lengthMode, setLengthMode] = useState(coming ? "event" : "weeks");
   const [totalWeeks, setTotalWeeks] = useState(
     began?.totalWeeks ?? Math.min(28, saved?.totalWeeks || 12), // Time off can have made it longer.
   );
-  const [eventDate, setEventDate] = useState(event);
+  const [eventDate, setEventDate] = useState(coming);
 
-  const [startDate, setStartDate] = useState(began?.startDate ?? soon);
+  const [startDate, setStartDate] = useState(began?.startDate ?? (paused ? addDaysStr(pause.to, 1) : soon));
   // A day that is off keeps its limit for when it is on again.
   const [first] = useState(() => saved?.dayMinutes || defaultDayMinutes(saved));
   const [days, setDays] = useState(() => saved?.rideDays || Object.keys(first).map(Number));
@@ -73,18 +79,35 @@ export function usePlan({
   const weeklyHours = Math.max(minHours, Math.min(maxHours, wanted));
   const [replaceFuture, setReplaceFuture] = useState(false);
 
-  const before = addDaysStr(soon, -1);
+  // Of a plan that runs, there has to be something left to ride.
+  const minWeeks = Math.max(4, startDate ? weekAt({ startDate }, from) : 0);
+  const minEvent = startDate && [addDaysStr(startDate, 28), addDaysStr(soon, 1)].sort()[1];
+  const maxEvent = startDate && addDaysStr(startDate, 196);
+  const byEvent = lengthMode === "event";
+  const dateError = !startDate
+    ? "Choose a start date."
+    : minWeeks > 28
+      ? "Choose a later start date."
+      : byEvent && !(eventDate >= minEvent && eventDate <= maxEvent)
+        ? "Choose an event 4 to 28 weeks after the start."
+        : "";
+  // While a date is wrong, the plan is shown without it.
+  const start = startDate && minWeeks <= 28 ? startDate : soon;
+  const weeks = Math.max(totalWeeks, minWeeks > 28 ? 4 : minWeeks);
+  const event = byEvent && !dateError ? eventDate : "";
+
+  const before = addDaysStr(from, -1);
   const hardBefore = !!(activePlanMeta?.dayMeta?.[before]?.isRampTest || findWorkout(library, plans[before] ?? "")?.isKeyStress);
   const preview = useMemo(() => {
     const levels = riderLevels(profile, { ftp, weightKg, experience, lost });
     return generateTrainingPlan(
       {
-        startDate: startDate || dayKey(),
+        startDate: start,
         ...(timeMode === "week"
           ? { rideDays: days, weeklyHours, longRideDays: longDays }
           : { dayMinutes }),
-        totalWeeks,
-        eventDate: lengthMode === "event" ? eventDate : "",
+        totalWeeks: weeks,
+        eventDate: event,
         disciplineId,
         baseStyle,
         experience,
@@ -96,20 +119,19 @@ export function usePlan({
       },
       library,
       levels,
-      { from: soon, hardBefore },
+      { from, hardBefore },
     );
   }, [
-    soon,
+    from,
     hardBefore,
-    startDate,
+    start,
     timeMode,
     dayMinutes,
     days,
     weeklyHours,
     longDays,
-    totalWeeks,
-    lengthMode,
-    eventDate,
+    weeks,
+    event,
     disciplineId,
     baseStyle,
     experience,
@@ -124,14 +146,6 @@ export function usePlan({
   ]);
 
   const validFtp = Number.isInteger(ftp) && ftp >= 50 && ftp <= 600;
-  const minEvent = startDate && addDaysStr(startDate, 28);
-  const maxEvent = startDate && addDaysStr(startDate, 196);
-  const dateError = !startDate
-    ? "Choose a start date."
-    : lengthMode === "event" &&
-        !(eventDate >= minEvent && eventDate <= maxEvent)
-      ? "Choose an event 4 to 28 weeks after the start."
-      : "";
   const error = dateError || (days.length ? "" : "Choose at least one day.");
   const choices = JSON.stringify([
     ftp, powerSource, retest, experience, mastersMode, disciplineId, baseStyle, lengthMode, totalWeeks,
@@ -139,11 +153,13 @@ export function usePlan({
   ]);
   const [unchanged] = useState(choices);
   const changed = choices !== unchanged;
-  /** Days where the rider has planned something else. */
-  const conflicts = useMemo(
-    () => mergeSchedule(plans, preview, false, activePlanMeta).kept,
-    [plans, preview, activePlanMeta],
-  );
+  /** What the calendar will have, and on how many days the rider has planned something else. */
+  const { weeks: shown, kept: conflicts } = useMemo(() => {
+    const parts = { plans, planMeta: activePlanMeta, library: calendar, experience, today };
+    const { kept } = replacePlan(parts, preview, false);
+    const after = replacePlan(parts, preview, replaceFuture);
+    return { kept, weeks: planWeeks(after.planMeta, after.plans, calendar) };
+  }, [plans, preview, activePlanMeta, calendar, experience, today, replaceFuture]);
   function handleApply() {
     if (!validFtp || error || !onApplyPlan(preview, replaceFuture)) return;
     setProfile({
@@ -167,7 +183,8 @@ export function usePlan({
     disciplineId,
     baseStyle,
     lengthMode,
-    totalWeeks,
+    totalWeeks: weeks,
+    minWeeks: Math.min(28, minWeeks),
     eventDate,
     startDate,
     days,
@@ -202,6 +219,7 @@ export function usePlan({
     conflicts,
     dateError,
     preview,
+    weeks: shown,
     validFtp,
     minEvent,
     maxEvent,

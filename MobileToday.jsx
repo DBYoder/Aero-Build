@@ -99,15 +99,19 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
   );
 }
 
-function RestDay({ kicker, next }) {
+function RestDay({ kicker, event, next }) {
   return (
     <section className="today-hero today-rest">
       {kicker && <p>{kicker}</p>}
-      <h2>Rest day</h2>
-      <p className="menu-note">
-        Next: {onDay(next.key, { weekday: "long" })} • {title(next.workout)}
-      </p>
-      <Shape workout={next.workout} />
+      <h2>{event ? "Event day" : "Rest day"}</h2>
+      {next && (
+        <>
+          <p className="menu-note">
+            Next: {onDay(next.key, { weekday: "long" })} • {title(next.workout)}
+          </p>
+          <Shape workout={next.workout} />
+        </>
+      )}
     </section>
   );
 }
@@ -148,6 +152,7 @@ function ChangeSheet({ ride, ftp, onAlternatives, onClose }) {
 export default function MobileToday({
   ride,
   coach,
+  matches,
   suggestion,
   backup,
   profile,
@@ -268,7 +273,7 @@ export default function MobileToday({
             onChange={() => setChanging(true)}
           />
         ) : rest ? (
-          <RestDay kicker={ride.kicker} next={ride.next} />
+          <RestDay kicker={ride.kicker} event={ride.event} next={ride.next} />
         ) : (
           <p className="menu-status">No workout fits</p>
         )}
@@ -299,7 +304,7 @@ export default function MobileToday({
             </Row>
           )}
           <Row
-            label={coach.matches.length + (coach.matches.length === 1 ? " match" : " matches")}
+            label={matches + (matches === 1 ? " match" : " matches")}
             note={coach.summary}
             onClick={onMatches}
           />

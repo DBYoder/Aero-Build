@@ -4,7 +4,7 @@ import { AlertCircle, CloudUpload, TrendingUp } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { title } from "./Desk.jsx";
 import { ExperienceField, Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
-import { ZONES } from "./IntervalProfileChart";
+import { ZONES, zoneWatts } from "./IntervalProfileChart";
 import { workoutOf } from "./MobileRideSheet.jsx";
 import { createRampTestWorkout } from "./planner.mjs";
 import { dayKey } from "./training.mjs";
@@ -188,8 +188,7 @@ export default function MobileProfile({
                   <span className="menu-label">{z.name}</span>
                 </span>
                 <span className="menu-value">
-                  {Math.round((profile.ftp * z.pctMin) / 100)}
-                  {z.id === 7 ? "+" : "–" + Math.round((profile.ftp * z.pctMax) / 100)} W
+                  {zoneWatts(z, profile.ftp)} W
                 </span>
               </div>
             ))}
