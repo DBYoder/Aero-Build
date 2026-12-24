@@ -1347,7 +1347,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </>
               }
             >
-              <b>FTP</b> · {profile.ftp} W is an estimate
+              <b>FTP</b> · {profile.ftp} W, estimated
             </Notice>
           )}
           {away && (

@@ -61,7 +61,7 @@ export default function MobileProfile({
         </header>
         {!profile.saved && (
           <p className="menu-alert">
-            <AlertCircle size={20} /> {profile.ftp} W is an estimate
+            <AlertCircle size={20} /> {profile.ftp} W, estimated
           </p>
         )}
         <Group>
