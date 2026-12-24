@@ -609,8 +609,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.desk .card .bars {
-  height: 62px;
+.desk .card .power-chart {
   margin: 12px 0 11px;
 }
 .desk .split {
@@ -636,9 +635,6 @@
 .desk .details > .line > .btn {
   flex: 1;
   padding-inline: 10px;
-}
-.desk .details > .bars {
-  height: 104px;
 }
 .desk .about {
   display: -webkit-box;
@@ -1418,33 +1414,33 @@
     bottom: 16px;
     box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgb(0 0 0 / 0.55);
   }
-  .desk .split:has(.month) .details:has(> .bars) {
+  .desk .split:has(.month) .details:has(> .power-chart) {
     grid-template-columns: minmax(0, 1fr) 290px;
     gap: 8px 20px;
   }
-  .desk .split:has(.month) .details > .bars {
+  .desk .split:has(.month) .details > .power-chart {
     display: none;
   }
-  .desk .split:has(.month) .details:has(> .bars) > :is(.btn, .line) {
+  .desk .split:has(.month) .details:has(> .power-chart) > :is(.btn, .line) {
     grid-column: 2;
   }
-  .desk .split:has(.month) .details:has(> .bars) > .btn {
+  .desk .split:has(.month) .details:has(> .power-chart) > .btn {
     grid-row: 1 / 3;
   }
-  .desk .split:has(.month) .details:has(> .bars) > .line {
+  .desk .split:has(.month) .details:has(> .power-chart) > .line {
     grid-row: 3;
   }
   /* What was ridden on the left, the plan on the right. */
-  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) {
+  .desk .split:has(.month) .details:has(> .power-chart):has(> .recorded) {
     grid-auto-flow: dense;
   }
-  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) > * {
+  .desk .split:has(.month) .details:has(> .power-chart):has(> .recorded) > * {
     grid-area: auto / 2;
   }
-  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) > small:first-child {
+  .desk .split:has(.month) .details:has(> .power-chart):has(> .recorded) > small:first-child {
     grid-column: 1 / -1;
   }
-  .desk .split:has(.month) .details:has(> .bars) > .recorded.recorded {
+  .desk .split:has(.month) .details:has(> .power-chart) > .recorded.recorded {
     grid-area: auto / 1 / span 4;
     align-content: start;
     justify-items: start;

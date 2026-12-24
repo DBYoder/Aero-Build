@@ -111,7 +111,7 @@ function DayPanel({ day, today, ftp, menu, outside, onOpen, onStart, onChoose, o
       {plan && !(rides.length && past) && (
         <>
           <h2>{title(plan)}</h2>
-          <Bars intervals={plan.intervals} />
+          <PowerChart intervals={plan.intervals} ftp={ftp} height={150} />
           <Facts workout={plan} ftp={ftp} />
           {key === today && (
             <button type="button" className={rides.length ? "btn" : "btn go"} onClick={() => onStart(plan)}>

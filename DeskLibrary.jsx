@@ -2,9 +2,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Heart, Play, Search, X } from "lucide-react";
 import { useBack } from "./back.mjs";
-import { Bars, Connected, Facts, Head, Item, longDay, onDay, Popover, Tabs, title } from "./Desk.jsx";
+import { Connected, Facts, Head, Item, longDay, onDay, Popover, Tabs, title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 import { stimulusLabel } from "./search.mjs";
 
 const any = (text) => (text === "Off" ? "Any" : text);
@@ -117,7 +118,7 @@ function Details({ workout: w, query, ftp, day, favorite, onFavorite, onRide, on
           <X size={18} />
         </button>
       </div>
-      <Bars intervals={w.intervals} />
+      <PowerChart intervals={w.intervals} ftp={ftp} height={150} />
       <Facts workout={w} ftp={ftp} />
       <small>
         {stimulusLabel(w, query)} · IF{"\u00a0" + w.ifVal.toFixed(2)} · Peak{"\u00a0" + Math.round((w.peak * ftp) / 100) + "\u00a0W"} ·{" "}
@@ -324,7 +325,7 @@ export default function DeskLibrary({
                 onClick={() => setSelected(w === workout ? null : w.id)}
               >
                 <b title={w.name}>{title(w)}</b>
-                <Bars intervals={w.intervals} />
+                <PowerChart intervals={w.intervals} ftp={ftp} height={76} still />
                 <small>
                   {w.durationMin} min · {w.tss} TSS · Level {w.level}
                 </small>

@@ -3,7 +3,8 @@ import React, { useRef, useState } from "react";
 import { CalendarPlus, Heart, Search, Shuffle, Trash2 } from "lucide-react";
 import { MoreOnScroll, Sheet } from "./AndroidShell";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
-import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
+import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 import { Choice, Group, Row, Slide, Switch } from "./Menu.jsx";
 import { shortDay } from "./MobileDialogs.jsx";
 import { workoutKcal } from "./training.mjs";
@@ -32,7 +33,7 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
         <i className="zone-dot" style={{ background: zone.color }} />
         {w.durationMin} min • {w.tss} TSS • {workoutKcal(w, ftp)} kcal • Level {w.level}
       </p>
-      <IntervalProfileChart intervals={w.intervals} ftp={ftp} height={70} mode="compact" />
+      <PowerChart intervals={w.intervals} ftp={ftp} height={112} />
       <div className="card-actions">
         <button type="button" onClick={onRide}>
           {addTo ? "Add to " + addTo : "Ride now"}

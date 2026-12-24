@@ -77,7 +77,8 @@ export const IntervalProfileChart = ({
   ftp = 200,
   intensityScale = 100,
   height = 110,
-  mode = "full", // 'live' | 'full' | 'compact' | 'clean' (no axis)
+  mode = "compact", // 'live' | 'compact' | 'plain' (PowerChart.jsx has the scale)
+  top, // Its watts at the top, for 'plain'
   elapsedSec = 0,
   currentIdx = 0,
   tracePoints = [],
@@ -150,15 +151,17 @@ export const IntervalProfileChart = ({
   }, [intervals, ftp, intensityScale, totalSec]);
 
   const maxWatts = useMemo(() => {
+    if (top) return top;
     const highest = Math.max(
       ftp * 1.28,
       ...enrichedBlocks.map((b) => b.watts * 1.12),
     );
     return Math.ceil(highest / 10) * 10;
-  }, [enrichedBlocks, ftp]);
+  }, [enrichedBlocks, ftp, top]);
 
   // Compute de-overlapped right-axis wattage labels (actual interval wattages + FTP)
   const rightAxisLabels = useMemo(() => {
+    if (mode === "plain") return [];
     const uniqueWatts = Array.from(
       new Set(enrichedBlocks.filter((b) => !b.free).map((b) => b.watts)),
     ).sort((a, b) => b - a);
@@ -169,8 +172,6 @@ export const IntervalProfileChart = ({
         yPct: Math.max(4, Math.min(96, 100 - (ftp / maxWatts) * 100)),
       },
     ];
-    if (mode === "clean") return items;
-
     uniqueWatts.forEach((w) => {
       if (Math.abs(w - ftp) <= 4) return;
       items.push({
@@ -415,7 +416,7 @@ export const IntervalProfileChart = ({
       </div>
 
       {/* DEDICATED RIGHT-SIDE ACTUAL WATTAGE AXIS GUTTER */}
-      {mode !== "clean" && <div
+      {mode !== "plain" && <div
         className={`axis relative ${gutterWidth} shrink-0 border-l border-white/10 ml-1.5 tabular`}
       >
         {rightAxisLabels.map((lbl, idx) => (

@@ -5,7 +5,8 @@ import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { onDay } from "./Desk.jsx";
 import { ftpReason } from "./ftp.mjs";
-import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
+import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
 import { COLORS } from "./space/colors.js";
 import { useSpaceOn } from "./space/on.jsx";
@@ -73,14 +74,7 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
           {scale !== 100 && ` • ${scale}%`}
         </p>
       )}
-      <IntervalProfileChart
-        intervals={workout.intervals}
-        ftp={ftp}
-        intensityScale={scale}
-        height={130}
-        className="hero-chart"
-        mode="full"
-      />
+      <PowerChart intervals={workout.intervals} ftp={ftp} scale={scale} height={160} className="hero-chart" />
       <div className="today-actions">
         <button type="button" className="today-start" onClick={ride.onStart}>
           <Play size={20} fill="currentColor" /> {done ? "Ride again" : `Start • ${mode}`}

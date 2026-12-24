@@ -2,7 +2,8 @@
 import React, { useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
+import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
 import { aboutOf, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
@@ -205,7 +206,7 @@ export default function MobileCalendar({
             {format(open, { weekday: "long", month: "short", day: "numeric" })} • {openDay.plan.durationMin} min •{" "}
             {openDay.plan.tss} TSS • {workoutKcal(openDay.plan, ftp)} kcal
           </p>
-          <IntervalProfileChart intervals={openDay.plan.intervals} ftp={ftp} height={120} mode="full" />
+          <PowerChart intervals={openDay.plan.intervals} ftp={ftp} height={160} />
           <div className="menu-rows">
             <Row label="Change" onClick={() => onAdd(open)} />
             <Row

@@ -232,10 +232,9 @@ export const Tabs = ({ label, value, options, onChange }) => (
   </div>
 );
 
-/** The shape of a workout, without numbers. */
-export const Bars = React.memo(function Bars({ intervals }) {
+/** The shape of a workout, without numbers. `top` is the % of FTP at the top. */
+export const Bars = React.memo(function Bars({ intervals, top = Math.max(110, ...intervals.map((b) => b.pctFtp)) }) {
   const total = intervals.reduce((n, b) => n + b.durationSec, 0) || 1;
-  const top = Math.max(110, ...intervals.map((b) => b.pctFtp));
   let x = 0;
   return (
     <svg className="bars" viewBox={`0 0 ${total} ${top}`} preserveAspectRatio="none" aria-hidden="true">
