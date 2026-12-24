@@ -293,10 +293,12 @@ function parseClause(input) {
     },
   );
   const metric = (k) =>
-    k === "if" || k.startsWith("intensity") ? "ifVal" : "tss";
+    k === "level" ? k : k === "if" || k.startsWith("intensity") ? "ifVal" : "tss";
   text = text.replace(
-    /\b(tss|training stress|if|intensity factor)\b\s*(?:of |is )?(<=|>=|<|>|=)?\s*(\d*\.?\d+)(?:\s*(?:-|to)\s*(\d*\.?\d+))?\s*(\+|lowerbound|upperbound)?/g,
+    /\b(tss|training stress|level|if|intensity factor)\b\s*(?:of |is )?(<=|>=|<|>|=)?\s*(\d*\.?\d+)(?:\s*(?:-|to)\s*(\d*\.?\d+))?\s*(\+|lowerbound|upperbound)?/g,
     (_, k, op, n, hi, after) => {
+      // No ride has exactly this level, and nobody means everything below it.
+      if (k === "level" && !op && !hi && !after) [op, n, hi] = ["", n - 0.5, +n + 0.5];
       addLimit(out, metric(k), +n, hi ? ">=" : op, after);
       if (hi) addLimit(out, metric(k), +hi, "<=");
       return " ";
@@ -398,7 +400,7 @@ export function parseQuery(raw = "") {
     if (time.target != null) withTime[0].limits.minutes = { max: time.target };
   }
   const byMetric = Object.fromEntries(
-    ["ifVal", "tss"].map((k) => [k, branches.filter((b) => b.limits[k])]),
+    ["ifVal", "tss", "level"].map((k) => [k, branches.filter((b) => b.limits[k])]),
   );
 
   for (const b of branches) {
@@ -410,7 +412,7 @@ export function parseQuery(raw = "") {
           ? { min: time.max, openMin: true }
           : { ...time };
     }
-    for (const key of ["ifVal", "tss"]) {
+    for (const key of ["ifVal", "tss", "level"]) {
       const values = byMetric[key];
       if (values.length === 1 && !b.limits[key])
         b.limits[key] = { ...values[0].limits[key] };
@@ -436,7 +438,7 @@ export function describeQuery(q) {
     const tags = [];
     if (b.title) tags.push("“" + b.title + "”");
     for (const [k, v] of Object.entries(b.limits)) {
-      const name = k === "minutes" ? "min" : k === "tss" ? "TSS" : "IF";
+      const name = { minutes: "min", tss: "TSS", level: "Level" }[k] ?? "IF";
       if (v.target != null) tags.push("Target " + fmt(v.target) + " min");
       if (v.min == null && v.max == null) continue;
       const value =
@@ -447,7 +449,7 @@ export function describeQuery(q) {
           : v.min != null
             ? (v.openMin ? "> " : "≥ ") + fmt(v.min)
             : (v.openMax ? "< " : "≤ ") + fmt(v.max);
-      tags.push(value + " " + name);
+      tags.push(k === "level" ? name + " " + value : value + " " + name);
     }
     if (b.anyTime && !b.limits.minutes) tags.push("Any duration");
     if (b.focus.length) tags.push(b.focus.map((id) => labels[id]).join(" / "));

@@ -7,7 +7,7 @@ import { DateRow, Row, Switch } from "./Menu.jsx";
 import { causeQuestion, causeText, freeDay } from "./MobileDialogs.jsx";
 import { RideReview, useRecording } from "./RideReview.jsx";
 import { feltText } from "./StartSurvey.jsx";
-import { EFFORTS } from "./levels.mjs";
+import { EFFORTS, effortText } from "./levels.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
 
@@ -120,7 +120,7 @@ export function RideDialog({ log, ftp, onClose }) {
   const ride = useRecording(log, ftp);
   return (
     <Dialog label={title(log)} onClose={onClose}>
-      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log), causeText(log)].filter(Boolean).join(" · ")}</p>
+      <p className="sub">{[longDay(log.dateLabel), log.outside, effortText(log), feltText(log), causeText(log)].filter(Boolean).join(" · ")}</p>
       <Numbers
         large
         rows={[

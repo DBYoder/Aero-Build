@@ -886,19 +886,14 @@ function AeroTrainerApp({ notice, onRestore }) {
     setOnlyMatches(matches);
     setLibSort("recommended");
   }
-  const real = recentLogs;
-  const trainingStatus = {
-    total7dMin: real.reduce((n, l) => n + l.seconds / 60, 0),
-    total7dTss: real.reduce((n, l) => n + l.tss, 0),
-    status:
-      loadState.tsb <= -15
-        ? "High recent load"
-        : loadState.shortSleep
-          ? "Short sleep"
-          : real.length
-            ? "Training logged"
-            : "Building history",
-  };
+  const trainingStatus =
+    loadState.tsb <= -15
+      ? "High recent load"
+      : loadState.shortSleep
+        ? "Short sleep"
+        : recentLogs.length
+          ? "Training logged"
+          : "Building history";
   const [saving, setSaving] = useState(false);
   const pendingUnfinished =
     pending?.elapsedSec <
@@ -1906,6 +1901,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onMove={openSchedule}
               onRemove={dropRide}
               timeOff={timeOff}
+              event={planMeta?.config?.eventDate}
               hasPlan={hasPlan}
               onPlan={() => openTab("planner")}
               onOpen={setOpenRide}
@@ -1962,6 +1958,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               rampRate={loadState.rampRate}
               logs={logs}
               recentLogs={recentLogs}
+              elsewhere={elsewhere}
               library={CALENDAR_LIBRARY}
               sending={sending}
               exportRide={exportRide}

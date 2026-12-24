@@ -9,6 +9,7 @@ import { PowerChart } from "./PowerChart.jsx";
 import { aboutOf, dayShows, isDone, nameOf, onBike, sameRide } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { causeText } from "./MobileDialogs.jsx";
+import { effortText } from "./levels.mjs";
 import { feltText } from "./StartSurvey.jsx";
 import { findWorkout, rideKcal, workoutKcal } from "./training.mjs";
 
@@ -86,7 +87,7 @@ const rideFacts = (r) => [
   [rideKcal(r.avgWatts, r.seconds), "kcal"],
 ];
 
-function DayPanel({ day, off, hasPlan, starts, today, ftp, menu, outside, onOpen, onStart, onChoose, onMove, onRemove }) {
+function DayPanel({ day, off, hasPlan, starts, event, today, ftp, menu, outside, onOpen, onStart, onChoose, onMove, onRemove }) {
   const { key, plan, meta, rides, external } = day;
   const past = key < today;
   return (
@@ -95,6 +96,7 @@ function DayPanel({ day, off, hasPlan, starts, today, ftp, menu, outside, onOpen
         {longDay(key)}
         {meta && plan && key >= starts && ` · ${meta.phase}, week ${meta.week}`}
       </small>
+      {key === event && <h2>Event</h2>}
       {rides.map((r) => (
         <div key={r.id} className="recorded">
           <div className="line">
@@ -148,7 +150,7 @@ function DayPanel({ day, off, hasPlan, starts, today, ftp, menu, outside, onOpen
           )}
         </>
       )}
-      {!plan && !rides.length && !external.length && <p className="sub">{off ? "Paused" : past || !hasPlan ? "No ride" : "Rest day"}</p>}
+      {!plan && !rides.length && !external.length && key !== event && <p className="sub">{off ? "Paused" : past || !hasPlan ? "No ride" : "Rest day"}</p>}
       {!plan && !past && (
         <button type="button" className="btn" onClick={() => onChoose(key)}>
           Add a ride
@@ -242,13 +244,14 @@ export default function DeskCalendar({
   /** What a day shows in the month and in the week. */
   function about(d) {
     const { plan, ridden, done } = dayShows(d, today);
-    const name = plan ? title(plan) : ridden && title({ ...ridden, name: nameOf(ridden) });
+    const event = d.key === planMeta?.config?.eventDate;
+    const name = plan ? title(plan) : ridden ? title({ ...ridden, name: nameOf(ridden) }) : event && "Event";
     return {
       name,
       plan,
       done,
       off: !name && isOff(d.key),
-      color: plan && ZONES[plan.zone].color,
+      color: plan ? ZONES[plan.zone].color : event ? "currentColor" : undefined,
       label: [longDay(d.key), name || (isOff(d.key) ? "paused" : "no ride"), done && "done"].filter(Boolean).join(", "),
     };
   }
@@ -308,7 +311,7 @@ export default function DeskCalendar({
                   <small>
                     {[
                       r.avgWatts != null && r.avgWatts + " W",
-                      r.rpe && "Effort " + r.rpe + "/10",
+                      effortText(r),
                       feltText(r),
                       causeText(r),
                       r.outside ? "Intervals.icu · " + r.outside : uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
@@ -414,6 +417,7 @@ export default function DeskCalendar({
             off={isOff(selected)}
             hasPlan={hasPlan}
             starts={planMeta?.config?.startDate}
+            event={planMeta?.config?.eventDate}
             today={today}
             ftp={ftp}
             menu={menu}

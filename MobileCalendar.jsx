@@ -1,6 +1,6 @@
 // The Calendar screen of the Android app: the next seven days, or a month.
 import React, { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
 import { ActivityTotals } from "./ActivityTotals.jsx";
 import { Sheet } from "./AndroidShell";
 import { Shape, title } from "./Desk.jsx";
@@ -25,6 +25,7 @@ export default function MobileCalendar({
   onRemove,
   onOpen,
   timeOff,
+  event,
   hasPlan,
   onPlan,
   logs,
@@ -73,7 +74,8 @@ export default function MobileCalendar({
   const move = (by) => {
     const next = at(first);
     next.setMonth(next.getMonth() + by);
-    select(addDaysStr(first, Math.round((next - at(first)) / 86400e3)));
+    chosen.current = addDaysStr(first, Math.round((next - at(first)) / 86400e3)); // The arrows stay in view
+    select(chosen.current);
   };
 
   const openDay = open && day(open);
@@ -109,6 +111,7 @@ export default function MobileCalendar({
           )}
         </Row>
       ))}
+      {d.key === event && <Row icon={Flag} label="Event" />}
       {!isDone(d.plan, d.key, d.rides) && planRow(d)}
       {d.off && !d.plan && <Row label="Paused" />}
       {!d.off && !d.plan && d.key >= today && <Row icon={Plus} label="Add a workout" onClick={() => onAdd(d.key)} />}
@@ -165,7 +168,7 @@ export default function MobileCalendar({
                 <button
                   key={d.key}
                   type="button"
-                  aria-label={[format(d.key, { weekday: "long", month: "long", day: "numeric" }), d.plan && title(d.plan), d.shows.done && "done"].filter(Boolean).join(", ")}
+                  aria-label={[format(d.key, { weekday: "long", month: "long", day: "numeric" }), d.plan && title(d.plan), d.key === event && "event", d.shows.done && "done"].filter(Boolean).join(", ")}
                   aria-pressed={d.key === selected}
                   aria-current={d.key === today ? "date" : undefined}
                   style={i ? undefined : { gridColumnStart: ((at(first).getDay() + 6) % 7) + 1 }}
@@ -174,6 +177,7 @@ export default function MobileCalendar({
                   {i + 1}
                   <i>
                     {d.shows.plan && <b style={{ background: ZONES[d.plan.zone].color }} />}
+                    {d.key === event && <Flag size={12} strokeWidth={3} />}
                     {d.shows.done && <Check size={12} strokeWidth={4} />}
                   </i>
                 </button>

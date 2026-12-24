@@ -318,7 +318,7 @@ export default function MobileToday({
           )}
         </Group>
         <Group title={load ? "Readiness" : undefined}>
-          {load && (
+          {load && !(planned && hint) && (
             <Row label={ready} note={light.brief}>
               <i className="zone-dot" style={{ background: color }} />
             </Row>

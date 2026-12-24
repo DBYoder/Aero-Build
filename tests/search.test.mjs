@@ -22,6 +22,7 @@ import {
 } from "../search.mjs";
 import { workout } from "../training.mjs";
 import { BUILTIN } from "../builtin.mjs";
+import { kindOf } from "../levels.mjs";
 const sample = (name, minutes, power) =>
   workout({ id: name, name, blocks: [["Main", minutes * 60, power]] });
 const lib = [
@@ -432,4 +433,16 @@ test("the Library shows a workout once, every favorite, and only what the filter
   assert.deepEqual(list({ favorites: ["a2", "b1"] }), ["a1", "a2", "b1", "c1"]);
   assert.deepEqual(list({ favorites: ["a2", "b1"], onlyFavorites: true }), ["a2", "b1"]);
   assert.deepEqual(list({ favorites: ["b1"], ranges: { tss: { max: 40 } } }), ["a1", "c1"]);
+});
+
+test("a level in the search is the workout's level", () => {
+  const levels = (text) => searchLibrary(BUILTIN.map(workout), parseQuery(text)).map((w) => w.level);
+  const near = levels("level 5");
+  assert.ok(near.length && near.every((level) => level >= 4.5 && level <= 5.5), near.join());
+  assert.ok(levels("threshold level 4-6").every((level) => level >= 4 && level <= 6));
+  assert.ok(levels("under level 3").length > 0);
+  assert.equal(describeQuery(parseQuery("sweet spot 90 min level 5")), "Level 4.5–5.5 · Target 90 min · Sweet Spot");
+});
+test("an endurance ride counts as one", () => {
+  for (const w of BUILTIN.map(workout).filter((w) => w.name.startsWith("Endurance"))) assert.equal(kindOf(w), "endurance", w.name);
 });

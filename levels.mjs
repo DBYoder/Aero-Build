@@ -175,6 +175,8 @@ export const EFFORTS = [
   [10, "All out"],
 ];
 export const USUAL_EFFORT = 5;
+/** The answer in words. Older rides have numbers in between. */
+export const effortText = ({ rpe }) => rpe && `${(EFFORTS.findLast(([value]) => rpe >= value) ?? EFFORTS[0])[1]} effort`;
 /** From this intensity on, a ride was turned down: one step of the 5% buttons. */
 const EASED = 97;
 /** How a ride differed from its workout: ended "early", turned down ("eased"), "paused" in
