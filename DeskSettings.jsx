@@ -8,6 +8,7 @@ import { ZONES, zoneWatts } from "./IntervalProfileChart";
 import { ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
 import { PhonePanel } from "./PhoneSync.jsx";
 import { RideOptions } from "./RideOptions";
+import { RiderSettings } from "./Riders.jsx";
 import { SpaceSwitch } from "./space/on.jsx";
 
 function Profile({ profile, setProfile, syncing, syncMessage, importedFtp, intervals, onImport, onRampTest }) {
@@ -250,6 +251,7 @@ const groups = [
   ["controls", "Controls", InputPanel],
   ["screens", "Screens and Plex", MediaPanel],
   ["connections", "Connections", Connections],
+  ["riders", "Riders", RiderSettings],
   ["about", "About", About],
 ];
 

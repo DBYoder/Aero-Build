@@ -13,7 +13,8 @@ import Setup, { Points } from "./Setup.jsx";
 import { ALL_PARTS, Hero } from "./space/Guide.jsx";
 
 /** `newRider` is the profile that nobody has filled in. `trainer` is true when
- * a ramp test can start, and `onDone` hears whether to go on to one. */
+ * a ramp test can start, and `onDone` hears whether to go on to one. With `onClose`,
+ * another rider can take over. */
 export default function Welcome({
   p,
   profile,
@@ -25,6 +26,7 @@ export default function Welcome({
   workouts,
   trainer,
   onDone,
+  onClose,
 }) {
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
@@ -345,6 +347,7 @@ export default function Welcome({
       page={step + "-" + open + (step ? "" : sign.title)}
       view={view[step]}
       onBack={step > 0 || open ? back : null}
+      onClose={onClose}
     />
   );
 }

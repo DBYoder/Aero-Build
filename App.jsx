@@ -85,6 +85,7 @@ import { api, recordings, download } from "./services.mjs";
 import { modes, readiness, useHardware } from "./Devices";
 import { useProviders } from "./Providers";
 import StartSurvey from "./StartSurvey.jsx";
+import { switchRider, useRiders } from "./Riders.jsx";
 import Welcome from "./Welcome.jsx";
 import {
   dayKey,
@@ -205,6 +206,7 @@ function AeroTrainerApp({ notice, onRestore }) {
 
   // Athlete Profile & Preferences
   const [profile, setProfile] = useSaved("profile");
+  const riders = useRiders(profile);
 
   const [syncMessage, setSyncMessage] = useState("");
   const [activities, setActivities] = useState([]);
@@ -1446,6 +1448,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           p={provider}
           profile={profile}
           newRider={newRider}
+          onClose={riders.now ? switchRider : undefined}
           setProfile={setProfile}
           syncing={syncing}
           trainer={rampReady}
@@ -1597,6 +1600,7 @@ function AeroTrainerApp({ notice, onRestore }) {
         <SideMenu
           active={activeTab}
           name={profile.name}
+          onSwitch={riders.list.length > 1 && !rpeSummary && !saving ? switchRider : undefined}
           onSelect={(id) => {
             setSettingsAt("");
             setCalendarAt(null);
@@ -1696,6 +1700,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           {activeTab === "devices" && <DeskDevices hw={hw} imperial={profile.imperial} />}
           {activeTab === "settings" && (
             <DeskSettings
+              riders={riders}
               at={settingsAt}
               hw={hw}
               p={provider}

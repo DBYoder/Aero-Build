@@ -1,5 +1,6 @@
 import { meterNames, meterRoles } from "./meters.mjs";
 import { requiredMetric } from "./motion.mjs";
+import { own } from "./own.mjs";
 import { android } from "./platform.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./services.mjs";
@@ -62,14 +63,14 @@ const empty = {
 };
 function saved(key, fallback) {
   try {
-    return JSON.parse(localStorage.getItem("aero:" + key)) || fallback;
+    return JSON.parse(own.getItem("aero:" + key)) || fallback;
   } catch {
     return fallback;
   }
 }
 function remember(key, data) {
   try {
-    localStorage.setItem("aero:" + key, JSON.stringify(data));
+    own.setItem("aero:" + key, JSON.stringify(data));
     window.aero?.savePreference(key,data).catch(()=>{});
   } catch {}
 }

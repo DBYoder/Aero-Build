@@ -348,6 +348,24 @@
 .desk .side-end .btn {
   white-space: normal;
 }
+.desk .rider {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.desk .switch-rider {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 42px;
+  border-radius: 9px;
+  color: var(--soft);
+}
+.desk .switch-rider:hover {
+  background: var(--key);
+  color: var(--text);
+}
 .desk .side-end b {
   display: grid;
   place-items: center;
@@ -1575,6 +1593,9 @@
   .desk .logo {
     margin-inline: 9px;
   }
+  .desk .rider {
+    flex-direction: column;
+  }
   .desk .side .btn {
     padding: 6px 2px;
     font-size: 14px;
@@ -1610,4 +1631,66 @@
   .desk .today-chart {
     min-height: 110px;
   }
+}
+
+/* Who's riding? (WhoRides.jsx) */
+.desk.who {
+  background: #0b0d10;
+}
+.desk.who main {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 44px;
+  padding: 40px 32px;
+}
+.desk.who h1 {
+  font-size: 34px;
+}
+.desk .who-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+.desk .who-list button {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: 172px;
+  padding: 22px 12px 18px;
+  border-radius: 18px;
+  font-size: 18px;
+  font-weight: 500;
+}
+.desk .who-list button:hover,
+.desk .who-list button[data-busy] {
+  background: var(--key);
+}
+.desk .who-list b {
+  display: grid;
+  place-items: center;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: #3b4350;
+  font-size: 44px;
+  font-weight: 600;
+}
+.desk .who-list .new {
+  color: var(--soft);
+}
+.desk .who-list .new b {
+  border: 2px dashed #4a5361;
+  background: none;
+}
+.desk .who-list span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk.who [role="status"] {
+  min-height: 1.5em;
+  color: var(--soft);
 }

@@ -19,7 +19,7 @@ from ant import TransferError
 from catalog import local_files
 from coaching import coach
 from diagnostics import elapsed, report
-from storage import BASE, fit_bytes, fit_dir, fit_filename, record, save_fit_file
+from storage import BASE, fit_bytes, fit_dir, fit_filename, record, rider_dir, save_fit_file, use_rider
 from sync import PhoneSync
 from trainer import Trainer
 
@@ -34,6 +34,38 @@ STREAMS = ("time", "watts", "heartrate", "cadence", "velocity_smooth")
 trainer = Trainer()
 phones = PhoneSync(riding=lambda: trainer.owner is not None)
 account = Account()
+rider = ""
+# What reads or writes the rider's files, and how many of those run.
+FILES = {"account", "fit", "import-files", "record", "sync"}
+using = 0
+
+
+async def ride_as(body):
+    """The rider's rides, account, phones and heart rate belt. The trainer stays connected."""
+    global rider, phones, account
+    new, name = body.get("id"), body.get("name")
+    base = rider_dir(new)
+    if new == rider:
+        return use_rider(rider, name)
+    if trainer.owner is not None or trainer.lock.locked():
+        raise ValueError("Finish the ride first")
+    await phones.stop()
+    await account.stop()
+    try:
+        # What still runs for the last rider must not write into the files of the next.
+        for _ in range(200):
+            if not using:
+                break
+            await asyncio.sleep(0.05)
+        else:
+            raise ValueError("Aero is still saving. Try again.")
+        await trainer.belong(base / "sensors.json" if new else None)
+        use_rider(new, name)
+        rider = new
+    finally:
+        phones = PhoneSync(rider_dir(rider), riding=lambda: trainer.owner is not None)
+        account = Account(rider_dir(rider))
+        await phones.resume()
 
 
 def state():
@@ -148,8 +180,11 @@ async def api(req):
         "import-files",
         "sync",
         "account",
+        "rider",
     }:
         raise web.HTTPNotFound()
+    global using
+    using += op in FILES
     try:
         body = await req.json()
         if op == "sync":
@@ -228,6 +263,8 @@ async def api(req):
         elif op == "connect-zwift":
             linked = await trainer.auto_link_zwift()
             return web.json_response({**state(), "linked": linked})
+        elif op == "rider":
+            await ride_as(body)
         elif op == "calibrate":
             # Without a sensor, it stops what runs.
             if body.get("kind"):
@@ -393,6 +430,8 @@ async def api(req):
             else type(error).__name__
         )
         return web.json_response({"error": f"{op.title()} • {msg}"}, status=400)
+    finally:
+        using -= op in FILES
 
 
 async def lifecycle(app):

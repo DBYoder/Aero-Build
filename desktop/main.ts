@@ -1,4 +1,5 @@
 import { atomicWrite, riderStore } from "./profile";
+import { addRider, removeRider, riderDir, riders } from "./riders";
 import {
   activateRelease,
   assetNames,
@@ -66,7 +67,6 @@ const port = testing ? 18742 : 18732;
 const base = "http://127.0.0.1:" + port;
 const secret = randomBytes(32).toString("hex");
 const file = path.join(store, "desktop.json");
-const vault = path.join(store, "credentials.bin");
 const root = path.join(__dirname, "../..");
 let config = {
   workout: "",
@@ -84,6 +84,7 @@ let config = {
   diagnostics: true,
   autoUpdate: true,
   version: "", // That ran last
+  rider: "", // Who rode last, if there are several (riders.ts)
 };
 try {
   Object.assign(config, JSON.parse(fs.readFileSync(file, "utf8")));
@@ -475,9 +476,68 @@ function handlers() {
       return handle(...args);
     });
   }
-  const rider = riderStore(store);
-  ipc("readProfile", rider.read);
-  ipc("savePreference", rider.save);
+  // Who rides, or null while the page asks. The page loads again before each change, so
+  // that nothing of one rider is saved for the next.
+  let now = riders(store).length > 1 ? null : "";
+  let wanted: { add?: true; remove?: string } = {};
+  let rider = riderStore(store);
+  let vault = path.join(store, "credentials.bin");
+  const nameOf = (one: typeof rider) => (one.read().profile as { name?: string } | undefined)?.name;
+  async function rideAs(id: string) {
+    if (now !== null) throw Error("Unknown rider");
+    const folder = riderDir(store, id);
+    const next = riderStore(folder);
+    await service("rider", { id, name: nameOf(next) });
+    rider = next;
+    vault = path.join(folder, "credentials.bin");
+    config.rider = id;
+    atomicWrite(file, JSON.stringify(config));
+    return (now = id);
+  }
+  function leave(next: typeof wanted = {}) {
+    if (riding) throw Error("Finish the ride first");
+    now = null;
+    wanted = next;
+    main.webContents.reload();
+  }
+  // The page asks this first.
+  ipc("riders", async () => {
+    const { add, remove } = wanted;
+    let problem = "";
+    wanted = {};
+    try {
+      if (remove) {
+        await rideAs("");
+        now = null;
+        const rides = testing ? store : process.env.AERO_DATA || path.join(app.getPath("home"), ".aero");
+        removeRider([store, rides], remove);
+      }
+      // Also out of a first start that isn't finished.
+      if (now === null && !add && riders(store).length < 2) await rideAs("");
+    } catch (error) {
+      problem = (error as Error).message;
+    }
+    return { now, last: config.rider, list: riders(store), add, gone: remove, problem };
+  });
+  ipc("rideAs", (id) => {
+    if (!riders(store).some((one) => one.id === id)) throw Error("Unknown rider");
+    return rideAs(id);
+  });
+  ipc("addRider", () => (now === null ? rideAs(addRider(store)) : leave({ add: true })));
+  ipc("switchRider", () => leave());
+  ipc("removeRider", () => {
+    if (!now) throw Error("Unknown rider");
+    leave({ remove: now });
+  });
+  ipc("readProfile", () => rider.read());
+  ipc("savePreference", (key, value) => {
+    if (now === null) return;
+    const before = nameOf(rider);
+    rider.save(key, value);
+    // The folder with the FIT files has the rider's name.
+    if (now && nameOf(rider) !== before)
+      void service("rider", { id: now, name: nameOf(rider) }).catch(() => {});
+  });
   const dataHome =
     process.env.XDG_DATA_HOME || path.join(app.getPath("home"), ".local/share");
   const installDir = path.join(testing ? store : dataHome, "aero-desktop");
@@ -584,19 +644,11 @@ function handlers() {
     clipboard.writeImage(picture);
   });
   ipc("openRidesFolder", async () => {
-    const home = app.getPath("home");
-    const docs = path.join(home, "Documents");
-    const targetDir = process.env.AERO_FIT_DIR
-      ? process.env.AERO_FIT_DIR
-      : testing
-        ? path.join(store, "rides")
-        : fs.existsSync(docs) && !mac // See fit_dir() in storage.py
-          ? path.join(docs, "Aero Rides")
-          : path.join(home, "Aero Rides");
-    fs.mkdirSync(targetDir, { recursive: true });
-    const err = await shell.openPath(targetDir);
+    const { fitDir } = await service("status");
+    fs.mkdirSync(fitDir, { recursive: true });
+    const err = await shell.openPath(fitDir);
     if (err) throw Error(err);
-    return targetDir;
+    return fitDir;
   });
   ipc("ui-error", (line, column) =>
     diagnostic.log("ui-error", { line: Number(line), column: Number(column) }),
@@ -648,7 +700,7 @@ function handlers() {
     }
     const turnedOffPlex = config.plexEnabled !== false && next.plexEnabled === false;
     const turnedOnUpdates = config.autoUpdate === false && next.autoUpdate !== false;
-    config = { ...next, ...loadControls(next), version: config.version };
+    config = { ...next, ...loadControls(next), version: config.version, rider: config.rider };
     if (config.padCombo !== pads.combo.join("+")) pads.clear();
     pads.combo = config.padCombo.split("+");
     fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
@@ -718,6 +770,17 @@ function handlers() {
     atomicWrite(vault, safeStorage.encryptString(JSON.stringify(data)));
     return true;
   });
+}
+/** A request to the service, as the page makes them. */
+async function service(op: string, body: object = {}) {
+  const response = await fetch(base + "/api/" + op, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Aero": "1", "X-Aero-Session": secret },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(String(data.error).replace(/^.*? • /, ""));
+  return data;
 }
 async function backend() {
   const command = serviceCommand(root);
