@@ -595,7 +595,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     [away, offToday, newFtp, planReady, planParts, profile, today, recentLogs, trafficLight],
   );
   const [showTimeOff, setShowTimeOff] = useState(false);
-  const awayNote = away && `${daysBetween(away.from, away.to) + 1} days without a ride`;
+  const awayNote = away && `${daysBetween(away.from, away.to) + 1} days off`;
   function savePlan(next, note) {
     setPlans(next.plans);
     setPlanMeta(next.planMeta);
@@ -1347,7 +1347,7 @@ function AeroTrainerApp({ notice, onRestore }) {
                 </>
               }
             >
-              <b>FTP</b> · {profile.ftp} W is an estimate
+              <b>FTP</b> · {profile.ftp} W, estimated
             </Notice>
           )}
           {away && (

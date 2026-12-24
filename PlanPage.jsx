@@ -26,7 +26,7 @@ export function PlanWeeks({ weeks, current, ftp, openDay }) {
   const shown = weeks.find((w) => w.week === week) ?? weeks[0];
   const kinds = [
     ...PHASES.filter(([name]) => weeks.some((w) => w.phase === name && !isEasy(w))),
-    ...(weeks.some(isEasy) ? [["Easy week", "easy", COLORS.easy]] : []),
+    ...(weeks.some(isEasy) ? [["Easy", "easy", COLORS.easy]] : []),
   ];
   return (
     <div className="plan-weeks">

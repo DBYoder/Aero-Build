@@ -6,7 +6,7 @@ import { title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
-import { Choice, Group, Row, Slide, Switch } from "./Menu.jsx";
+import { Choice, Group, Picks, Row, Slide, Switch } from "./Menu.jsx";
 import { shortDay } from "./MobileDialogs.jsx";
 import { workoutKcal } from "./training.mjs";
 
@@ -89,23 +89,15 @@ function Filters({ f, count, onClose, importing, onFiles }) {
             }
           />
         ))}
-        <div className="zone-picks" role="group" aria-label="Zones">
-          {Object.values(ZONES).map((z) => {
-            const on = f.zones.includes(z.id);
-            return (
-              <button
-                key={z.id}
-                type="button"
-                className="chip"
-                aria-pressed={on}
-                style={on ? { background: z.color } : undefined}
-                onClick={() => f.setZones((old) => (on ? old.filter((id) => id !== z.id) : [...old, z.id]))}
-              >
-                {z.name}
-              </button>
-            );
-          })}
-        </div>
+        <Picks
+          name="Zones"
+          columns={4}
+          narrow={2}
+          options={Object.values(ZONES).map((z) => [z.id, z.name, z.id === 3 ? 2 : 1])}
+          on={(id) => f.zones.includes(id)}
+          style={(id) => (f.zones.includes(id) ? { background: ZONES[id].color } : undefined)}
+          onPick={(id) => f.setZones((old) => (old.includes(id) ? old.filter((one) => one !== id) : [...old, id]))}
+        />
         <Choice label="Sort by" value={f.sort} options={sorts} onChange={f.setSort} />
         <Choice label="Source" value={f.source} options={sources} onChange={f.setSource} />
         <Switch label="Favorites" checked={f.favorites} onChange={f.setFavorites} />
@@ -183,19 +175,13 @@ export default function MobileLibrary({
               Back
             </button>
           </Row>
-          <div className="chip-row" role="group" aria-label="Kind">
-            {kinds.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className="chip"
-                aria-pressed={alternatives.kind === kind}
-                onClick={() => onAlternatives(alternatives.anchor, kind)}
-              >
-                {kind}
-              </button>
-            ))}
-          </div>
+          <Picks
+            name="Kind"
+            columns={5}
+            options={kinds.map((kind) => [kind, kind])}
+            on={(kind) => kind === alternatives.kind}
+            onPick={(kind) => onAlternatives(alternatives.anchor, kind)}
+          />
         </div>
       ) : (
         <>
@@ -235,7 +221,7 @@ export default function MobileLibrary({
       )}
       {!list.length && (
         <p className="menu-status">
-          {alternatives ? "None. Try Similar." : "No workouts match."}
+          {alternatives ? "None" : "No matches"}
           {!alternatives && filterCount > 0 && (
             <button type="button" className="menu-action" onClick={filters.clear}>
               Clear filters

@@ -88,9 +88,8 @@ export function RideCompleteDialog({
           [rideKcal(ride.avgWatts, ride.elapsedSec), "kcal"],
         ]}
       />
-      {picks("How hard was it?", EFFORTS, effort, setEffort)}
+      {picks("Effort", EFFORTS, effort, setEffort)}
       {!test && picks(question.label, question.options, cause, (id) => setCause(cause === id ? "" : id))}
-      {!test && question.note && <p className="sub">{question.note}</p>}
       {test && (
         <div className="menu-rows">
           {ramp?.sufficientData ? (
@@ -131,7 +130,7 @@ export function RideDialog({ log, ftp, onClose }) {
         ]}
       />
       {ride && <RideReview ride={ride} height={150} table />}
-      {ride === null && <p className="sub">Details aren’t on this device.</p>}
+      {ride === null && <p className="sub">No details on this device</p>}
     </Dialog>
   );
 }

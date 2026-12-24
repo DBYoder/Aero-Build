@@ -100,7 +100,7 @@ function DayPanel({ day, imperial, off, hasPlan, starts, event, today, ftp, menu
   return (
     <aside className="details" aria-label={longDay(key)}>
       <small>
-        {longDay(key)}
+        {shortDay(key)}
         {meta && plan && key >= starts && ` · ${meta.phase}, week ${meta.week}`}
       </small>
       {key === event && <h2>Event</h2>}

@@ -76,7 +76,7 @@ export function useSignIn() {
         if (/has an account/.test(e.message)) setForm((old) => ({ ...old, way: "in" }));
         throw e;
       }
-      if (sent) setNote("Sent again. Only the newest code works.");
+      if (sent) setNote("New code sent");
       setSent(true);
     });
   const signIn = () =>
@@ -149,7 +149,7 @@ export function useSignIn() {
         ? {
             title: way === "new" ? "Aero account" : "Forgot password?",
             show: way === "new" ? ["way", "email", "password"] : ["email"],
-            hint: "A code comes by email.",
+            hint: "Code by email",
             main: {
               label: busy ? "Sending…" : way === "new" ? "Continue" : "Send code",
               run: sendCode,
@@ -226,10 +226,10 @@ function useAccountPage() {
       ...sign,
       status:
         sign.status ||
-        (sign.back ? "" : info.again ? "Sign in again to sync." : "Rides, plan and profile on every device."),
+        (sign.back ? "" : info.again ? "Sign in again to sync." : "Syncs rides, plan and profile"),
     };
   if (page === "password") {
-    const save = () => run(() => account.changePassword(current, password), "Password changed. Other devices are signed out.");
+    const save = () => run(() => account.changePassword(current, password), "Password changed");
     return {
       title: "Change password",
       back: () => open(""),
@@ -253,7 +253,7 @@ function useAccountPage() {
           />
         </>
       ),
-      status: message || "Signs out other devices.",
+      status: message || "Signs out other devices",
       main: { label: busy ? "Saving…" : "Save", run: save, disabled: busy || !current || password.length < LONG_ENOUGH },
     };
   }

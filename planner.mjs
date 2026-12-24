@@ -169,7 +169,7 @@ export function createRampTestWorkout(estimatedFtp = 200) {
       level: 5.0,
       tags: ["Aero", "Ramp Test", "FTP"],
       description:
-        "Harder every minute, to the limit. Then Done. FTP is about 75% of the best minute.",
+        "Harder every minute, to the limit. Then Done.",
       intervals: steps,
     }),
     isRampTest: true,

@@ -33,7 +33,7 @@ const bases = [
 const baseNotes = {
   general: "Endurance and sweet spot",
   traditional: "Long and easy",
-  polarized: "Mostly easy, a little very hard",
+  polarized: "Easy and very hard",
 };
 const fromMonday = (days) => [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 
@@ -155,7 +155,7 @@ export function FitnessFields({ plan, profile, importedFtp }) {
       )}
       <Switch
         label="Start with a ramp test"
-        note={plan.rampFits ? "Finds FTP" : "Needs a day with 45 min"}
+        note={!plan.rampFits && "Needs a day with 45 min"}
         checked={plan.rampFits && plan.powerSource === "ramp"}
         disabled={!plan.rampFits}
         onChange={(on) => plan.setPowerSource(on ? "ramp" : "manual")}
@@ -163,7 +163,6 @@ export function FitnessFields({ plan, profile, importedFtp }) {
       {plan.rampFits && (
         <Switch
           label="Ramp test in easy weeks"
-          note="Keeps FTP right"
           checked={plan.retest}
           onChange={plan.setRetest}
         />
@@ -194,8 +193,11 @@ export function Phases({ phases }) {
       <div className="phase-names">
         {used.map(([name, key, color, note]) => (
           <span key={key}>
-            <i style={{ background: color }} />
-            {name} {phases[key]} wk
+            <b>
+              <i style={{ background: color }} />
+              {name}
+            </b>
+            <b>{phases[key]} wk</b>
             <small>{note}</small>
           </span>
         ))}

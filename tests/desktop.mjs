@@ -244,7 +244,7 @@ try {
   await own.getByRole("button", { name: /^Sign out Rides/ }).click();
   await own.getByText("I have one").waitFor();
   await settings("Connections");
-  assert.equal(await w.getByLabel("Upload my rides").count(), 0);
+  assert.equal(await w.getByLabel("Upload rides").count(), 0);
   await w.getByLabel("Use an AI coach").uncheck();
   assert.equal(await w.getByLabel("Service").count(), 0);
   // With both off, neither fitness numbers nor a coach. The plan stays.
@@ -269,7 +269,7 @@ try {
   assert.equal(await w.getByLabel("API key").count(), 0);
   await w.getByLabel("Use Intervals.icu").check();
   await w.getByLabel("Use an AI coach").uncheck();
-  await w.getByLabel("Upload my rides").waitFor();
+  await w.getByLabel("Upload rides").waitFor();
   assert.equal(await w.getByLabel("API key").count(), 1);
   assert.equal(await w.getByLabel("Service").count(), 0);
   await shot("connections-only-intervals");
@@ -673,7 +673,7 @@ try {
   });
   await settings("Connections");
   await icu.getByLabel("API key").fill("fixture-icu");
-  const updateProfile = w.getByLabel("Update my profile");
+  const updateProfile = w.getByLabel("Update profile");
   await updateProfile.uncheck();
   const refresh = () => icu.getByRole("button", { name: /^(Connect|Import now)/ }).click();
   await refresh();
@@ -1078,7 +1078,7 @@ try {
   await click("Confirm end");
   await shot("space-ride-complete");
   // Closed without an answer, the ride waits on Today.
-  const answers = w.getByRole("group", { name: "How hard was it?" }).getByRole("button");
+  const answers = w.getByRole("group", { name: "Effort" }).getByRole("button");
   assert.deepEqual(await answers.allInnerTexts(), ["Very easy", "Easy", "Moderate", "Hard", "Very hard", "All out"]);
   assert.equal(await answers.and(w.locator("[aria-pressed=true]")).innerText(), "Moderate");
   await w.getByRole("dialog", { name: "Ride complete" }).getByRole("button", { name: "Close" }).click();

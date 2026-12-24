@@ -114,10 +114,10 @@ export default function Welcome({
           ),
           status: account.loaded
             ? account.busy
-              ? "Rides are still coming in."
+              ? "Syncing rides"
               : profile.saved
-                ? "Rides, plan and profile are here."
-                : "Syncs by itself."
+                ? "Rides, plan and profile synced"
+                : "Sync on"
             : account.problem,
           main:
             account.problem && !account.loaded
@@ -143,8 +143,8 @@ export default function Welcome({
             body: (
               <Points
                 items={[
-                  "Rides, plan and profile on every device",
-                  "Syncs by itself",
+                  "Rides, plan and profile",
+                  "The same on every device",
                 ]}
               />
             ),
@@ -174,9 +174,9 @@ export default function Welcome({
             body: (
               <Points
                 items={[
-                  "Fills in the rider profile",
+                  "Rider profile",
                   "Fitness, sleep and HRV",
-                  "Uploads finished rides",
+                  "Ride uploads",
                 ]}
               />
             ),
@@ -215,7 +215,7 @@ export default function Welcome({
           />
         </div>
       ),
-      status: rider.weightKg == null && "Weight is needed.",
+      status: rider.weightKg == null && "Weight needed",
       main: { label: "Continue", run: keepRider, disabled: rider.weightKg == null },
       other: rider.weightKg == null && { label: "Later", run: keepRider },
     },
@@ -225,7 +225,7 @@ export default function Welcome({
         <div className="menu-rows">
           <Field
             label="FTP"
-            note={rider.ftp && rider.ftp === importedFtp ? "From Intervals.icu" : "An estimate is fine"}
+            note={rider.ftp && rider.ftp === importedFtp ? "From Intervals.icu" : "Best hour, or an estimate"}
             unit="W"
             min={50}
             max={600}
@@ -239,7 +239,6 @@ export default function Welcome({
           )}
         </div>
       ),
-      status: "Best power for an hour",
       main: { label: "Continue", run: () => keepFtp(false), disabled: rider.ftp == null },
       other: { label: "Take a ramp test", run: () => keepFtp(true) },
     },
@@ -276,9 +275,8 @@ export default function Welcome({
             body: (
               <Points
                 items={[
-                  "Reads a note before a ride",
-                  "Suggests a workout that fits",
-                  "Needs a Google, OpenAI or Anthropic key",
+                  "Workouts from a note",
+                  "Google, OpenAI or Anthropic key",
                 ]}
               />
             ),
@@ -292,7 +290,7 @@ export default function Welcome({
         <div className="sp-beside">
           <Hero ghost={ALL_PARTS} />
           <Points
-            items={["Rides build and fly a ship", "Training stays the same", "New look"]}
+            items={["A ship, built and flown by rides", "Same training", "New look"]}
           />
         </div>
       ),
@@ -307,9 +305,9 @@ export default function Welcome({
           body: (
             <Points
               items={[
-                "Starts easy, then harder every minute",
+                "Harder every minute",
                 "Stop at the limit",
-                "About 20 minutes",
+                "About 20 min",
               ]}
             />
           ),
@@ -335,7 +333,6 @@ export default function Welcome({
               <Row label="Workouts" value={workouts.toLocaleString()} />
             </div>
           ),
-          status: "Change it anytime in Settings.",
           main: { label: "Let’s ride", run: () => onDone(false) },
         },
   ].filter(Boolean);

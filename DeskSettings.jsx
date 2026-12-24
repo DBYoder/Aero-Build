@@ -129,12 +129,12 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
           <>
             <IntervalsFields p={p} />
             <Switch
-              label="Upload my rides"
+              label="Upload rides"
               checked={profile.autoUploadIntervals !== false}
               onChange={(autoUploadIntervals) => setProfile((prev) => ({ ...prev, autoUploadIntervals }))}
             />
             <Switch
-              label="Update my profile"
+              label="Update profile"
               note="Name, weight and heart rate"
               checked={includeProfile}
               disabled={syncing}
@@ -157,7 +157,6 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
       <Group title="AI coach">
         <Switch
           label="Use an AI coach"
-          note="Suggests rides from notes"
           checked={aiOn}
           onChange={onSwitch("useAi")}
         />
