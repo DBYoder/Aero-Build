@@ -6,18 +6,20 @@ import { android } from "../platform.mjs";
 import Setup, { Points } from "../Setup.jsx";
 import { Art, ShipArt } from "./Art.jsx";
 import { PARTS, shipState } from "./rules.mjs";
+import { useLook } from "./Paint.jsx";
 import { ahead, Amount, Eta, useScale, Week } from "./Ship.jsx";
 
 /** The ship in front of the stars. `ghost` shows it with these parts, on and off. */
 export function Hero({ ship = "plane", built = 0, levels, ghost, ahead = "moon", children }) {
   const stage = useRef(null);
   const size = useScale(stage);
+  const [look] = useLook();
   return (
     <div className="sp-hero" ref={stage}>
       <Art name={ahead} size={2} className="sp-ahead" />
       {!!size && (
         <div className="sp-hull">
-          <ShipArt ship={ship} built={built} levels={levels} ghost={ghost} size={size} label="Your ship" />
+          <ShipArt ship={ship} built={built} levels={levels} ghost={ghost} look={look} size={size} label="Your ship" />
         </div>
       )}
       {children}

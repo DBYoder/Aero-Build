@@ -1048,6 +1048,21 @@ try {
   await waitText("1 of 5 built");
   await shot("space-outpost");
   assert.ok(await w.evaluate(() => JSON.parse(localStorage.getItem("aero:space"))["base-centauri-pad"].paid.fuel === 500));
+  // The ship is drawn in the paint that was bought. The service must allow reading its picture.
+  await w.locator(".sp-tabs").getByRole("button", { name: "Ship", exact: true }).click();
+  await w.getByRole("button", { name: "Paint", exact: true }).click();
+  assert.equal(await w.locator(".sp-ship canvas").count(), 0);
+  await w.getByRole("button", { name: "Cherry, for sale" }).click();
+  await click("Buy");
+  await waitText("On your ships");
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector(".sp-ship canvas");
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 75 && data[i + 2] === 64) return true;
+  });
+  await shot("space-paint");
+  await click("Close the paint shop");
+  assert.equal(await w.evaluate(() => JSON.parse(localStorage.getItem("aero:profile")).look), "cherry plain flame");
   // Off, Aero is as before. The ship keeps its part.
   await settings("Ride");
   await w.getByLabel("Space game").uncheck();

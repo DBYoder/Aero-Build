@@ -44,6 +44,7 @@ const PROFILE = [
   ["ftpToMapRatio"],
   ["progressionLevels", "levelsFtp", "levelRules", "levelsDay"],
   ["notPlanned"],
+  ["look"],
   ["weightKg"],
   ["maxHr"],
   ["restingHr"],

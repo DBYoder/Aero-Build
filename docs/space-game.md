@@ -59,6 +59,18 @@ Alpha Centauri and every star after it can have an outpost with five buildings: 
 - `space/outposts.mjs` has the buildings and their prices, and `rules.mjs` the rest. A building is the entry `base-<star>-<building>`.
 - `space/art/outposts.py` draws them: four kinds of ground into `grounds.png`, and three styles of the buildings into `outposts.png`. The number of the outpost decides which ones it has, so two in a row never look alike.
 
+## The paint shop
+
+**Paint** on the Ship page opens it. A look has a color, a pattern and flames, and all ships wear it. Tapping a paint shows it on the ship right away, also one that the rider doesn't have yet.
+
+- Paint changes nothing but the look.
+- **Some are for sale**, for 100 to 400 alloy and some crystal. Riders who buy all of them first get their ships a few weeks later, and still something new at least every 4 weeks.
+- **The best ones come from training**: hours, planned rides, full weeks, easy weeks done as planned, a finished training plan, and a ramp test that beats an earlier one. None asks for more than the plan does. They're never lost.
+- A training plan is finished after its last day, or with the ride on it, when three of every four rides are done. It has at least four weeks. That's the entry `plan-<last day>`. The rest follows from the log book and the rides, so it also counts what happened before the paint shop.
+- `space/paint.mjs` has the paints, what they ask for, and the painter. The app colors the ships' own pictures when it shows them, so a new paint needs one line there and no drawing. Upgraded parts keep their carbon and gold.
+- `space/art/flames.py` marks the flames in the pictures, or they'd look like the hull. Run it when a ship's picture changes.
+- A bought paint is the entry `paint-<name>`. The look itself is `look` in the profile, because it can change. It's in the account too.
+
 ## The parts
 
 | Part | What it does, for each ship that has it |
@@ -78,7 +90,7 @@ A part starts at level 1. When its ship has all six, each one can go up to level
 
 - A level costs 1.5, 2.5, 3.5 and 6.5 times the alloy of the part, and 15% of that in crystal. Alloy used to pile up, and the crystal keeps extra rides from buying much: an extra hard hour every week buys about 14 more of the 96 upgrades in three years.
 - With 3 to 8 hours a week they last three years.
-- `space/art/levels.py` draws them from the ships' own pictures, into `levels-<ship>.png`: a column for each part and a row for each level. Run it again when a ship's picture changes.
+- `space/art/levels.py` draws them from the ships' own pictures, into `levels-<ship>.png`: a column for each part and a row for each level. Run it again when a ship's picture changes, after `flames.py`.
 
 ## The atlas
 
@@ -114,7 +126,7 @@ Six people, one for each kind of riding. The first finished ride of their kind b
 
 - `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.
 - `space/on.jsx` has the switch.
-- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `base-<star>-<building>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
+- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `base-<star>-<building>`, `paint-<name>`, `plan-<last day>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
 - What a ride paid stays, also when the FTP, the plan or the ship changes later.
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.

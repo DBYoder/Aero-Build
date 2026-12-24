@@ -1,6 +1,6 @@
 // The drawings: sheets for everything small, and two pictures of each ship. In the
 // second one the flames are different, and they take turns.
-import React from "react";
+import React, { useLayoutEffect, useMemo, useRef } from "react";
 import crew from "./art/crew.png";
 import findNames from "./art/finds.json";
 import finds from "./art/finds.png";
@@ -21,6 +21,7 @@ import rocketB from "./art/rocket-b.png";
 import sheet from "./art/sheet.png";
 import starNames from "./art/stars.json";
 import stars from "./art/stars.png";
+import { painter } from "./paint.mjs";
 
 const SHEET = [780, 826];
 /** [left, top, width, height] on the sheet, and for an animation the number of frames
@@ -190,26 +191,102 @@ const SHIPS = {
 /** The size of one picture of a ship. There are 8 in a row, one for every set of parts. */
 export const SHIP_SIZE = [206, 252];
 
+const images = {};
+/** Calls `then` with the picture, at once if it's there already. */
+function withImage(url, then) {
+  const image = (images[url] ??= Object.assign(new Image(), { src: url }));
+  if (image.complete && image.naturalWidth) then(image);
+  else image.addEventListener("load", () => then(image), { once: true });
+}
+
+/** One picture of a ship in the rider's own colors. `place` is where it is on its sheet. */
+function Painted({ image, place: [x, y], paint, className }) {
+  const canvas = useRef(null);
+  const [width, height] = SHIP_SIZE;
+  useLayoutEffect(() => {
+    let wanted = true;
+    withImage(image, (sheet) => {
+      if (!wanted) return;
+      const brush = canvas.current.getContext("2d", { willReadFrequently: true });
+      brush.clearRect(0, 0, width, height);
+      brush.drawImage(sheet, -x * width, -y * height);
+      const picture = brush.getImageData(0, 0, width, height);
+      recolor(picture, paint);
+      brush.putImageData(picture, 0, 0);
+    });
+    return () => (wanted = false);
+  }, [image, x, y, paint]);
+  return <canvas ref={canvas} width={width} height={height} className={"sp-layer " + className} />;
+}
+function recolor({ data, width }, paint) {
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const at = i / 4;
+    const color = paint(data[i], data[i + 1], data[i + 2], at % width, Math.floor(at / width));
+    if (color) data.set(color, i);
+  }
+}
+
+/** A sample of a paint, 22 by 22 pixels: a piece of hull with some trim, or a flame. */
+export function Sample({ kind, look, size = 2 }) {
+  const canvas = useRef(null);
+  const side = 22;
+  useLayoutEffect(() => {
+    const brush = canvas.current.getContext("2d");
+    const picture = brush.createImageData(side, side);
+    const { data } = picture;
+    const standard = look.flame.id === "flame";
+    for (let y = 0; y < side; y++)
+      for (let x = 0; x < side; x++) {
+        let color = null;
+        if (kind === "flame") {
+          // Wide at the top, and a point at the bottom.
+          const off = Math.abs(x - 10.5) / (9 * Math.min(1, (22 - y) / 14));
+          const step = Math.floor(off * 2.2 + y / 11);
+          // The standard ones are red on some ships and blue on others.
+          const colors = standard && x > 10 ? FLAME_BLUE : FLAME_RED;
+          if (off < 1) color = colors[Math.min(3, step)];
+        } else {
+          const light = y > 18 || x > 18 ? 185 : 255;
+          color = kind === "color" && x + y > 27 ? [light, (light * 92) / 255, (light * 82) / 255] : [light, light, light];
+        }
+        if (color) data.set([...color, 255], (y * side + x) * 4);
+      }
+    const paint = painter(look, "swatch");
+    if (paint) recolor(picture, paint);
+    brush.putImageData(picture, 0, 0);
+  }, [kind, look]);
+  return <canvas ref={canvas} width={side} height={side} className="sp-sample" aria-hidden style={{ width: side * size, height: side * size }} />;
+}
+// The marked colors of art/flames.py.
+const FLAME_RED = [[255, 255, 254], [250, 140, 134], [246, 65, 54], [135, 7, 1]];
+const FLAME_BLUE = [[255, 255, 254], [96, 154, 247], [40, 139, 254], [11, 61, 144]];
+
 /** A ship with the parts in `built`. `ghost` shows it with these parts, on and off. A
  * ship with all six also shows the `levels` of its parts, and `ghostUp` is the part that
- * is shown one level higher, on and off. */
-export function ShipArt({ ship, built, ghost, levels, ghostUp, size, label }) {
+ * is shown one level higher, on and off. `look` is its paint (paint.mjs). */
+export function ShipArt({ ship, built, ghost, levels, ghostUp, look, size, label }) {
   const [width, height] = SHIP_SIZE;
-  const picture = (image, [across, down], [x, y], className, key) => (
-    <span
-      key={key}
-      className={"sp-art sp-layer " + className}
-      style={{
-        backgroundImage: `url(${image})`,
-        backgroundSize: `${width * across * size}px ${height * down * size}px`,
-        backgroundPosition: `${-x * width * size}px ${-y * height * size}px`,
-      }}
-    />
-  );
+  const [paint, trim] = useMemo(() => [false, true].map((trimOnly) => look && painter(look, ship, trimOnly)), [look, ship]);
+  const picture = (image, [across, down], [x, y], className, key, brush = paint) =>
+    brush ? (
+      <Painted key={key} image={image} place={[x, y]} paint={brush} className={className} />
+    ) : (
+      <span
+        key={key}
+        className={"sp-art sp-layer " + className}
+        style={{
+          backgroundImage: `url(${image})`,
+          backgroundSize: `${width * across * size}px ${height * down * size}px`,
+          backgroundPosition: `${-x * width * size}px ${-y * height * size}px`,
+        }}
+      />
+    );
   const layer = (image, parts, className) => picture(image, [8, 8], [parts % 8, Math.floor(parts / 8)], className);
   const [still, flame, higher] = SHIPS[ship];
-  // A column for each part, and rows for the levels 2 to 5.
-  const upgrade = (part, level, className) => level > 1 && picture(higher, [6, 4], [part, level - 2], className, part + className);
+  // A column for each part, and rows for the levels 2 to 5. From 3 on they have a color of their own.
+  const upgrade = (part, level, className) =>
+    level > 1 && picture(higher, [6, 4], [part, level - 2], className, part + className, level > 2 ? trim : paint);
   return (
     <span className="sp-ship" role="img" aria-label={label} style={{ width: width * size, height: height * size }}>
       {layer(still, built, "")}

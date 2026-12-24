@@ -152,7 +152,7 @@ export function weekStart(day) {
 }
 const later = (day, days) => dayKey(days, new Date(day + "T12:00:00").getTime());
 
-function entries(book, kind) {
+export function entries(book, kind) {
   const start = kind + "-";
   return Object.keys(book)
     .filter((id) => id.startsWith(start))
@@ -181,6 +181,30 @@ export function weekGoal(monday, plans, planMeta) {
     byPlan,
     easy: byPlan && planned.some((day) => planMeta.dayMeta[day]?.weekRole === "Deload"),
   };
+}
+
+/** No training plan is shorter (planner.mjs). */
+const PLAN_WEEKS = 4;
+/** The training plan, once it's over and the rider did three of every four rides. Days
+ * from before the game don't count. A ride on another day of its week does. */
+function planDone(book, plans, planMeta, today, from) {
+  const all = Object.keys(planMeta?.dayMeta ?? {})
+    .filter((day) => plans?.[day] && day >= (planMeta.config?.startDate ?? ""))
+    .sort();
+  const last = all.at(-1);
+  if (!last || last > today || new Set(all.map(weekStart)).size < PLAN_WEEKS) return null;
+  const days = all.filter((day) => day >= from);
+  const rides = entries(book, "ride").filter((ride) => ride.crystal);
+  const weeks = [...new Set(days.map(weekStart))].map((week) => {
+    const done = rides.filter((ride) => ride.week === week);
+    const planned = days.filter((day) => weekStart(day) === week).length;
+    return { done: Math.min(planned, done.length), at: Math.max(0, ...done.map((ride) => ride.at)) };
+  });
+  const done = weeks.reduce((sum, week) => sum + week.done, 0);
+  const at = Math.max(0, ...weeks.map((week) => week.at));
+  // On its last day it's over with the last ride.
+  if (last === today && dayKey(0, at) !== today) return null;
+  return done && done >= 0.75 * days.length ? { last, at, rides: done } : null;
 }
 
 /** Finished means nearly all of the workout. A test ends when the rider can't go on, so
@@ -265,6 +289,9 @@ export function settle(book, { rides, plans, planMeta, now = Date.now(), today =
       ...(full && easy && { easy: true }),
     });
   }
+
+  const plan = planDone(all, plans, planMeta, today, from);
+  if (plan) add("plan-" + plan.last, { at: plan.at, rides: plan.rides });
 
   for (const stop of STOPS.slice(1)) {
     if (all["stop-" + stop.id]) continue;
