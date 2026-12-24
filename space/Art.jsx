@@ -2,6 +2,7 @@
 // second one the flames are different, and they take turns.
 import React, { useLayoutEffect, useMemo, useRef } from "react";
 import crew from "./art/crew.png";
+import patches from "./art/expeditions.png";
 import findNames from "./art/finds.json";
 import finds from "./art/finds.png";
 import grounds from "./art/grounds.png";
@@ -21,6 +22,7 @@ import rocketB from "./art/rocket-b.png";
 import sheet from "./art/sheet.png";
 import starNames from "./art/stars.json";
 import stars from "./art/stars.png";
+import { EDGES, EXPEDITIONS } from "./expeditions.mjs";
 import { painter } from "./paint.mjs";
 
 const SHEET = [780, 826];
@@ -116,6 +118,25 @@ export function Find({ id, size = 1, className = "" }) {
         backgroundImage: `url(${finds})`,
         backgroundSize: `${side * across}px auto`,
         backgroundPosition: `${-(i % across) * side}px ${-Math.floor(i / across) * side}px`,
+      }}
+    />
+  );
+}
+
+/** The patch of an expedition, by its month from 0 on. Its edge changes with the `years`. */
+export function Expedition({ index, years = 1, size = 1 }) {
+  const side = 72 * size;
+  const edge = Math.min(EDGES, Math.max(1, years)) - 1;
+  return (
+    <span
+      className="sp-art"
+      aria-hidden
+      style={{
+        width: side,
+        height: side,
+        backgroundImage: `url(${patches})`,
+        backgroundSize: `${side * EXPEDITIONS.length}px auto`,
+        backgroundPosition: `${-index * side}px ${-edge * side}px`,
       }}
     />
   );

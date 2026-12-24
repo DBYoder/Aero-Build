@@ -2,7 +2,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Paintbrush } from "lucide-react";
 import { android, haptic } from "../platform.mjs";
-import { Art, artSize, Blocks, count, Face, Find, Sample, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { Art, artSize, Blocks, count, Expedition, Face, Find, Sample, SHIP_SIZE, ShipArt } from "./Art.jsx";
 import { atlas, FINDS, scanned } from "./atlas.mjs";
 import { CREW, crew, promoted } from "./crew.mjs";
 import { SETS } from "./finds.mjs";
@@ -11,7 +11,7 @@ import { BUILDINGS } from "./outposts.mjs";
 import { KINDS, newPaints, readLook } from "./paint.mjs";
 import Paint, { useLook } from "./Paint.jsx";
 import { patches } from "./patches.mjs";
-import { affordable, blocked, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
+import { affordable, blocked, expedition, expeditions, LEVELS, outposts, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import "./space.css";
 
@@ -35,6 +35,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const { book, now } = space;
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
+  const flown = useMemo(() => expeditions(book), [book]);
   const sky = useMemo(() => atlas(book), [book]);
   const people = useMemo(() => crew(book, logs, workoutOf), [book, logs]);
   const bases = useMemo(() => outposts(book), [book]);
@@ -45,7 +46,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
     atlas: `${sky.found.length} of ${FINDS.length}`,
     crew: `${people.filter((member) => member.rides).length} of ${CREW.length}`,
     stores: "",
-    patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
+    patches: `${earned.filter((p) => p.at).length + flown.filter((e) => e.times.length).length} of ${earned.length + flown.length}`,
   };
   function open(id) {
     haptic();
@@ -88,7 +89,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
-      {page === "patches" && <Patches list={earned} />}
+      {page === "patches" && <Patches list={earned} flown={flown} now={expedition(book, plans, planMeta, today)} />}
     </div>
   );
 }
@@ -628,20 +629,59 @@ function Profile({ intervals }) {
   );
 }
 
-function Patches({ list }) {
+/** The current expedition or the next one, the patches of all twelve, and the milestones. */
+function Patches({ list, flown, now }) {
+  const month = +now.month.slice(5) - 1;
+  const day = (key, shift = 0) => shortDate(new Date(key + "T12:00:00").getTime() + shift * 86400000);
   return (
-    <ul className="sp-page sp-patches">
-      {list.map((patch) => (
-        <li key={patch.id} className={patch.at ? "" : "sp-open"}>
-          <Art name={"patch-" + patch.id} />
-          <div>
-            <h2>{patch.name}</h2>
-            <p>{patch.how}</p>
-          </div>
-          <span>{patch.at ? shortDate(patch.at) : patch.so}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="sp-page sp-badges">
+      <section className="sp-card sp-expedition" aria-label="Expedition">
+        {/* With the edge that it will have. */}
+        <Expedition index={month} years={flown[month].times.length + !now.earned} />
+        <div>
+          <h2>{now.name}</h2>
+          <p>{now.fact}</p>
+          {now.on && !now.earned && (
+            <div className="sp-line">
+              <Blocks part={now.done / now.goal} of={now.goal} tone="week" label={`${now.done} of ${now.goal} rides`} />
+              <span className="sp-num">
+                {now.done} of {now.goal}
+              </span>
+            </div>
+          )}
+          <p className={now.earned ? "sp-got" : ""}>
+            {now.earned
+              ? "Patch earned"
+              : now.on
+                ? `${now.byPlan ? "Planned rides" : "Workouts"} until ${day(now.to, -1)}`
+                : `${now.goal} ${now.byPlan ? "planned rides" : "workouts"} from ${day(now.from)}`}
+          </p>
+        </div>
+      </section>
+      <h2 className="sp-heading">Expeditions</h2>
+      <ul className="sp-flown">
+        {flown.map((one, i) => (
+          <li key={one.id} className={one.times.length ? "" : "sp-open"} title={one.fact}>
+            <Expedition index={i} years={one.times.length} />
+            <h3>{one.name}</h3>
+            <span>{one.times.map((at) => new Date(at).getFullYear()).join(", ") || new Date(2027, i, 5).toLocaleDateString(undefined, { month: "short" })}</span>
+          </li>
+        ))}
+      </ul>
+      <h2 className="sp-heading">Milestones</h2>
+      <ul className="sp-patches">
+        {list.map((patch) => (
+          <li key={patch.id} className={patch.at ? "" : "sp-open"}>
+            <Art name={"patch-" + patch.id} />
+            <div>
+              <h2>{patch.name}</h2>
+              <p>{patch.how}</p>
+            </div>
+            <span>{patch.at ? shortDate(patch.at) : patch.so}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -768,7 +808,7 @@ function Crew({ people }) {
 }
 
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, book, logs, workoutOf, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, expedition, book, logs, workoutOf, onShip, onDetails }) {
   const grown = useMemo(() => promoted(book, added, logs, workoutOf), [book, added]);
   const scan = useMemo(() => scanned(book, added), [book, added]);
   const painted = useMemo(() => newPaints(book, added, logs, log), [book, added]);
@@ -841,6 +881,18 @@ export function RideBanked({ log, added, note, week, book, logs, workoutOf, onSh
             </div>
           ))}
           {scan.full.map((set) => extra(<Art name="cheering" />, `Set complete: ${set.name}`, {}))}
+          {expeditions(added).map(
+            (one, i) =>
+              !!one.times.length && (
+                <div className="sp-extra sp-found" key={one.id}>
+                  <Expedition index={i} years={expeditions({ ...book, ...added })[i].times.length} />
+                  <div>
+                    <h2>{one.name} patch earned</h2>
+                    <p>{one.fact}</p>
+                  </div>
+                </div>
+              ),
+          )}
           {row("fuel", "Fuel", "Zones 1 and 2")}
           {row("alloy", "Alloy", "Zone 3 and up")}
           {row(
@@ -862,6 +914,12 @@ export function RideBanked({ log, added, note, week, book, logs, workoutOf, onSh
           {!!beyond?.choice.length && (
             <div className="sp-extra">
               <h2>Next: choose a star on the Trip page</h2>
+            </div>
+          )}
+          {expedition.on && !expedition.earned && ride.crystal > 0 && (
+            <div className="sp-extra sp-scanned">
+              <h2>{expedition.name}</h2>
+              <Blocks part={expedition.done / expedition.goal} of={expedition.goal} tone="week" label={`${expedition.done} of ${expedition.goal} rides`} />
             </div>
           )}
           {!scan.news.length && !scan.all && ride.crystal > 0 && (

@@ -64,7 +64,7 @@ function simulate(rides, share, weeks) {
       if (d < 6 && recent.at(-1)?.day !== day) continue;
       const added = settle(book, { rides: recent, plans, planMeta: { dayMeta }, now, today: day });
       book = { ...book, ...added };
-      for (const id of Object.keys(added)) if (id.startsWith("stop-")) note(w, id);
+      for (const id of Object.keys(added)) if (id.startsWith("stop-") || id.startsWith("expedition-")) note(w, id);
       const { found } = atlas(book);
       for (const find of found.slice(finds)) note(w, `find-${find.id}`);
       finds = found.length;

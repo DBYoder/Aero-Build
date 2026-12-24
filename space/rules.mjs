@@ -2,13 +2,14 @@
 //
 // Everything that happens is one entry in a log book: a ride that was paid, a full
 // week, a supply crate, a stop that was reached, a star that was chosen, a part that was
-// built or upgraded. Entries are only ever added, and what the rider has is their sum. So
+// built or upgraded, an expedition that was flown. Entries are only ever added, and what the rider has is their sum. So
 // two devices can both add some while they are offline, and nothing is lost or counted twice.
 //
 // Training comes first. Harder riding never pays more, more rides than the plan has pay
 // no crystal, and an easy week pays as much as any other. docs/space-game.md has more.
 import { dayKey, targetPower, zone } from "../training.mjs";
 import { share, WHOLE } from "./atlas.mjs";
+import { EXPEDITIONS, LEAST, NEEDED, WEEKS } from "./expeditions.mjs";
 import { BUILDINGS, cost, PLACES, SUPPLY } from "./outposts.mjs";
 import { LENGTHS, STARS } from "./stars.mjs";
 
@@ -207,6 +208,70 @@ function planDone(book, plans, planMeta, today, from) {
   return done && done >= 0.75 * days.length ? { last, at, rides: done } : null;
 }
 
+/** The Mondays of an expedition, from its month like "2027-01". */
+function mondays(month) {
+  const first = month + "-0" + ((8 - new Date(month + "-01T12:00:00").getDay()) % 7 + 1);
+  return Array.from({ length: WEEKS }, (_, i) => later(first, 7 * i));
+}
+/** How an expedition is going: the rides that count are those that were paid crystal, so
+ * length and power change nothing, and neither do rides beyond the plan. A week of
+ * holidays in the middle of a training plan asks for nothing. */
+function flight(book, month, plans, planMeta, today) {
+  const weeks = mondays(month);
+  const planned = Object.keys(planMeta?.dayMeta ?? {}).filter((day) => plans?.[day]);
+  const away = (monday) => planned.some((day) => day < monday) && planned.some((day) => day >= later(monday, 7));
+  const rides = entries(book, "ride")
+    .filter((ride) => ride.crystal && weeks.includes(ride.week))
+    .sort((a, b) => a.at - b.at);
+  let asked = 0;
+  let open = 0;
+  let ofPlan = false;
+  for (const monday of weeks) {
+    const { goal, byPlan } = weekGoal(monday, plans, planMeta);
+    const rest = !byPlan && away(monday) ? 0 : goal;
+    ofPlan ||= byPlan;
+    const done = rides.filter((ride) => ride.week === monday).length;
+    asked += Math.max(rest, done);
+    if (later(monday, 7) > today) open += Math.max(0, rest - done);
+  }
+  const goal = Math.max(LEAST, Math.ceil(NEEDED * asked));
+  return {
+    ...EXPEDITIONS[+month.slice(5) - 1],
+    month,
+    byPlan: ofPlan,
+    from: weeks[0],
+    /** The day after its last one. */
+    to: later(weeks[0], 7 * WEEKS),
+    goal,
+    done: Math.min(goal, rides.length),
+    /** Whether the rides that are left can still reach the goal. */
+    open: rides.length + open >= goal,
+    /** When the ride that reached the goal ended, or null. */
+    at: rides[goal - 1]?.at ?? null,
+  };
+}
+const monthOf = (monday) => (+monday.slice(8) <= 7 * WEEKS ? monday.slice(0, 7) : null);
+const nextMonth = (month) => dayKey(0, new Date(month + "-01T12:00:00").setMonth(+month.slice(5))).slice(0, 7);
+
+/** The expedition for the rider's screens: the current one, also when its patch is earned
+ * already, or the next one. One that can't be reached anymore makes way for the next. */
+export function expedition(book, plans, planMeta, today) {
+  const month = monthOf(weekStart(today));
+  const now = month && flight(book, month, plans, planMeta, today);
+  if (now && (now.open || book["expedition-" + month])) return { ...now, on: true, earned: !!book["expedition-" + month] };
+  const next = flight(book, nextMonth(month ?? weekStart(today).slice(0, 7)), plans, planMeta, today);
+  return { ...next, on: false, earned: false };
+}
+/** All twelve, with when the rider earned each patch, one time for every year. */
+export const expeditions = (book) =>
+  EXPEDITIONS.map((one, i) => ({
+    ...one,
+    times: entries(book, "expedition")
+      .filter(({ id }) => +id.slice(5) === i + 1)
+      .map(({ at }) => at)
+      .sort((a, b) => a - b),
+  }));
+
 /** Finished means nearly all of the workout. A test ends when the rider can't go on, so
  * it has no minutes to reach. */
 export const isFinished = (seconds, minutes) => seconds >= 0.9 * minutes * 60;
@@ -292,6 +357,13 @@ export function settle(book, { rides, plans, planMeta, now = Date.now(), today =
 
   const plan = planDone(all, plans, planMeta, today, from);
   if (plan) add("plan-" + plan.last, { at: plan.at, rides: plan.rides });
+
+  for (const month of new Set([...weeks.keys()].map(monthOf))) {
+    // Two weeks later, a new plan may have replaced the one that those weeks had.
+    if (!month || all["expedition-" + month] || today > later(mondays(month)[0], 7 * WEEKS + 14)) continue;
+    const { at } = flight(all, month, plans, planMeta, today);
+    if (at) add("expedition-" + month, { at });
+  }
 
   for (const stop of STOPS.slice(1)) {
     if (all["stop-" + stop.id]) continue;

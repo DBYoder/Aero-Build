@@ -36,7 +36,7 @@ import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs"
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
 import Ship, { RideBanked, the } from "./space/Ship.jsx";
-import { weekState } from "./space/rules.mjs";
+import { expedition, weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
 import { useLevels } from "./useLevels.js";
 import { useOutside } from "./useOutside.js";
@@ -1439,6 +1439,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   const bankedScreen = banked && (
     <RideBanked
+      expedition={expedition(space.book, plans, planMeta, today)}
       {...banked}
       week={weekState(space.book, plans, planMeta, today)}
       book={space.book}

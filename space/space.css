@@ -856,6 +856,44 @@ button.sp-eta span {
   color: var(--dim);
 }
 
+/* The expeditions */
+.sp-expedition {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.sp-expedition .sp-blocks {
+  flex: 1;
+}
+.sp-expedition .sp-got {
+  color: #fff;
+}
+.sp-heading {
+  margin: 28px 0 12px;
+}
+.sp-flown {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 16px 4px;
+}
+.sp-flown li {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.sp-flown h3 {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.sp-flown span:last-child {
+  color: var(--soft);
+  font-size: 12px;
+}
+.sp-open h3 {
+  color: var(--dim);
+}
+
 /* The crew */
 .sp-member {
   display: grid;

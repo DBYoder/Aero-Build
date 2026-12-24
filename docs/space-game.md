@@ -48,6 +48,19 @@ After Alpha Centauri the rider chooses the next star. There are always three to 
 - The choice is the entry `voyage-<star>`, and the arrival is `stop-<star>`. Two devices without a connection can each choose one, and then the ship flies to both, one after the other.
 - `space/art/stars.py` draws them, 96 by 96 pixels each, into `stars.png`.
 
+## The expeditions
+
+Every month has one: four weeks from its first Monday on, named after a real mission from that month. It has its own patch.
+
+- **The rider's own plan is the goal.** Three of every four planned rides earn the patch, so a missed ride changes nothing, and there's no streak to break. Without a plan it's nine finished workouts.
+- Only rides that were paid crystal count. So length and power change nothing, and neither do rides beyond the plan.
+- A week of holidays inside a training plan asks for nothing. At least four rides are needed.
+- **It pays only the patch.** Nobody should feel that they have to ride because of an event.
+- An expedition comes back every year. The patch gets a silver edge in the second year and a golden one in the third.
+- One that can't be reached anymore makes way for the next one, so no screen shows a failure. After a fifth Monday, that week waits for the next one too.
+- `space/expeditions.mjs` has the twelve missions, and `rules.mjs` the rule. The patch is the entry `expedition-<year>-<month>`. Two weeks after its end a month can't be earned anymore, because a new plan may have replaced the one that it had.
+- `space/art/expeditions.py` draws them, 72 by 72 pixels each, into `expeditions.png`: a column for each month and a row for each edge.
+
 ## The outposts
 
 Alpha Centauri and every star after it can have an outpost with five buildings: a landing pad, homes, a garden, a power plant and an observatory.
@@ -126,7 +139,7 @@ Six people, one for each kind of riding. The first finished ride of their kind b
 
 - `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.
 - `space/on.jsx` has the switch.
-- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `base-<star>-<building>`, `paint-<name>`, `plan-<last day>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
+- The game is a log book: `ride-<id>`, `week-<Monday>`, `crate-<Monday>`, `stop-<name>`, `voyage-<star>`, `base-<star>-<building>`, `paint-<name>`, `plan-<last day>`, `expedition-<year>-<month>`, `part-<ship>-<part>`, and `up2-<ship>-<part>` to `up5-` for its levels. Entries are only added, and what you have is their sum. That's why two devices can both add some without a connection.
 - What a ride paid stays, also when the FTP, the plan or the ship changes later.
 - `space/useSpace.js` pays every ride that isn't in the book yet, from its recording. That includes rides from other devices, and rides from the two weeks before the game was first turned on.
 - The book is the setting `space`. It's in backups, and in the account as items of the kind `space`, so every device has the same ship. An older Aero ignores them.

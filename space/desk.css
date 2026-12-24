@@ -640,7 +640,7 @@
   max-width: 1160px;
   padding: 12px 36px 36px;
 }
-:where([data-space]) .desk .sp-page:not(.sp-patches, .sp-atlas, .sp-voyage) {
+:where([data-space]) .desk .sp-page:not(.sp-badges, .sp-atlas, .sp-voyage) {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   grid-auto-flow: dense;
@@ -670,6 +670,19 @@
 }
 :where([data-space]) .desk .sp-patches li {
   height: 100px;
+}
+
+:where([data-space]) .desk .sp-expedition {
+  grid-template-columns: 72px 1fr;
+  gap: 20px;
+  max-width: 640px;
+}
+:where([data-space]) .desk .sp-flown {
+  grid-template-columns: repeat(6, 1fr);
+  max-width: 900px;
+}
+:where([data-space]) .desk .sp-flown h3 {
+  font-size: 14px;
 }
 
 :where([data-space]) .desk .sp-crew {
