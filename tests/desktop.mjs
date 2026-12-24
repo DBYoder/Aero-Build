@@ -1047,6 +1047,14 @@ try {
   await shot("progress");
   await open("calendar");
   await click("Rides");
+  // The details of a ride compare it with its plan.
+  await w.locator(".rides button.name").first().click();
+  const details = w.locator(".dialog");
+  await details.locator(".review polyline").waitFor({ state: "attached" }); // Only two seconds long
+  assert.match(await details.locator(".review").innerText(), /Planned\s+Ridden/);
+  await shot("ride-details");
+  await w.keyboard.press("Escape");
+  assert.equal(await details.count(), 0);
   await click(/^Export /);
   await clickWait(w, "Save FIT");
   const recordings = await w.evaluate(async () => {

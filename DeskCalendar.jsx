@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-react";
 import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
+import { RideDialog } from "./DeskDialogs.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { addDaysStr } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
@@ -56,7 +57,7 @@ const rideFacts = (r) => [
   [rideKcal(r.avgWatts, r.seconds), "kcal"],
 ];
 
-function DayPanel({ day, today, ftp, menu, onStart, onChoose, onMove, onRemove }) {
+function DayPanel({ day, today, ftp, menu, onOpen, onStart, onChoose, onMove, onRemove }) {
   const { key, plan, meta, rides, external } = day;
   const past = key < today;
   return (
@@ -74,6 +75,9 @@ function DayPanel({ day, today, ftp, menu, onStart, onChoose, onMove, onRemove }
             {menu(r)}
           </div>
           <Numbers rows={rideFacts(r)} />
+          <button type="button" className="btn" onClick={() => onOpen(r.id)}>
+            Details
+          </button>
         </div>
       ))}
       {external.map((r) => (
@@ -139,6 +143,8 @@ export default function DeskCalendar({
   sending,
   uploads,
   onUploadAll,
+  openRide,
+  setOpenRide,
 }) {
   const [kept, keep] = useRemembered("calendarView", "month");
   const [view, show] = useState(at?.view || kept);
@@ -161,6 +167,7 @@ export default function DeskCalendar({
     keep(next);
   };
   const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} />;
+  const opened = logs.find((log) => log.id === openRide);
   const [year, month] = selected.split("-").map(Number);
   const first = selected.slice(0, 8) + "01";
   const days = (
@@ -246,7 +253,9 @@ export default function DeskCalendar({
                   <Bars intervals={findWorkout(library, r.workoutId)?.intervals || []} />
                 </span>
                 <span className="grow">
-                  {title(r)}
+                  <button type="button" className="name" onClick={() => setOpenRide(r.id)}>
+                    {title(r)}
+                  </button>
                   <small>
                     {[
                       r.avgWatts != null && r.avgWatts + " W",
@@ -351,6 +360,7 @@ export default function DeskCalendar({
             today={today}
             ftp={ftp}
             menu={menu}
+            onOpen={setOpenRide}
             onStart={onStart}
             onChoose={onChoose}
             onMove={onMove}
@@ -358,6 +368,7 @@ export default function DeskCalendar({
           />
         </div>
       )}
+      {opened && <RideDialog log={opened} ftp={ftp} onClose={() => setOpenRide("")} />}
     </>
   );
 }

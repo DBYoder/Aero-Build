@@ -81,6 +81,7 @@ export const IntervalProfileChart = ({
   elapsedSec = 0,
   currentIdx = 0,
   tracePoints = [],
+  line = null, // The ridden power after the ride, as [second, watts]
   nextBlock = null,
   blockRemaining = 0,
   showNext = true,
@@ -256,6 +257,7 @@ export const IntervalProfileChart = ({
               {formatTime(hovered.durationSec)} • {formatTime(hovered.startSec)}
               –{formatTime(hovered.endSec)}
             </div>
+            {hovered.did != null && <div className="text-[11px] font-semibold text-white mt-0.5 tabular">Ridden: {hovered.did} W</div>}
           </div>
         )}
 
@@ -263,7 +265,7 @@ export const IntervalProfileChart = ({
           viewBox={`0 0 ${plotW} ${plotH}`}
           width={plotW}
           height={plotH}
-          className="w-full h-full block overflow-visible"
+          className={"w-full h-full block overflow-visible" + (line ? " with-ride" : "")}
         >
           {/* Horizontal Gridlines for Plotted Wattages */}
           {rightAxisLabels.map((lbl, idx) => {
@@ -298,12 +300,12 @@ export const IntervalProfileChart = ({
             );
             const isHovered = hoveredIdx === b.idx;
             const zColor = ZONES[b.zone]?.color || "#3B82F6";
-            let fillOpacity = 0.82;
+            let fillOpacity = !line ? 0.82 : b.missed ? 0.16 : 0.45;
             if (mode === "live") {
               fillOpacity =
                 b.idx < currentIdx ? 0.26 : b.idx === currentIdx ? 0.95 : 0.68;
             }
-            if (isHovered) fillOpacity = 1;
+            if (isHovered && !line) fillOpacity = 1;
 
             return (
               <rect
@@ -330,6 +332,17 @@ export const IntervalProfileChart = ({
               />
             );
           })}
+
+          {line && (
+            <polyline
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={line.length > plotW / 2 ? 1.25 : 2}
+              strokeLinejoin="round"
+              points={line.map(([sec, watts]) => `${(sec / totalSec) * plotW},${plotH - Math.min(plotH - 1, (watts / maxWatts) * plotH)}`).join(" ")}
+              className="pointer-events-none"
+            />
+          )}
 
           {/* Horizontal Dashed Reference Line to Right Axis on Hover */}
           {hovered && hoveredYPx !== null && (

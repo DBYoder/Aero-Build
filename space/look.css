@@ -545,7 +545,7 @@ html[data-android]:where([data-space]) .library > .menu-status {
 html[data-android]:where([data-space]) svg rect.cursor-crosshair {
   rx: 0;
 }
-html[data-android]:where([data-space]) :not(.ride-chart > div) > div svg rect.cursor-crosshair {
+html[data-android]:where([data-space]) :not(.ride-chart > div) > div svg:not(.with-ride) rect.cursor-crosshair {
   fill-opacity: 1;
 }
 html[data-android]:where([data-space]) div:has(+ .axis) {

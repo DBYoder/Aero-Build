@@ -719,6 +719,16 @@
 .desk .list small {
   display: block;
 }
+.desk .list button.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.desk .list button.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .desk .list .when {
   flex: none;
   width: 104px;

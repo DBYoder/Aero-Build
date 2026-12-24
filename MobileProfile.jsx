@@ -4,6 +4,7 @@ import { AlertCircle, Check, CloudUpload, TrendingUp } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { Field, Group, Row, UnitsField, WeightField } from "./Menu.jsx";
 import { IntervalProfileChart, ZONES, formatTime } from "./IntervalProfileChart";
+import { RideReview, useRecording } from "./RideReview.jsx";
 import { createRampTestWorkout } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
 import { dayKey, findWorkout, rideKcal } from "./training.mjs";
@@ -19,15 +20,18 @@ const exports = [
 
 function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
   const [sharing, setSharing] = useState(false);
+  const ride = useRecording(log, ftp);
+  // Until it's read, and for rides without power.
+  const plan = workout.intervals.length > 0 && (
+    <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={110} mode="compact" />
+  );
   return (
     <Sheet label={workout.name} onClose={onClose}>
       <p className="menu-note">
         {date(log.dateLabel)} • Effort {log.rpe}/10
         {feltText(log) && " • " + feltText(log)}
       </p>
-      {workout.intervals.length > 0 && (
-        <IntervalProfileChart intervals={workout.intervals} ftp={log.ftp ?? ftp} height={90} mode="compact" />
-      )}
+      <RideReview ride={ride} table other={plan || null} />
       <dl className="ride-facts">
         {[
           ["Time", formatTime(log.seconds)],
@@ -82,10 +86,11 @@ export default function MobileProfile({
   sending,
   exportRide,
   onProgress,
+  openRide,
+  setOpenRide,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
-  const [openRide, setOpenRide] = useState("");
   const change = (values) => setProfile((prev) => ({ ...prev, ...values }));
   const queued = logs.filter((l) => l.queued);
   const workoutOf = (log) =>

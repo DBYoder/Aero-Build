@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Sheet } from "./AndroidShell";
 import { ZONES, formatTime } from "./IntervalProfileChart";
 import { doubtReason } from "./ftp.mjs";
+import { RideReview } from "./RideReview.jsx";
 import { DateRow, Row, Switch } from "./Menu.jsx";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, rideKcal } from "./training.mjs";
@@ -91,6 +92,7 @@ export function RideCompleteSheet({
       }
     >
       <p className="menu-note">{ride.workout.name}</p>
+      <RideReview ride={ride} height={84} />
       <dl className="ride-facts">
         <div>
           <dt>Time</dt>

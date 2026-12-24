@@ -216,6 +216,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   // Desktop: the group of settings, and the day or the view of the calendar, to open at.
   const [settingsAt, setSettingsAt] = useState("");
   const [calendarAt, setCalendarAt] = useState(null);
+  const [openRide, setOpenRide] = useState(""); // The one whose details are open
   function openSettings(group) {
     setSettingsAt(group);
     setActiveTab("settings");
@@ -1396,7 +1397,10 @@ function AeroTrainerApp({ notice, onRestore }) {
       book={space.book}
       logs={logs}
       workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
-      onDetails={() => setBanked(null)}
+      onDetails={() => {
+        setBanked(null);
+        setOpenRide(banked.log.id);
+      }}
       onShip={() => {
         setBanked(null);
         setActiveTab("ship");
@@ -1508,6 +1512,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               sending={sending}
               uploads={intervalsOn}
               onUploadAll={uploadUnsyncedRides}
+              openRide={openRide}
+              setOpenRide={setOpenRide}
             />
           )}
           {activeTab === "progress" && progress}
@@ -1808,6 +1814,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               sending={sending}
               exportRide={exportRide}
               onProgress={() => openTab("progress")}
+              openRide={openRide}
+              setOpenRide={setOpenRide}
             />
           )}
           {activeTab === "progress" && progress}
