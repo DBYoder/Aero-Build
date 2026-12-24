@@ -637,6 +637,25 @@
   height: 100px;
 }
 
+:where([data-space]) .desk .sp-crew {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  align-items: start;
+  column-gap: 40px;
+}
+:where([data-space]) .desk .sp-crew > li {
+  border: 0;
+}
+:where([data-space]) .desk .sp-member {
+  padding: 18px 0;
+}
+:where([data-space]) .desk button.sp-member:hover {
+  background: none;
+}
+:where([data-space]) .desk button.sp-member:hover b {
+  color: var(--tint);
+}
 :where([data-space]) .desk .sp-atlas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));

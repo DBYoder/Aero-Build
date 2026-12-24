@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { save, setting, useSaved } from "../saved.mjs";
 import { recordings } from "../services.mjs";
+import { seat } from "./crew.mjs";
 import { build, depart, firstDay, GUIDE, HEAD_START, rideWork, settle, STOPS } from "./rules.mjs";
 import { STARS } from "./stars.mjs";
 import { dayKey } from "../training.mjs";
@@ -12,7 +13,7 @@ import { dayKey } from "../training.mjs";
 function toRide(log, workout, work) {
   // A trainer test isn't training. Without a workout, twenty minutes are a ride.
   const minutes = workout?.isTrainerTest ? Infinity : workout?.isRampTest ? 0 : (workout?.durationMin ?? 20);
-  return { id: log.id, day: log.dateLabel, start: log.start, seconds: log.seconds, minutes, work };
+  return { id: log.id, day: log.dateLabel, start: log.start, seconds: log.seconds, minutes, work, crew: seat(workout) };
 }
 
 export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }) {

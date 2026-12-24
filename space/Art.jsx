@@ -1,6 +1,7 @@
 // The drawings: sheets for everything small, and two pictures of each ship. In the
 // second one the flames are different, and they take turns.
 import React from "react";
+import crew from "./art/crew.png";
 import findNames from "./art/finds.json";
 import finds from "./art/finds.png";
 import haulerA from "./art/hauler-a.png";
@@ -112,6 +113,25 @@ export function Find({ id, size = 1, className = "" }) {
         backgroundImage: `url(${finds})`,
         backgroundSize: `${side * across}px auto`,
         backgroundPosition: `${-(i % across) * side}px ${-Math.floor(i / across) * side}px`,
+      }}
+    />
+  );
+}
+
+/** One of the crew (crew.mjs), by their place there. There is a suit for every rank, and
+ * rank 0 is only an outline. */
+export function Face({ index, rank, size = 1 }) {
+  const side = 72 * size;
+  return (
+    <span
+      className="sp-art"
+      aria-hidden
+      style={{
+        width: side,
+        height: side,
+        backgroundImage: `url(${crew})`,
+        backgroundSize: `${side * 8}px auto`,
+        backgroundPosition: `${-rank * side}px ${-index * side}px`,
       }}
     />
   );

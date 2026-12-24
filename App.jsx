@@ -1394,6 +1394,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       {...banked}
       week={weekState(space.book, plans, planMeta, today)}
       book={space.book}
+      logs={logs}
+      workoutOf={(id) => findWorkout(CALENDAR_LIBRARY, id)}
       onDetails={() => setBanked(null)}
       onShip={() => {
         setBanked(null);

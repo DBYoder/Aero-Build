@@ -223,6 +223,7 @@ export function settle(book, { rides, plans, planMeta, now = Date.now(), today =
       alloy: Math.round(ride.work.alloy * (1 + 0.1 * power(all, 2, end))),
       crystal: counts ? Math.round(RIDES.crystal / Math.max(goal, USUAL)) : 0,
       far: Math.round(fuel * (1 + 0.1 * power(all, 0, end))),
+      ...(counts && ride.crew >= 0 && { crew: ride.crew }),
     });
   }
 

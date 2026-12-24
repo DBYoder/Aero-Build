@@ -79,6 +79,26 @@ Planned rides also scan the sky. All of a week's rides together are one scan, an
 - `space/art/finds.py` draws them, 48 by 48 pixels each, into `finds.png`. `finds.json` has their order there.
 - **Only add finds at the end of the order.** A new set gets the next `turn`, so nobody's atlas changes.
 
+## The crew
+
+Six people, one for each kind of riding. The first finished ride of their kind brings them aboard, and each one after it helps them to the next rank.
+
+| Who | Whose rides |
+| --- | --- |
+| Juno, the medic | Recovery |
+| Ines, the navigator | Endurance, and rides without a workout |
+| Otto, the engineer | Sweet spot and tempo |
+| Mika, the pilot | Threshold |
+| Amara, the botanist | VO₂ max |
+| Kit, the scout | Anaerobic and sprint rides, and ramp tests |
+
+- **Every planned ride helps exactly one of them**, an easy one as much as a hard one. Rides beyond the plan help nobody. That's the rule for crystal, so a ride that paid some counts here.
+- The ranks come after 1, 5, 12, 25, 45, 75 and 120 rides. Each one has its own suit and its own line of story. Somebody whose rides come every week needs about two years for all of them.
+- **They pay nothing.** A plan for long rides has hardly any sprints, and nobody should swap a ride for a reward.
+- `space/crew.mjs` has the people and the rule. A ride saves whose it is, as `crew` in its entry. For rides from before the crew, their workout tells.
+- `space/art/crew.py` draws them, 72 by 72 pixels each, into `crew.png`: a row for each person and a column for each rank. The first column is an outline, for somebody who isn't aboard yet.
+- Rides save a place in the list, so a new person goes at the end.
+
 ## How it's built
 
 - `space/rules.mjs` has all rules and no screens. `tests/space.test.mjs` tests them.

@@ -1,5 +1,6 @@
 // Simulated riders who play the space game for years, by its real rules.
 import { atlas } from "../space/atlas.mjs";
+import { CREW, crew } from "../space/crew.mjs";
 import { blocked, build, depart, PARTS, price, settle, shipState, voyages } from "../space/rules.mjs";
 import { LENGTHS } from "../space/stars.mjs";
 import { dayKey } from "../training.mjs";
@@ -8,12 +9,15 @@ const DAY = 86400000;
 const START = new Date("2027-01-04T18:00:00").getTime(); // A Monday.
 const DAYS = [0, 2, 4, 5, 1, 3];
 
-/** Their rides of a week, as [minutes, share of them in zone 3 and up]. */
+/** The kinds of their two hard rides, as most plans have them. They take turns by the week. */
+const HARD = [["threshold", "sweet", "threshold", "sweet"], ["sweet", "vo2", "threshold", "vo2"]];
+const [RECOVERY, LONG, TEMPO] = [["recovery"], ["endurance"], ["tempo", "endurance"]];
+/** Their rides of a week, as [minutes, share of them in zone 3 and up, kinds]. */
 export const RIDERS = {
-  "3 hours": [[60, 0.45], [60, 0.4], [60, 0.05]],
-  "5 hours": [[60, 0.45], [60, 0.4], [75, 0.05], [105, 0.1]],
-  "8 hours": [[75, 0.45], [75, 0.4], [90, 0.05], [90, 0.2], [150, 0.1]],
-  "12 hours": [[90, 0.4], [90, 0.4], [120, 0.05], [120, 0.2], [90, 0.05], [210, 0.1]],
+  "3 hours": [[60, 0.45, HARD[0]], [60, 0.4, HARD[1]], [60, 0.05, LONG]],
+  "5 hours": [[60, 0.45, HARD[0]], [60, 0.4, HARD[1]], [75, 0.05, RECOVERY], [105, 0.1, LONG]],
+  "8 hours": [[75, 0.45, HARD[0]], [75, 0.4, HARD[1]], [90, 0.05, RECOVERY], [90, 0.2, TEMPO], [150, 0.1, LONG]],
+  "12 hours": [[90, 0.4, HARD[0]], [90, 0.4, HARD[1]], [120, 0.05, RECOVERY], [120, 0.2, TEMPO], [90, 0.05, RECOVERY], [210, 0.1, LONG]],
 };
 
 const played = new Map();
@@ -41,6 +45,7 @@ function simulate(rides, share, weeks) {
   let recent = [];
   const news = new Map();
   let finds = 0;
+  const ranks = {};
   const note = (w, name) => news.set(w + 1, [...(news.get(w + 1) ?? []), name]);
   for (let w = 0; w < weeks; w++)
     for (let d = 0; d < 7; d++) {
@@ -48,10 +53,11 @@ function simulate(rides, share, weeks) {
       const now = start + DAY / 12;
       const day = dayKey(0, now);
       if (days.includes(d) && random() < share) {
-        const [minutes, hard] = rides[days.indexOf(d)];
+        const [minutes, hard, kinds] = rides[days.indexOf(d)];
+        const kind = kinds[w % kinds.length];
         const part = hard * (w % 4 === 3 ? 0.4 : 1);
         const work = { fuel: minutes * (1 - part) * 2, alloy: minutes * part * 3 };
-        recent = [...recent.slice(-7), { id: `${w}-${d}`, day, start, seconds: minutes * 60, minutes, work }];
+        recent = [...recent.slice(-7), { id: `${w}-${d}`, day, start, seconds: minutes * 60, minutes, work, crew: CREW.findIndex((member) => member.kinds.includes(kind)) }];
       }
       // Nothing else happens on a day without a ride. A stop has the time of its arrival.
       if (d < 6 && recent.at(-1)?.day !== day) continue;
@@ -61,6 +67,10 @@ function simulate(rides, share, weeks) {
       const { found } = atlas(book);
       for (const find of found.slice(finds)) note(w, `find-${find.id}`);
       finds = found.length;
+      for (const { id, steps } of crew(book, [], () => null)) {
+        if (steps.length > (ranks[id] ?? 0)) note(w, `crew-${id}-${steps.length}`);
+        ranks[id] = steps.length;
+      }
       if (d < 6) continue;
       // They choose the next star on the Sunday after an arrival, each length in turn.
       const choice = voyages(book)?.choice ?? [];

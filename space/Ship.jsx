@@ -1,9 +1,10 @@
-// The Ship tab: the ship, the trip, the stores and the patches. rules.mjs has the rules.
+// The Ship tab: the ship, the trip, the atlas, the crew, the stores and the patches. rules.mjs has the rules.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { android, haptic } from "../platform.mjs";
-import { Art, artSize, Blocks, count, Find, SHIP_SIZE, ShipArt } from "./Art.jsx";
+import { Art, artSize, Blocks, count, Face, Find, SHIP_SIZE, ShipArt } from "./Art.jsx";
 import { atlas, FINDS, scanned } from "./atlas.mjs";
+import { CREW, crew, promoted } from "./crew.mjs";
 import { SETS } from "./finds.mjs";
 import { patches } from "./patches.mjs";
 import { blocked, LEVELS, PARTS, perk, price, shipState, SHIPS, STOPS, voyages, weekState } from "./rules.mjs";
@@ -20,6 +21,7 @@ export const PAGES = [
   ["ship", "Ship"],
   ["trip", "Trip"],
   ["atlas", "Atlas"],
+  ["crew", "Crew"],
   ["stores", "Stores"],
   ["patches", "Patches"],
 ];
@@ -30,10 +32,12 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
   const state = useMemo(() => shipState(book, now), [book, now]);
   const earned = useMemo(() => patches(book, logs), [book, logs]);
   const sky = useMemo(() => atlas(book), [book]);
+  const people = useMemo(() => crew(book, logs, workoutOf), [book, logs]);
   const aside = {
     ship: "Level " + state.level,
     trip: state.beyond ? `${state.beyond.reached.length} of ${STARS.length} stars` : `Stop ${STOPS.indexOf(state.last) + 1} of ${STOPS.length}`,
     atlas: `${sky.found.length} of ${FINDS.length}`,
+    crew: `${people.filter((member) => member.rides).length} of ${CREW.length}`,
     stores: "",
     patches: `${earned.filter((p) => p.at).length} of ${earned.length}`,
   };
@@ -71,6 +75,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
       )}
       {page === "trip" && <Trip state={state} book={book} />}
       {page === "atlas" && <Atlas sky={sky} />}
+      {page === "crew" && <Crew people={people} />}
       {page === "stores" && (
         <Stores state={state} week={weekState(book, plans, planMeta, today)} book={book} logs={logs} workoutOf={workoutOf} onGuide={onGuide} />
       )}
@@ -672,8 +677,66 @@ function Atlas({ sky: { found, all, part } }) {
   );
 }
 
+/** The six people on board, and what they have been up to. */
+function Crew({ people }) {
+  const [open, setOpen] = useState(null);
+  return (
+    <div className="sp-page">
+      <p className="sp-note">Every planned ride helps one of them, easy ones too.</p>
+      <ul className="sp-crew">
+        {people.map(({ id, name, job, type, first, steps, next, left, part }, i) => {
+          const latest = steps.at(-1);
+          if (!latest)
+            return (
+              <li key={id} className="sp-member">
+                <Face index={i} rank={0} />
+                <div>
+                  <h2>{job}</h2>
+                  <p>Comes with your first {first}</p>
+                </div>
+              </li>
+            );
+          return (
+            <li key={id}>
+              <button type="button" className="sp-member" aria-expanded={open === id} onClick={() => (haptic(), setOpen(open === id ? null : id))}>
+                <Face index={i} rank={steps.length} />
+                <span>
+                  <span className="sp-line">
+                    <b>{name}</b>
+                    <strong>{latest.name}</strong>
+                  </span>
+                  <small>
+                    {job} · {type}
+                  </small>
+                  <span className="sp-story">{latest.story}</span>
+                  <Blocks part={part} of={16} />
+                  <small>{next ? `${left} ${left === 1 ? "ride" : "rides"} to ${next}` : "The highest rank"}</small>
+                </span>
+              </button>
+              {open === id && (
+                <ol className="sp-diary">
+                  {steps.toReversed().map((step) => (
+                    <li key={step.name}>
+                      <div className="sp-line">
+                        <h3>{step.name}</h3>
+                        <span>{shortDate(step.at)}</span>
+                      </div>
+                      <p>{step.story}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** After a ride: what it paid. */
-export function RideBanked({ log, added, note, week, book, onShip, onDetails }) {
+export function RideBanked({ log, added, note, week, book, logs, workoutOf, onShip, onDetails }) {
+  const grown = useMemo(() => promoted(book, added, logs, workoutOf), [book, added]);
   const scan = useMemo(() => scanned(book, added), [book, added]);
   const ride = added["ride-" + log.id];
   const bonus = Object.entries(added).find(([id]) => id.startsWith("week-"))?.[1];
@@ -718,6 +781,17 @@ export function RideBanked({ log, added, note, week, book, onShip, onDetails }) 
               <div>
                 <h2>Found {find.name}</h2>
                 <p>{find.fact}</p>
+              </div>
+            </div>
+          ))}
+          {grown.map(({ id, name, steps }) => (
+            <div className="sp-extra sp-found" key={id}>
+              <Face index={CREW.findIndex((member) => member.id === id)} rank={steps.length} />
+              <div>
+                <h2>
+                  {steps.length === 1 ? "Welcome," : "New rank:"} {steps.at(-1).name} {name}
+                </h2>
+                <p>{steps.at(-1).story}</p>
               </div>
             </div>
           ))}

@@ -72,7 +72,7 @@ export default function Guide({ space, week, onDone }) {
       title: "Fill your week",
       body: (
         <>
-          <Points items={["A full week pays a bonus", "It also finds a real place in space", "Easy weeks pay the same", "The ship flies on while you rest"]} />
+          <Points items={["A full week pays a bonus and finds a real place in space", "Each planned ride grows your crew", "Easy weeks pay the same", "The ship flies on while you rest"]} />
           <Week week={week} />
         </>
       ),

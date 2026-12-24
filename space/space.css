@@ -125,7 +125,7 @@
   z-index: 3;
   flex: none;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
   background: #000;
 }
@@ -136,6 +136,11 @@
 }
 .sp-tabs [aria-current] {
   background: var(--blue);
+}
+@media (max-width: 380px) {
+  .sp-tabs button {
+    font-size: 13px;
+  }
 }
 
 .sp-has {
@@ -675,6 +680,73 @@ button.sp-eta span {
 }
 .sp-open h2 {
   color: var(--dim);
+}
+
+/* The crew */
+.sp-member {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  width: 100%;
+  height: auto;
+  padding: 14px 0;
+  background: none;
+  text-align: left;
+}
+.sp-crew > li {
+  border-top: 1px solid var(--line);
+}
+.sp-crew > li:first-child {
+  border: 0;
+}
+li.sp-member {
+  align-items: center;
+}
+li.sp-member h2 {
+  color: var(--dim);
+}
+.sp-member > :last-child {
+  display: grid;
+  gap: 4px;
+}
+.sp-member b {
+  font-size: 20px;
+  line-height: 24px;
+}
+.sp-member strong {
+  font-size: 15px;
+}
+.sp-member small,
+.sp-diary .sp-line > span {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+.sp-story {
+  margin: 2px 0 6px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 20px;
+}
+/* The diary has the latest story too. */
+[aria-expanded="true"] .sp-story {
+  display: none;
+}
+.sp-diary {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 2px 0 0 86px;
+  list-style: none;
+}
+.sp-diary h3 {
+  font-size: 15px;
+}
+.sp-diary p {
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 19px;
 }
 
 /* The atlas */
