@@ -115,9 +115,11 @@ export function Choice({ label, note, value, options, onChange, disabled }) {
 }
 
 /** Saves when the rider leaves the field. A value out of range goes back. With
- * `live` it saves every keystroke, and null for what isn't a value yet. */
-export function Field({ label, note, value, unit, min, max, step = 1, type = "number", disabled, live, onChange }) {
+ * `live` it saves every keystroke, and null for what isn't a value yet. A controller steps
+ * through the numbers (usePadNavigation.js), from `usual` when there is none. */
+export function Field({ label, note, value, unit, min, max, step = 1, type = "number", disabled, live, usual, onChange }) {
   const [text, setText] = useState(String(value ?? ""));
+  const [refused, setRefused] = useState(false);
   /** The value of a text, or null. Some keyboards only have a decimal comma. */
   function read(entry) {
     const trimmed = entry.trim();
@@ -131,13 +133,14 @@ export function Field({ label, note, value, unit, min, max, step = 1, type = "nu
   }, [value]);
   function save() {
     const next = read(text);
+    setRefused(wrong);
     if (next == null) setText(String(value ?? ""));
     else if (next !== value) onChange(next);
   }
   const wrong = type === "number" && !!text.trim() && read(text) == null;
   return (
     <label className="menu-row">
-      <Text label={label} note={wrong ? `${min}–${max}${unit ? " " + unit : ""}` : note} />
+      <Text label={label} note={wrong || refused ? `${min}–${max}${unit ? " " + unit : ""}` : note} />
       <input
         aria-invalid={wrong || undefined}
         className={"menu-input " + (type === "number" ? "tabular" : "menu-input-wide")}
@@ -145,10 +148,12 @@ export function Field({ label, note, value, unit, min, max, step = 1, type = "nu
         inputMode={type === "number" ? (step === 1 ? "numeric" : "decimal") : undefined}
         enterKeyHint="done"
         maxLength={40}
+        {...(type === "number" && { "data-min": min, "data-max": max, "data-step": Math.max(step, 0.5), "data-usual": usual ?? min })}
         value={text}
         disabled={disabled}
         onChange={(e) => {
           setText(e.target.value);
+          setRefused(false);
           if (live) onChange(read(e.target.value));
         }}
         onFocus={(e) => e.target.select()}
@@ -173,6 +178,7 @@ export function WeightField({ value, imperial, min = 20, max = 300, onChange, ..
       max={Math.floor(max * unit)}
       step={0.1}
       value={value == null ? null : +(value * unit).toFixed(1)}
+      usual={Math.round(75 * unit)}
       onChange={(next) => onChange(next == null ? null : next / unit)}
       {...rest}
     />
@@ -320,7 +326,7 @@ export function Days({ label, names, value, only, onToggle }) {
   return (
     <div className="menu-row menu-tall">
       <Text label={label} />
-      <span className="day-picks" role="group" aria-label={label}>
+      <span className="day-picks" role="group" aria-label={label} data-pad-grid>
         {[1, 2, 3, 4, 5, 6, 0].map((day) => (
           <button
             key={day}

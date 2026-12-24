@@ -195,7 +195,8 @@ function Connections({ p, hw, profile, setProfile, intervalsOn, aiOn, onSwitch, 
 }
 
 function About({ hw, version, update, onCheck, onUpdate, locked }) {
-  const found = update?.latest;
+  const { ready, percent, canInstall, checking, restarting } = update;
+  const latest = update.latest?.replace(/^v/, "");
   return (
     <div className="stack">
       <div className="menu-rows">
@@ -203,26 +204,38 @@ function About({ hw, version, update, onCheck, onUpdate, locked }) {
           <span className="menu-text">
             <span className="menu-label">Aero {version}</span>
             <span className="menu-note" role="status">
-              {update?.error ||
-                (found
-                  ? (update.ready ? "Ready: " : "New version: ") +
-                    found +
-                    (update.canInstall ? "" : ". Install it from Releases.")
-                  : update && !update.busy && "Up to date")}
+              {update.error ||
+                (ready
+                  ? latest + (update.onQuit ? " installs when Aero closes" : " is ready")
+                  : percent != null
+                    ? `Downloading ${latest} · ${percent}%`
+                    : latest
+                      ? "New: " + latest
+                      : update.looked && !checking && "Up to date")}
             </span>
           </span>
-          {found && update.canInstall ? (
-            <button type="button" className="btn go" disabled={update.busy || locked} onClick={onUpdate}>
-              {update.ready
-                ? update.busy ? "Restarting…" : "Restart to update"
-                : update.busy ? "Downloading…" : "Download update"}
+          {ready || (latest && canInstall) ? (
+            <button type="button" className="btn go" disabled={restarting || percent != null || locked} onClick={onUpdate}>
+              {restarting ? "Restarting…" : ready ? "Restart to update" : percent != null ? "Downloading…" : "Update"}
             </button>
           ) : (
-            <button type="button" className="btn" disabled={update?.busy} onClick={onCheck}>
-              {update?.busy ? "Checking…" : "Check for updates"}
+            <button
+              type="button"
+              className="btn"
+              disabled={checking}
+              onClick={latest ? () => window.aero.openReleases() : onCheck}
+            >
+              {checking ? "Checking…" : latest ? "Open GitHub" : "Check for updates"}
             </button>
           )}
         </div>
+        {update.automatic && (
+          <Switch
+            label="Update automatically"
+            checked={hw.desktop.config.autoUpdate !== false}
+            onChange={(autoUpdate) => hw.configure({ autoUpdate })}
+          />
+        )}
         <Row label="All versions" note="On GitHub" onClick={() => window.aero.openReleases()} />
       </div>
       <Diagnostics hw={hw} />
@@ -247,7 +260,7 @@ export default function DeskSettings({ at, ...props }) {
     <>
       <Head title="Profile and settings" />
       <div className="settings">
-        <div className="groups" role="group" aria-label="Settings">
+        <div className="groups" role="group" aria-label="Settings" data-pad-opens="#settings">
           {groups.map(([id, label]) => (
             <button
               key={id}
@@ -260,7 +273,7 @@ export default function DeskSettings({ at, ...props }) {
             </button>
           ))}
         </div>
-        <section aria-label={name}>
+        <section id="settings" aria-label={name}>
           <Body {...props} />
         </section>
       </div>

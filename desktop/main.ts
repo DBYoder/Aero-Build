@@ -11,8 +11,9 @@ import {
   replaceApp,
   runSetup,
   stageRelease,
-  updateFailure,
+  tidy,
 } from "./updates";
+import { Updater } from "./updater";
 import { position, restoreFullscreen } from "./display";
 import { Diagnostics, diagnosticsFilename } from "./diagnostics";
 import { checkPicture } from "./picture";
@@ -81,6 +82,8 @@ let config = {
   fullscreen: true,
   autoOpen: false,
   diagnostics: true,
+  autoUpdate: true,
+  version: "", // That ran last
 };
 try {
   Object.assign(config, JSON.parse(fs.readFileSync(file, "utf8")));
@@ -101,6 +104,7 @@ let riding = false,
   mediaFocus = false,
   quitting = false;
 let mediaStatus = "Closed";
+let updates: Updater | undefined;
 const send = (data: object) => {
   if (main && !main.isDestroyed()) main.webContents.send("aero:event", data);
 };
@@ -110,7 +114,10 @@ const pads = new Pads((key) => {
   const event = padEvent(key, config, layout(), riding, settings);
   if (event.type === "action") route(event.action);
   else if (settings || main?.isFocused() || player?.isFocused()) send(event);
-}, config.padCombo.split("+"));
+}, config.padCombo.split("+"), (key, again) => {
+  const event = padEvent(key, config, layout(), riding, settings);
+  if (event.type === "navigate" && (settings || main?.isFocused() || player?.isFocused())) send({ ...event, again });
+});
 function toggle() {
   if (settings) return;
   if (!hasPlayer()) {
@@ -479,87 +486,63 @@ function handlers() {
     app.getVersion(),
     root,
   );
-  const updates = path.join(store, "updates");
-  // An update that ran left its Setup or .deb here.
-  fs.rm(updates, { recursive: true, force: true }, () => {});
-  const kind = () =>
-    (mac || process.arch === "x64") && app.isPackaged ? installKind(installDir, process.execPath) : "";
-  let offered = "",
-    staged = "",
-    installedDeb = false;
-  let download: AbortController | undefined;
-  const drop = () => {
-    download?.abort();
-    if (staged) {
-      try {
-        fs.rmSync(staged, { recursive: true, force: true });
-      } catch {}
-    }
-  };
-  app.once("before-quit", drop);
-  /** `quietly` is the check at the start, only for copies that can update themselves. */
-  ipc("checkUpdates", async (quietly) => {
-    const how = kind();
-    if (quietly && !how) return {};
-    if (staged || download)
-      return { latest: offered, ready: !!staged, canInstall: true };
-    const name = assetNames[how || (mac ? "mac" : process.platform === "win32" ? "windows" : "folder")];
-    const result = await checkUpdate(installed, name);
-    if (!download && !staged) offered = result.latest || "";
-    return { ...result, canInstall: !!how };
-  });
-  ipc("downloadUpdate", async (tag) => {
-    const how = kind();
-    if (!offered || offered !== tag || !how || quitting || download || staged)
-      return { error: "Check for updates again before downloading." };
-    if (riding) return { error: "Finish the ride before updating." };
-    download = new AbortController();
-    try {
-      staged = await stageRelease(how, how === "folder" ? installDir : updates, offered, download.signal);
-      return { ready: true };
-    } catch (err) {
-      return { error: updateFailure(err) + " Nothing changed." };
-    } finally {
-      download = undefined;
-    }
-  });
-  ipc("installUpdate", async (tag) => {
-    if (riding || quitting)
-      return { error: "Finish the ride before updating." };
-    const how = kind();
-    if (!staged || tag !== offered || !how)
-      return { error: "Installation changed. Restart Aero and check again." };
-    const relaunch = (execPath: string) =>
-      app.relaunch({ execPath, args: process.argv.slice(1) });
-    try {
-      if (how === "folder") activateRelease(installDir, process.execPath, staged, relaunch);
-      else if (how === "deb") {
-        if (!installedDeb) await installDeb(staged);
-        installedDeb = true;
+  const kind = (mac || process.arch === "x64") && app.isPackaged ? installKind(installDir, process.execPath) : "";
+  // A copy without an installation on Windows can still install the new version.
+  const loose = !kind && app.isPackaged && process.platform === "win32" && process.arch === "x64";
+  const how = loose ? "windows" : kind;
+  const downloads = how === "folder" ? installDir : path.join(store, "updates");
+  tidy(downloads, installed, how === "folder" ? process.execPath : "");
+  const relaunch = (execPath: string) => app.relaunch({ execPath, args: process.argv.slice(1) });
+  let hasDeb = false;
+  // Linux asks for a password, so a .deb waits for the button.
+  const onQuit = !!kind && kind !== "deb";
+  const about = { canInstall: !!how, automatic: !!kind, onQuit };
+  updates = new Updater({
+    canInstall: !!how,
+    installsOnQuit: onQuit,
+    auto: () => !!kind && config.autoUpdate !== false,
+    find: () => checkUpdate(installed, assetNames[how || (mac ? "mac" : "folder")]),
+    stage: (tag, signal, percent) => stageRelease(how || "folder", downloads, tag, signal, percent),
+    install: async (folder, reopen) => {
+      if (how === "deb") {
+        if (!hasDeb) await installDeb(folder);
+        hasDeb = true;
         // A ride can start while Linux waits for the password.
-        if (riding) return { error: "Aero is updated. Restart it after the ride." };
-        relaunch(process.execPath);
-      } else if (how === "mac") {
-        replaceApp(process.execPath, staged, reopenApp);
-        staged = "";
-      } else {
-        await runSetup(staged);
-        // Setup still runs from there. The next start removes it.
-        staged = "";
+        if (updates!.riding) throw Error("Aero is updated. Restart it after the ride.");
+        return relaunch(process.execPath);
       }
-    } catch (err) {
-      return {
-        error:
-          how === "deb"
-            ? (err as Error).message
-            : how === "mac"
-              ? "macOS blocked the update. Install the new version from Releases."
-              : "Could not switch versions. Restart Aero and try again.",
-      };
-    }
-    app.quit();
-    return { restarting: true };
+      try {
+        if (how === "folder") activateRelease(installDir, process.execPath, folder, reopen ? relaunch : () => {});
+        else if (how === "mac") replaceApp(process.execPath, folder, reopen ? reopenApp : () => {});
+        else await runSetup(folder, reopen, !loose);
+      } catch {
+        throw Error(mac ? "macOS blocked it. Get the new version from GitHub." : "Could not install it. Restart Aero and try again.");
+      }
+    },
+    tell: (state) => send({ type: "update", ...state, ...about }),
   });
+  // Only once, after a new version came.
+  let updated = config.version && config.version !== installed ? installed : "";
+  if (config.version !== installed) {
+    config.version = installed;
+    atomicWrite(file, JSON.stringify(config));
+  }
+  ipc("updates", () => {
+    const now = { ...updates!.state, ...about, updated };
+    updated = "";
+    return now;
+  });
+  ipc("checkUpdates", async () => ({ ...(await updates!.check()), ...about }));
+  ipc("downloadUpdate", async () => ({ ...(await updates!.fetch(true)), ...about }));
+  ipc("installUpdate", async () => {
+    if (await updates!.install()) app.quit();
+    return { ...updates!.state, ...about };
+  });
+  const look = () => {
+    if (!quitting && (!testing || process.env.AERO_RELEASES)) void updates!.check(true);
+  };
+  setTimeout(look, 3000);
+  setInterval(look, 6 * 3600e3);
   ipc("openReleases", () => shell.openExternal(releasesUrl));
   ipc("openKeyPage", async (name) => {
     if (Object.hasOwn(keyPages, name)) await shell.openExternal(keyPages[name]);
@@ -631,6 +614,7 @@ function handlers() {
   ipc("ride", (active, quick) => {
     const starting = active && !riding;
     riding = active;
+    updates?.ride(active);
     settings = quick;
     diagnostic.log("window", { active, quick });
     if ((!active || quick || starting) && mediaFocus) setFocus(false);
@@ -663,7 +647,8 @@ function handlers() {
       }
     }
     const turnedOffPlex = config.plexEnabled !== false && next.plexEnabled === false;
-    config = { ...next, ...loadControls(next) };
+    const turnedOnUpdates = config.autoUpdate === false && next.autoUpdate !== false;
+    config = { ...next, ...loadControls(next), version: config.version };
     if (config.padCombo !== pads.combo.join("+")) pads.clear();
     pads.combo = config.padCombo.split("+");
     fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
@@ -676,6 +661,7 @@ function handlers() {
       rearrange();
     }
     changed();
+    if (turnedOnUpdates) void updates?.check(true);
   });
   ipc("identify", () => {
     for (const [i, d] of screen.getAllDisplays().entries()) {
@@ -904,17 +890,25 @@ app.on("before-quit", (e) => {
   const end = () => {
     if (mac) setTimeout(() => app.exit(), 2000);
   };
-  if (child && child.exitCode === null && child.pid) {
-    e.preventDefault();
-    const quit = () => {
+  const service = child?.exitCode === null && child.pid ? child : undefined;
+  e.preventDefault();
+  const stopped = new Promise<void>((done) => {
+    if (!service) return done();
+    service.once("exit", () => done());
+    service.stdin?.end("\n");
+    setTimeout(() => {
+      service.kill();
+      done();
+    }, 7500).unref();
+  });
+  // An update goes in once nothing uses the files.
+  void stopped
+    .then(() => updates?.quit())
+    .catch(() => diagnostic.log("update-failed"))
+    .finally(() => {
       end();
       app.quit();
-    };
-    child.once("exit", quit);
-    child.stdin?.end("\n");
-    setTimeout(() => {
-      child?.kill();
-      quit();
-    }, 7500).unref();
-  } else end();
+    });
 });
+// Closing the main window quits (above). Otherwise Electron wouldn't wait for the service.
+app.on("window-all-closed", () => {});

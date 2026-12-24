@@ -1,4 +1,4 @@
-# Aero Trainer 0.4.12
+# Aero Trainer 0.4.13
 
 Aero is an indoor cycling desktop app for Windows, Mac and Linux. Choose a workout, ride with a smart trainer or power meter, and keep Plex on a second display. The desktop app starts and stops the local hardware service. The 36 starter workouts, local search and recording work without an account.
 
@@ -78,9 +78,9 @@ Get the newest version from Releases.
 - **Ubuntu, Debian, Mint** — Install `Aero-Linux-x64.deb` with your app center, or with `sudo apt install ./Aero-Linux-x64.deb`. ANT+ access is included.
 - **Other Linux** — Extract `Aero-Linux-x64.tar.gz` and run `./install-linux.sh` for your user account.
 - **Android** — Get `Aero-Android.apk` from [DBYoder's releases](https://github.com/DBYoder/Aero-Build/releases), the only place that has it. Open it on the phone or tablet, and let your browser or file app install it when Android asks. Get each new version the same way. It installs over the old one, and your rides stay.
-- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. Such a copy doesn't update itself.
+- **Without installing** — Extract `Aero-Windows-x64.zip` or the tarball into a writable folder and start Aero there. On Windows, **Update** installs the new version there. On other systems, such a copy doesn't update.
 
-On a computer, installed copies look for a new version when they start and show **Update** at the top. Aero checks the download and opens again in the new version. The `.deb` asks for your password. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
+On a computer, installed copies download a new version by themselves, never during a ride, and install it when Aero closes. **Restart to update** in the side menu installs it at once. The `.deb` waits for that, because Linux asks for your password. To update by hand, turn off **Profile and settings → About → Update automatically**. A Mac may ask again whether Aero may use Bluetooth and your saved keys. Your rides, plan and profile stay, also when you remove Aero.
 
 - **Linux ANT+ access without the `.deb`** — If the USB stick is detected but access is denied, run these commands from the extracted Linux directory, then unplug and reconnect the stick. Only the active local desktop user gets access.
 
@@ -169,7 +169,7 @@ npm start
 
 `python package_app.py`, then `npm run installer`, makes the installer for the system it runs on in `release/`. `node tests/installer.mjs` installs it, updates it from inside Aero and removes it, so run it only on a disposable computer.
 
-To release, set the version in `package.json`, then push a tag such as `v0.4.12`, or `v0.4.12-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
+To release, set the version in `package.json`, which is best raised right after the last release, because a test build only gets the releases from its own version on. Then push a tag such as `v0.4.12`, or `v0.4.12-build.2` for a rebuild. GitHub builds and tests all systems and attaches all files to a draft release. When it has no Mac free, the release starts without those files. **Re-run failed jobs** adds them. Aero offers the update once you publish that draft. Each repository's builds look for updates in that same repository.
 
 ### Desktop checks
 

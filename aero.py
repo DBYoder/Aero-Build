@@ -235,6 +235,9 @@ async def api(req):
             else:
                 await trainer.calibration.stop()
         elif op == "route":
+            # A remembered sensor that connects by itself waits for the rider's choice.
+            if not trainer.owner:
+                await trainer.foreground()
             trainer.configure(body)
         elif op == "control":
             frame = await trainer.control(

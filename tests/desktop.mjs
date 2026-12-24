@@ -269,9 +269,11 @@ try {
       return before;
     }, size);
   const wide = await resize([1280, 1000]);
-  await w.waitForFunction(() => innerHeight === 1000);
-  await resize([1280, 740]);
-  await w.waitForFunction(() => innerHeight === 740 && document.querySelector("main").offsetHeight === 740);
+  // A Mac keeps the window on its screen, which can be lower than that.
+  await w.waitForFunction(() => innerHeight > 700 && document.querySelector("main").offsetHeight === innerHeight);
+  const [, tall] = await resize([1280, 660]);
+  assert.ok(tall > 660, "The window was " + tall);
+  await w.waitForFunction(() => innerHeight === 660 && document.querySelector("main").offsetHeight === 660);
   await shot("today-smaller");
   await resize(wide);
   const plex = w.getByLabel("Open Plex", { exact: true });
@@ -285,8 +287,8 @@ try {
   };
   await down("Screens and Plex", 4);
   await navigate("a");
+  // A goes on with the settings of the group, and B comes back to it.
   const enablePlex = w.getByLabel("Use a second screen for Plex");
-  for (let n = 0; n < 3; n++) await navigate("down");
   assert.equal(
     await enablePlex.evaluate((el) => document.activeElement === el),
     true,
@@ -298,6 +300,8 @@ try {
   await w.getByLabel("Plex screen").waitFor();
   await navigate("down");
   assert.equal(await focused(), "Open Plex");
+  await navigate("b");
+  assert.equal(await focused(), "Screens and Plex");
   await navigate("b");
   assert.equal(
     await w.locator(":focus").getAttribute("data-pad-page"),
@@ -1287,13 +1291,25 @@ try {
   assert.equal(attempts, 2);
   assert.equal(await b(/^Upload \d/).count(), 0);
   // A saved ride can be deleted, after a question.
-  await w.evaluate(() => (window.confirm = (question) => !!(window.asked = question)));
   await click(/^Export or delete /);
   await shot("delete-ride");
   await click("Delete ride");
+  // The question is in the page, and a controller answers it. B is no.
+  const question = w.getByRole("dialog", { name: /^Delete “.+” from .+\?$/ });
+  await question.waitFor();
+  assert.match(await question.innerText(), /This can’t be undone\.[^]*The copy on Intervals\.icu stays/);
+  await navigate("b");
+  await question.waitFor({ state: "detached" });
+  assert.match(await w.locator(":focus").getAttribute("aria-label"), /^Export or delete /);
+  await navigate("a");
+  await click("Delete ride");
+  await question.waitFor();
+  await navigate("down");
+  assert.equal(await focused(), "Cancel");
+  await navigate("down");
+  assert.equal(await focused(), "Delete");
+  await navigate("a");
   await w.waitForFunction(() => document.querySelectorAll(".rides > li").length === 1);
-  assert.match(await w.evaluate(() => window.asked), /^Delete “.+” from .+\? This can’t be undone\./);
-  assert.match(await w.evaluate(() => window.asked), /The copy on Intervals\.icu stays/);
   await shot("delete-ride-done");
   await click("Month");
   assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);

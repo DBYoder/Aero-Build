@@ -19,7 +19,7 @@ export function ScheduleDialog({ workout, from, today, plans, library, onAdd, on
   return (
     <Dialog label={from ? "Move ride" : "Schedule workout"} onClose={onClose}>
       <p className="sub">{title(workout)}</p>
-      <div className="week-picks" role="group" aria-label="Day">
+      <div className="week-picks" role="group" aria-label="Day" data-pad-grid>
         {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
           const planned = findWorkout(library, plans[key]);
           return (
@@ -66,7 +66,7 @@ export function RideCompleteDialog({
   const test = ride.workout.isRampTest;
   const question = causeQuestion(ride);
   const picks = (label, options, value, onPick) => (
-    <div className="picks" role="group" aria-label={label}>
+    <div className="picks" role="group" aria-label={label} data-pad-grid>
       <span>{label}</span>
       {options.map(([id, name]) => (
         <button key={id} type="button" className="btn" aria-pressed={value === id} onClick={() => onPick(id)}>

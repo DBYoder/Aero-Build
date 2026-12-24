@@ -1,7 +1,7 @@
 // Today on the desktop: one workout, and a menu to change it.
 import React from "react";
 import { Check, ChevronDown, ChevronRight, Play } from "lucide-react";
-import { Bars, Connected, Facts, Head, Item, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
+import { Bars, Connected, Facts, Head, Item, nextDay, onDay, Popover, span, title, Toggle } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 
@@ -94,7 +94,7 @@ export default function DeskToday({
             <PowerChart intervals={workout.intervals} ftp={ftp} />
           </div>
           <div className="line">
-            <button type="button" className="btn go big" onClick={onStart}>
+            <button type="button" className="btn go big" data-pad-first onClick={onStart}>
               <Play size={19} fill="currentColor" /> {done ? "Ride again" : "Start ride"}
             </button>
             {plex != null && <Toggle label="Open Plex" on={plex} onChange={onPlex} title="Opens Plex when the ride starts" />}
@@ -112,7 +112,7 @@ export default function DeskToday({
         <div className="line">
           {next && (
             <p className="sub">
-              Next: {onDay(next.key, { weekday: "long" })} · {title(next.workout)}, {span(next.workout.durationMin)}
+              Next: {nextDay(next.key)} · {title(next.workout)}, {span(next.workout.durationMin)}
             </p>
           )}
           {rest && (

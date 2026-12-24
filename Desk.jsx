@@ -7,7 +7,8 @@ import { ZONES } from "./IntervalProfileChart";
 import { Art } from "./space/Art.jsx";
 import { CalendarIcon, LibraryIcon, PlanIcon, ProgressIcon, ShipIcon, TodayIcon } from "./space/look.jsx";
 import { useSpaceOn } from "./space/on.jsx";
-import { workoutKcal } from "./training.mjs";
+import { daysBetween } from "./planner.mjs";
+import { dayKey, workoutKcal } from "./training.mjs";
 
 /** "Sweet Spot 3x12min (60min)" as "Sweet Spot 3×12". The length is always beside it. */
 export const title = (w) =>
@@ -21,6 +22,8 @@ export const span = (minutes) => {
 };
 const at = (key) => new Date(key + "T12:00:00");
 export const onDay = (key, options) => at(key).toLocaleDateString(undefined, options);
+/** A day of the next week by its name alone. */
+export const nextDay = (key) => (daysBetween(dayKey(), key) < 7 ? onDay(key, { weekday: "long" }) : shortDay(key));
 export const longDay = (key) => onDay(key, { weekday: "long", month: "long", day: "numeric" });
 export const shortDay = (key) => onDay(key, { weekday: "short", month: "short", day: "numeric" });
 

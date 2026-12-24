@@ -324,7 +324,7 @@ export default function DeskCalendar({
         <div className="split">
           <div>
             {view === "month" ? (
-              <div className="month" data-pad-grid data-pad-days style={{ "--weeks": Math.ceil((weekday(first) + days.length) / 7) }}>
+              <div className="month" data-pad-grid data-pad-opens=".details" style={{ "--weeks": Math.ceil((weekday(first) + days.length) / 7) }}>
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => (
                   <small key={name}>{name}</small>
                 ))}
@@ -340,6 +340,7 @@ export default function DeskCalendar({
                       data-day={d.key}
                       aria-label={label}
                       aria-pressed={d.key === selected}
+                      data-pad-first={d.key === selected || undefined}
                       aria-current={d.key === today ? "date" : undefined}
                       onClick={() => select(d.key)}
                     >
@@ -358,7 +359,7 @@ export default function DeskCalendar({
                 ))}
               </div>
             ) : (
-              <ul className="list" data-pad-days>
+              <ul className="list" data-pad-opens=".details">
                 {days.map((d) => {
                   const { name, plan, done, off, label } = about(d);
                   const seconds = sum(d.rides, (r) => r.seconds) || d.external[0]?.seconds;
@@ -369,6 +370,7 @@ export default function DeskCalendar({
                         data-day={d.key}
                         aria-label={label}
                         aria-pressed={d.key === selected}
+                        data-pad-first={d.key === selected || undefined}
                         aria-current={d.key === today ? "date" : undefined}
                         onClick={() => select(d.key)}
                       >

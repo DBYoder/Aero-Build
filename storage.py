@@ -83,7 +83,7 @@ def account_data():
     """What syncs with the account, but for the settings, which the screens have."""
     with closing(connect()) as conn:
         rides = conn.execute(
-            "SELECT id, json_extract(data,'$.log') FROM records WHERE rider='local' AND id NOT IN ('pending','custom')"
+            "SELECT id, json_extract(data,'$.log') FROM records WHERE rider='local' AND id NOT IN ('pending','custom') AND json_valid(data)"
         ).fetchall()
         custom = conn.execute(
             "SELECT data FROM records WHERE rider='local' AND id='custom'"
@@ -154,7 +154,7 @@ def record(body):
             )
         elif action == "ids":
             rows = conn.execute(
-                "SELECT id FROM records WHERE rider=? AND id!='pending' AND json_extract(data,'$.log') IS NOT NULL",
+                "SELECT id FROM records WHERE rider=? AND id!='pending' AND json_valid(data) AND json_extract(data,'$.log') IS NOT NULL",
                 (args[0],),
             )
             return [r[0] for r in rows]
@@ -170,12 +170,12 @@ def record(body):
             return json.loads(row[0]) if row else None
         elif action == "logs":
             rows = conn.execute(
-                "SELECT json_extract(data,'$.log') FROM records WHERE rider=? AND id!='pending' ORDER BY updated DESC",
+                "SELECT json_extract(data,'$.log') FROM records WHERE rider=? AND id!='pending' AND json_valid(data) ORDER BY updated DESC",
                 (args[0],),
             )
             return sorted(
                 [json.loads(r[0]) for r in rows if r[0]],
-                key=lambda log: log["start"],
+                key=lambda log: log.get("start", 0),
                 reverse=True,
             )
         else:

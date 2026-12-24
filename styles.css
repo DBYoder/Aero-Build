@@ -2029,3 +2029,7 @@ html[data-android] .welcome-page {
 .calibration[data-step="failed"] b {
   font-size: 19px;
 }
+/* A chosen day's rides come into view above the menu. */
+.day-list {
+  scroll-margin-bottom: 92px;
+}

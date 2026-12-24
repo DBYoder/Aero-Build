@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { version } from "./package.json";
 import { usePadNavigation } from "./usePadNavigation";
+import { ask, leaveUnsaved, Question, unsaved } from "./Ask.jsx";
 import { onDay, SideMenu, title, useRemembered, WindowButtons } from "./Desk.jsx";
 import DeskCalendar, { weekOf } from "./DeskCalendar.jsx";
 import DeskDevices from "./DeskDevices.jsx";
@@ -147,11 +148,12 @@ function AeroTrainerApp({ notice, onRestore }) {
   const profileFrom = useRef("today");
   const devicesFrom = useRef("today");
   const [planEdit, setPlanEdit] = useState(""); // "edit", "new" or "again" (PlanPage)
-  function openTab(id) {
+  async function openTab(id) {
     if (id === activeTab) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+    if (unsaved.now && !(await leaveUnsaved())) return;
     scrolls.current[activeTab] = window.scrollY;
     if (id === "profile" && !["settings", "progress"].includes(activeTab)) profileFrom.current = activeTab;
     if (id === "devices") devicesFrom.current = activeTab;
@@ -182,42 +184,23 @@ function AeroTrainerApp({ notice, onRestore }) {
     if (android) window.aero.ready();
   }, []);
   const [toast, setToast] = useState(null);
-  const [update, setUpdate] = useState(null);
-  async function checkUpdates() {
-    setUpdate({busy:true});
-    try {
-      setUpdate(await window.aero.checkUpdates());
-    } catch {
-      setUpdate({error:"Could not check releases. Try again later."});
-    }
-  }
-
-  // Installed copies look for an update by themselves. A failed check isn't worth a message.
+  // Desktop: a newer version (desktop/updater.ts).
+  const [update, setUpdate] = useState({});
   useEffect(() => {
-    if (android || !window.aero) return;
-    const timer = setTimeout(
-      () =>
-        window.aero
-          .checkUpdates(true)
-          .then((found) => found?.latest && setUpdate((old) => old || found))
-          .catch(() => {}),
-      3000,
-    );
-    return () => clearTimeout(timer);
+    if (android || !window.aero?.updates) return;
+    const off = window.aero.listen((event) => event.type === "update" && setUpdate(event));
+    window.aero
+      .updates()
+      .then((now) => {
+        setUpdate(now);
+        if (now.updated) showToast("Updated to " + now.updated.replace(/^v/, ""));
+      })
+      .catch(() => {});
+    return off;
   }, []);
-
   async function applyUpdate() {
-    const { latest, ready } = update;
-    setUpdate({ ...update, busy: true, error: "" });
-    try {
-      const result = ready
-        ? await window.aero.installUpdate(latest)
-        : await window.aero.downloadUpdate(latest);
-      setUpdate({ ...update, error: "", ...result, busy: !!result.restarting });
-      if (result.error && activeTab !== "settings") showToast(result.error);
-    } catch {
-      setUpdate({ ...update, busy: false, error: "Update interrupted. Please try again." });
-    }
+    const { error } = await (update.ready ? window.aero.installUpdate() : window.aero.downloadUpdate());
+    if (error && activeTab !== "settings") showToast(error);
   }
 
   // Athlete Profile & Preferences
@@ -641,8 +624,8 @@ function AeroTrainerApp({ notice, onRestore }) {
     setShowChange(false);
   }
   const swapHint = trafficLight.state !== "GREEN" && !!todayPlannedWorkout?.isKeyStress;
-  function applyGeneratedPlan(preview, replaceFuture = false) {
-    const { added, ...next } = replacePlan({ ...planParts, today }, preview, replaceFuture);
+  function applyGeneratedPlan(preview, replaceFuture, soon) {
+    const { added, ...next } = replacePlan({ ...planParts, soon }, preview, replaceFuture);
     if (!added) {
       showToast("These days already have workouts");
       return false;
@@ -655,7 +638,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       return true;
     }
     setMonthly(true);
-    openCalendar({ view: "month" });
+    openCalendar({ view: "month", day: Object.keys(preview.planMap).sort()[0] });
     showToast(added + " workouts added");
     return true;
   }
@@ -951,12 +934,12 @@ function AeroTrainerApp({ notice, onRestore }) {
     }
   }
   async function discardPending() {
-    if (!confirm(android ? "Discard this ride?" : "Discard this interrupted ride?")) return;
+    if (!(await ask("Discard this ride?", "Discard"))) return;
     await recordings("delete", "pending");
     setPending(null);
   }
-  function discardRide() {
-    if (!confirm(android ? "Discard this ride?" : "Discard this recording?")) return;
+  async function discardRide() {
+    if (!(await ask("Discard this ride?", "Discard"))) return;
     recordings("delete", "pending")
       .then(() => {
         setPending(null);
@@ -1084,12 +1067,13 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [sending, setSending] = useState("");
   async function deleteRide(log) {
     const question = [
-      `Delete “${title(log)}” from ${shortDay(log.dateLabel)}? This can’t be undone.`,
+      `Delete “${title(log)}” from ${shortDay(log.dateLabel)}?`,
+      "This can’t be undone.",
       account.info().on && "The account and other devices delete it too.",
       log.fitFilename && "Its FIT file stays in Aero Rides.",
       log.uploaded && "The copy on Intervals.icu stays.",
     ];
-    if (!confirm(question.filter(Boolean).join("\n\n"))) return;
+    if (!(await ask(question.filter(Boolean).join("\n\n"), "Delete"))) return;
     try {
       await recordings("delete", log.id);
       setLogs((old) => old.filter((l) => l.id !== log.id));
@@ -1492,6 +1476,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             }}
           />
         )}
+      <Question />
       {message("toast")}
     </>
   );
@@ -1605,6 +1590,7 @@ function AeroTrainerApp({ notice, onRestore }) {
       ]
         .filter(Boolean)
         .join(" · ");
+    const byItself = update.automatic && hw.desktop.config.autoUpdate !== false;
     return (
       <div className="desk app" data-full={hw.desktop.full || undefined}>
         {hw.desktop.full && <WindowButtons />}
@@ -1617,11 +1603,20 @@ function AeroTrainerApp({ notice, onRestore }) {
             openTab(id);
           }}
         >
-          {update?.latest && update.canInstall && (
-            <button type="button" className="btn go" disabled={update.busy || !!rpeSummary || saving} onClick={applyUpdate}>
-              {update.ready
-                ? update.busy ? "Restarting…" : "Restart to update"
-                : update.busy ? "Downloading update…" : "Update to " + update.latest}
+          {update.canInstall && (update.ready || (update.latest && (!byItself || update.error || update.asked))) && (
+            <button
+              type="button"
+              className="btn go"
+              disabled={update.restarting || update.percent != null || !!rpeSummary || saving}
+              onClick={applyUpdate}
+            >
+              {update.restarting
+                ? "Restarting…"
+                : update.ready
+                  ? "Restart to update"
+                  : update.percent != null
+                    ? `Downloading ${update.percent}%`
+                    : "Update to " + update.latest.replace(/^v/, "")}
             </button>
           )}
         </SideMenu>
@@ -1722,7 +1717,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               onRampTest={startRampTest}
               version={version}
               update={update}
-              onCheck={checkUpdates}
+              onCheck={() => window.aero.checkUpdates()}
               onUpdate={applyUpdate}
               locked={!!rpeSummary || saving}
             />

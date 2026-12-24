@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { account, useAccount } from "./account.mjs";
 import { Sheet } from "./AndroidShell";
+import { ask } from "./Ask.jsx";
 import { useBack } from "./back.mjs";
 import { Group, Row, Segments, Status, TextField } from "./Menu.jsx";
 import { android } from "./platform.mjs";
@@ -76,7 +77,7 @@ export function useSignIn() {
     run(async () => {
       if (way !== "in") weak();
       const other = account.other(address);
-      if (other && !confirm(`This ${here} has rides from ${other}. Add them to this account?`)) return;
+      if (other && !(await ask(`Add rides to this account?\n\nThis ${here} has rides from ${other}.`, "Add"))) return;
       await account.signIn({ way, email: address, password, code });
       setSent(false);
       setForm((old) => ({ ...old, ...EMPTY }));

@@ -59,7 +59,7 @@ export default function Ship({ space, logs, plans, planMeta, today, workoutOf, o
     window.scrollTo(0, 0);
   }
   const tabs = (
-    <nav className="sp-tabs" aria-label="Ship">
+    <nav className="sp-tabs" aria-label="Ship" data-pad-grid>
       {PAGES.map(([id, name]) => (
         <button
           key={id}

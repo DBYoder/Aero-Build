@@ -12,7 +12,9 @@ import {
   Slide,
   Switch,
 } from "./Menu.jsx";
+import { shortDate as dayOf } from "./Chart.jsx";
 import { DAY_NAMES, DISCIPLINES } from "./planner.mjs";
+import { dayKey } from "./training.mjs";
 
 export const PHASES = [
   ["Base", "base", "#3B82F6", "Endurance"],
@@ -35,8 +37,8 @@ const baseNotes = {
 };
 const fromMonday = (days) => [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 
-export const shortDate = (date) =>
-  new Date(date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+/** With the year if it isn't this one. */
+export const shortDate = (date) => dayOf(date, dayKey());
 export const span = (minutes) =>
   minutes < 60
     ? minutes + " min"

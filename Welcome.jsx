@@ -195,6 +195,7 @@ export default function Welcome({
             unit="bpm"
             min={90}
             max={240}
+            usual={185}
             live
             value={rider.maxHr}
             onChange={type("maxHr")}
@@ -205,6 +206,7 @@ export default function Welcome({
             unit="bpm"
             min={25}
             max={160}
+            usual={60}
             live
             value={rider.restingHr}
             onChange={type("restingHr")}
@@ -225,6 +227,7 @@ export default function Welcome({
             unit="W"
             min={50}
             max={600}
+            usual={200}
             live
             value={rider.ftp}
             onChange={type("ftp")}

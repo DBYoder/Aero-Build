@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { onDay, Shape, title } from "./Desk.jsx";
+import { nextDay, onDay, Shape, title } from "./Desk.jsx";
 import { ftpReason } from "./ftp.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -107,7 +107,7 @@ function RestDay({ kicker, event, next }) {
       {next && (
         <>
           <p className="menu-note">
-            Next: {onDay(next.key, { weekday: "long" })} • {title(next.workout)}
+            Next: {nextDay(next.key)} • {title(next.workout)}
           </p>
           <Shape workout={next.workout} />
         </>
@@ -295,7 +295,7 @@ export default function MobileToday({
             value={time}
             onSelect={(id) => onAdjust("time", id)}
           />
-          <Chips label="Focus" options={focuses} value={focus} onSelect={(id) => onAdjust("focus", id)} />
+          <Chips label="Focus" options={focuses} value={coach.recovery ? "recovery" : focus} onSelect={(id) => onAdjust("focus", id)} />
           {!suggested && suggestion && suggestion.id !== workout?.id && (
             <Row workout={suggestion} label={title(suggestion)} note={about(suggestion, profile.ftp)}>
               <button type="button" className="menu-action" onClick={() => ride.onUse(suggestion)}>
@@ -317,7 +317,7 @@ export default function MobileToday({
             />
           )}
         </Group>
-        <Group title={load ? "Readiness" : "Plan"}>
+        <Group title={load ? "Readiness" : undefined}>
           {load && (
             <Row label={ready} note={light.brief}>
               <i className="zone-dot" style={{ background: color }} />
