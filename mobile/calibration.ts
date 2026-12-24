@@ -97,6 +97,8 @@ export class Calibration {
     if (kind !== "trainer" && !(METER_ROLES as readonly string[]).includes(kind))
       throw new Refusal("Choose a trainer or power meter");
     await this.stop();
+    // Aero may be looking for another sensor that is asleep.
+    if (!t.owner) await t.foreground();
     if (t.owner || t.lock.locked || t.setup.locked)
       throw new Refusal("Wait for pause or connection to finish");
     const link = t.clients[kind];
@@ -193,9 +195,9 @@ export class Calibration {
           held = waiting = false;
           throw new Refusal("Another app took over the trainer.");
         }
-        // Not every trainer says when to stop.
+        // Not every trainer says when to stop. Leave those that do some room.
         const [speed, at] = t.samples.kph ?? [0, 0];
-        if (target && speed >= target && t.clock() - at < 3) this.step("coast");
+        if (target && speed > target + 1 && t.clock() - at < 3) this.step("coast");
       }
     } finally {
       if (waiting) await t.command(SPIN_DOWN, Uint8Array.of(SPIN_DOWN, 2)).catch(() => {});

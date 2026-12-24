@@ -55,6 +55,9 @@ class Calibration:
         if kind not in ("trainer", *METER_ROLES):
             raise ValueError("Choose a trainer or power meter")
         await self.stop()
+        if not t.owner:
+            # Aero may be looking for another sensor that is asleep.
+            await t.foreground()
         if t.owner or t.lock.locked() or t.setup_lock.locked():
             raise ValueError("Wait for pause or connection to finish")
         client = t.clients.get(kind)
@@ -151,8 +154,8 @@ class Calibration:
                 elif data and data[0] == 0xFF:
                     held = waiting = False
                     raise ValueError("Another app took over the trainer.")
-                # Not every trainer says when to stop.
-                if target and speed >= target and time.monotonic() - at < 3:
+                # Not every trainer says when to stop. Leave those that do some room.
+                if target and speed > target + 1 and time.monotonic() - at < 3:
                     self._step("coast")
         finally:
             with suppress(Exception):

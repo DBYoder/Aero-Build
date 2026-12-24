@@ -90,10 +90,10 @@ class Bluetooth(unittest.IsolatedAsyncioTestCase):
         self.connect("trainer", [CONTROL, TRAINER_STATUS], {0x13: SPEEDS})
         await self.t.calibration.start("trainer")
         await self.until("faster")
-        self.t.samples["kph"] = (35.9, time.monotonic())
+        self.t.samples["kph"] = (36.8, time.monotonic())
         await asyncio.sleep(0.4)
         self.assertEqual(self.t.calibration.state["step"], "faster")
-        self.t.samples["kph"] = (36.2, time.monotonic())
+        self.t.samples["kph"] = (37.2, time.monotonic())
         await self.until("coast")
 
     async def test_spin_down_that_fails_or_is_not_offered(self):
@@ -175,6 +175,20 @@ class Bluetooth(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             d.frames[2:], [b"\x13\x02", b"\x08\x01", b"\0", b"\x07", b"\x05\xb4\0"]
         )
+
+    async def test_a_sleeping_strap_does_not_block_it(self):
+        self.connect("trainer", [CONTROL, TRAINER_STATUS], {0x13: SPEEDS})
+        locked = asyncio.Event()
+
+        async def retry():
+            async with self.t.setup_lock:
+                locked.set()
+                await asyncio.sleep(60)
+
+        self.t.ble_retry = asyncio.create_task(retry())
+        await locked.wait()
+        await self.t.calibration.start("trainer")
+        await self.until("faster")
 
     async def test_only_what_can_be_calibrated(self):
         for kind in ("belt", "playLeft", ""):

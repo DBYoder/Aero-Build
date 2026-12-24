@@ -50,7 +50,8 @@ export default function Calibration({ kind, imperial, onClose }) {
     setState(s.calibration);
     setKph(s.raw.trainer?.kph);
   }
-  const fail = (e) => setState({ step: "failed", error: e.message });
+  // The services name the operation first: "Calibrate • Signal lost".
+  const fail = (e) => setState({ step: "failed", error: e.message.split(" • ").at(-1) });
   function begin() {
     setState({ step: "start" });
     work.current = api("calibrate", { kind }).then(show, fail);

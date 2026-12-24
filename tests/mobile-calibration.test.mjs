@@ -69,10 +69,10 @@ test("it says when to stop pedaling if the trainer does not", async () => {
   await connect("trainer", TRAINER);
   await calibrate("trainer");
   await until("faster");
-  t.samples.kph = [35.9, t.clock()];
+  t.samples.kph = [36.8, t.clock()];
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(t.calibration.state.step, "faster");
-  t.samples.kph = [36.2, t.clock()];
+  t.samples.kph = [37.2, t.clock()];
   await until("coast");
 });
 
@@ -156,6 +156,19 @@ test("never during a ride, and a ride goes first", async () => {
   await t.control("rider", 180, { start: true });
   assert.equal(t.calibration.active, false);
   assert.deepEqual([t.owner, frames], ["rider", [[0x13, 2], [8, 1], [0], [7], [5, 180, 0]]]);
+});
+
+test("a sleeping strap does not block it", async () => {
+  await connect("trainer", TRAINER);
+  await t.connect("belt", "strap");
+  phone.link("strap").drop();
+  phone.asleep.add("strap");
+  t.awake.add("strap");
+  void t.maintain();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(t.setup.locked, true);
+  await calibrate("trainer");
+  await until("faster");
 });
 
 test("only what can be calibrated", async () => {
