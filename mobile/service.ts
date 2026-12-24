@@ -59,6 +59,11 @@ export function createService(
       }
       case "bluetooth":
         return pairing(body.fix);
+      case "calibrate":
+        // Without a sensor, it stops what runs.
+        if (body.kind) await trainer.calibration.start(body.kind);
+        else await trainer.calibration.stop();
+        break;
       case "route":
         if (!trainer.owner) await trainer.foreground();
         trainer.configure(body);

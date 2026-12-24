@@ -1,6 +1,7 @@
 // Port of trainer.py: source routing, sensor setup and trainer control with the
 // same safety rules.
 import { Mutex, timedOut, unless, within } from "./async.ts";
+import { Calibration } from "./calibration.ts";
 import { PhoneBusy, Refusal } from "./errors.ts";
 import { Controllers, connectPlay, isPlay, pairControllers } from "./inputs.ts";
 import {
@@ -94,6 +95,9 @@ export interface AntLink {
   readonly release: Uint8Array;
   /** Send an FE-C target and wait until the trainer confirms it. */
   send(mode: string, value: number): Promise<void>;
+  /** Ask for a calibration with page 1. `pages` gets the answers. */
+  calibrate(request: number): Promise<void>;
+  pages: ((page: Uint8Array) => void) | null;
   requestPage(page: number): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -166,7 +170,7 @@ export class Trainer {
   setup = new Mutex();
   /** The reconnect in progress. */
   retry: { stop: AbortController; done: Promise<unknown> } | null = null;
-  pending: ((code: number) => void) | null = null;
+  pending: ((answer: Uint8Array) => void) | null = null;
   op = 0;
   target: number | null = null;
   owner: string | null = null;
@@ -201,6 +205,7 @@ export class Trainer {
   waitingSince: Record<string, number> = {};
   sent: number | null = null;
   pads = new Controllers();
+  calibration = new Calibration(this);
   /** Releases the trainer if this code stops running (RideGuard.java). */
   guard: { hold(address: string, message?: Uint8Array): void; letGo(): void } = {
     hold() {},
@@ -360,6 +365,7 @@ export class Trainer {
       owner: Boolean(this.owner),
       ant: this.ant?.present ?? false,
       antError: this.ant?.error ?? "",
+      calibration: this.calibration.state,
       controllers: this.pads.names,
       inputError: this.pads.error,
       alert: this.releaseUnconfirmed
@@ -422,7 +428,7 @@ export class Trainer {
     if (this.pending && data.length >= 3 && data[0] === 128 && data[1] === this.op) {
       const resolve = this.pending;
       this.pending = null;
-      resolve(data[2]);
+      resolve(data.slice(2));
     }
   }
 
@@ -560,7 +566,10 @@ export class Trainer {
 
   async connect(kind: string, address: string, auto = false, stop = new AbortController()) {
     if (!ROLE_KINDS.includes(kind)) throw new Refusal("Select a sensor role");
-    if (!auto && !this.owner) await this.foreground();
+    if (!auto && !this.owner) {
+      await this.calibration.stop();
+      await this.foreground();
+    }
     const riding = this.owner !== null || this.lock.locked;
     if (this.setup.locked || (riding && !(auto && this.optional(kind))))
       throw new Refusal("Wait for pause or connection to finish");
@@ -694,7 +703,7 @@ export class Trainer {
     if (this.ant) await this.ant.maintain(this.owner !== null || this.lock.locked);
     const now = this.clock();
     for (const [kind, address] of Object.entries(this.wanted)) {
-      if (this.setup.locked) return;
+      if (this.setup.locked || this.calibration.active) return;
       if ((this.owner || this.lock.locked) && !this.optional(kind)) continue;
       const link = this.clients[kind];
       if (link?.isConnected) {
@@ -743,18 +752,20 @@ export class Trainer {
     }
   }
 
-  async command(op: number, data: Uint8Array) {
+  /** Resolves with what follows the result in the trainer's answer. */
+  async command(op: number, data: Uint8Array): Promise<Uint8Array> {
     const link = this.clients.trainer;
     if (!link || isAnt(link))
       throw new Refusal("Trainer signal missing. Check Connections.");
     this.op = op;
-    const acknowledged = new Promise<number>((resolve) => (this.pending = resolve));
-    const result = await within(
+    const acknowledged = new Promise<Uint8Array>((resolve) => (this.pending = resolve));
+    const [result, ...values] = await within(
       3000,
       link.write(CONTROL, data).then(() => acknowledged),
     ).finally(() => (this.pending = null));
     if (result !== 1)
       throw new Refusal(`Trainer rejected command ${op} (result ${result})`);
+    return Uint8Array.from(values);
   }
 
   async stop({ pause = false } = {}) {
@@ -832,6 +843,12 @@ export class Trainer {
     if (this.route.mode !== "free") required.add("trainer");
     if (watts !== null && [...required].some((k) => this.connecting.has(k)))
       throw new Refusal("Wait for sensor setup to finish");
+    if (start === true && this.calibration.active) {
+      // Pedaling for a spin down must not start the ride.
+      if (motion !== undefined && motion !== null)
+        throw new Refusal("Finish the calibration first");
+      await this.calibration.stop();
+    }
     return this.lock.run(async () => {
       if (this.owner && this.owner !== owner)
         throw new Refusal("Another session controls the trainer");

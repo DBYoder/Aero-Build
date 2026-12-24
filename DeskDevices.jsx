@@ -1,6 +1,7 @@
 // The desktop's sensors and trainer. Quick settings shows the same during a ride.
 import React, { useState } from "react";
 import { ChevronDown, Gamepad2, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import Calibration, { calibrates } from "./Calibration.jsx";
 import { Head, Item, Popover } from "./Desk.jsx";
 import { modes, notes, readiness, roleNames, signalLabel, sourceChoices, telemetry } from "./Devices.jsx";
 import { Choice, Field } from "./Menu.jsx";
@@ -143,6 +144,7 @@ function state(s, kind) {
 function Sensors({ hw, imperial, finding, stop }) {
   const { state: s, busy, found } = hw;
   const [all, setAll] = useState(false);
+  const [calibrating, setCalibrating] = useState("");
   const r = s.route;
   const wanted = Object.entries(s.wanted);
   const nearby = Object.entries(found)
@@ -228,14 +230,27 @@ function Sensors({ hw, imperial, finding, stop }) {
                 )}
                 <Popover name={"Options for " + roleNames[kind]} label="" icon={<MoreHorizontal size={18} />} disabled={!!busy}>
                   {(close) => (
-                    <Item
-                      label="Disconnect"
-                      note="Aero forgets it"
-                      onClick={() => {
-                        close();
-                        hw.connect(kind, "");
-                      }}
-                    />
+                    <>
+                      {calibrates(kind) && (
+                        <Item
+                          label={calibrates(kind)}
+                          note={s.devices[kind] ? "Takes a minute" : "Connect it first"}
+                          disabled={!s.devices[kind]}
+                          onClick={() => {
+                            close();
+                            setCalibrating(kind);
+                          }}
+                        />
+                      )}
+                      <Item
+                        label="Disconnect"
+                        note="Aero forgets it"
+                        onClick={() => {
+                          close();
+                          hw.connect(kind, "");
+                        }}
+                      />
+                    </>
                   )}
                 </Popover>
               </li>
@@ -243,6 +258,7 @@ function Sensors({ hw, imperial, finding, stop }) {
           })}
         </ul>
       </section>
+      {calibrating && <Calibration kind={calibrating} imperial={imperial} onClose={() => setCalibrating("")} />}
     </>
   );
 }

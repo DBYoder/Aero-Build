@@ -131,6 +131,7 @@ async def api(req):
     if op not in {
         "scan",
         "control",
+        "calibrate",
         "connect",
         "connect-zwift",
         "route",
@@ -224,6 +225,12 @@ async def api(req):
         elif op == "connect-zwift":
             linked = await trainer.auto_link_zwift()
             return web.json_response({**state(), "linked": linked})
+        elif op == "calibrate":
+            # Without a sensor, it stops what runs.
+            if body.get("kind"):
+                await trainer.calibration.start(body["kind"])
+            else:
+                await trainer.calibration.stop()
         elif op == "route":
             trainer.configure(body)
         elif op == "control":
@@ -396,6 +403,7 @@ async def lifecycle(app):
     await phones.stop()
     await account.stop()
     await trainer.listen(False)
+    await trainer.calibration.stop()
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)

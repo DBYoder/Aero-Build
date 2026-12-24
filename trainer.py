@@ -11,6 +11,7 @@ from bleak.exc import BleakBluetoothNotAvailableError, BleakError
 from bleak.uuids import normalize_uuid_16
 
 from ant import AntLink, Radio
+from calibration import Calibration
 from diagnostics import elapsed, health, report
 from inputs import ZWIFT_COMPANY_ID, ZWIFT_DEVICE_IDS, Controllers, connect_play
 from sensors import (
@@ -125,6 +126,7 @@ class Trainer:
         self.match = PowerMatch()
         self.pads = Controllers()
         self.radio = Radio()
+        self.calibration = Calibration(self)
         self.alert = ""
         self.release_unconfirmed = False
         self.errors = {}
@@ -456,6 +458,7 @@ class Trainer:
             owner=bool(self.owner),
             ant=self.radio.present,
             antError=self.radio.error,
+            calibration=self.calibration.state,
             controllers=self.pads.names,
             inputError=self.pads.error,
             alert=(
@@ -538,7 +541,7 @@ class Trainer:
             and len(data) >= 3
             and data[:2] == bytes([128, self.op])
         ):
-            self.pending.set_result(data[2])
+            self.pending.set_result(bytes(data[2:]))
 
     def lost(self, kind, client):
         if self.clients.get(kind) is not client:
@@ -648,6 +651,7 @@ class Trainer:
         if kind not in KINDS:
             raise ValueError("Select a sensor role")
         if not auto and not self.owner:
+            await self.calibration.stop()
             await self.foreground()
         if self.owner or self.lock.locked() or self.setup_lock.locked():
             raise ValueError("Wait for pause or connection to finish")
@@ -875,10 +879,11 @@ class Trainer:
             await self.clients["trainer"].write_gatt_char(
                 CONTROL, bytes([op]) + payload, response=True
             )
-            result = await self.pending
+            result, *values = await self.pending
         report("ble-response", opcode=op, code=result)
         if result != 1:
             raise ValueError(f"Trainer rejected command {op} (result {result})")
+        return bytes(values)
 
     async def stop(self, *, pause=False):
         if self.owner:
@@ -957,6 +962,11 @@ class Trainer:
             required.add("trainer")
         if required.intersection(self.connecting) and watts is not None:
             raise ValueError("Wait for sensor setup to finish")
+        if start is True and self.calibration.active:
+            # Pedaling for a spin down must not start the ride.
+            if motion is not None:
+                raise ValueError("Finish the calibration first")
+            await self.calibration.stop()
         if start is True and self.live_scan:
             self.live_scan.cancel()
         async with self.lock:
@@ -1095,7 +1105,12 @@ class Trainer:
 
     async def maintain_links(self):
         now = time.monotonic()
-        if self.owner or self.lock.locked() or self.setup_lock.locked():
+        if (
+            self.owner
+            or self.lock.locked()
+            or self.setup_lock.locked()
+            or self.calibration.active
+        ):
             return
         for kind, address in list(self.wanted.items()):
             if self.owner or self.lock.locked() or self.setup_lock.locked():

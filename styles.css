@@ -1011,7 +1011,7 @@ html[data-android] button.menu-row:not(:disabled):active {
 .menu-pick:focus-within .menu-label {
   text-decoration: underline;
 }
-.menu-row > .menu-danger {
+.menu-row .menu-danger {
   background: #fda4af1f;
   color: #fda4af;
 }
@@ -1892,4 +1892,43 @@ html[data-android] .welcome-page {
   font-weight: 600;
   white-space: nowrap;
   transform: translateY(-50%);
+}
+
+/* The readings get a line of their own where the buttons leave them little room. */
+.sensor-more {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.sensor-more > .menu-text {
+  flex: 1 1 200px;
+}
+.sensor-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* Spin down and zero offset: one thing to do, readable from the saddle */
+.calibration {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-height: 120px;
+  padding: 0 16px;
+  text-align: center;
+  text-wrap: balance;
+}
+.calibration b {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.calibration span {
+  color: #94a3b8;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.calibration:is([data-step="coast"], [data-step="done"]) b {
+  color: #6ee7b7;
+}
+.calibration[data-step="failed"] b {
+  font-size: 19px;
 }

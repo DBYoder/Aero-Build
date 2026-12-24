@@ -289,7 +289,12 @@ export function Dialog({ label, onClose, children }) {
     panel.current.focus({ preventScroll: true });
     if (!onClose) return;
     // An open list of a menu in here takes the key first.
-    const key = (e) => e.key === "Escape" && !e.target.matches?.("option") && close.current();
+    const key = (e) => {
+      if (e.key !== "Escape" || e.target.matches?.("option")) return;
+      // Quick settings below this stay open.
+      e.preventDefault();
+      close.current();
+    };
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);

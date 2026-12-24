@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-r
 import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
 import { RideDialog } from "./DeskDialogs.jsx";
 import { ZONES } from "./IntervalProfileChart";
+import { PowerChart } from "./PowerChart.jsx";
 import { aboutOf, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";

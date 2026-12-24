@@ -47,6 +47,7 @@ Aero as an Android app. It runs the React UI in a Capacitor app, with a TypeScri
 | `finder.ts` | The live scan and the remembered sensors. |
 | `pairing.ts`, `../Pairing.jsx` | Permission and Bluetooth help. |
 | `ant.ts`, `ant-stick.ts`, `ant-data.ts`, `manufacturers.ts` | Ports of `ant.py` and the parts of openant it uses. |
+| `calibration.ts` | Spin down of a trainer and zero offset of a power meter, as in `calibration.py`. |
 | `ant-usb.ts`, `AntUsbPlugin.java`, `AntStick.java` | The USB port for an ANT+ stick. |
 | `inputs.ts`, `pads.ts`, `gamepads.ts` | Zwift controllers and gamepads, from `inputs.py`, and what their buttons do. |
 | `RideService.java`, `RideGuard.java` | The ride notification, the clock behind other apps, and the guard that releases the trainer. |
@@ -119,16 +120,17 @@ Use one phone, one trainer and one power meter. Record:
 1. **Scan and assign.** Open **Devices**, scan, and connect the trainer, meter and heart rate strap. Check that the live readings and source names are right. Close and reopen the app, wake each sensor, and check that all return without a tap.
 2. **ERG.** Ride Trainer Check 15 in ERG with trainer power. Does each change settle, and does pause release the trainer?
 3. **Meter power.** Repeat with the meter selected for power, then with PowerMatch. Compare with the desktop's A/B/C runs in [docs/sensor-tests.md](../docs/sensor-tests.md).
-4. **Reconnect.** Turn the meter off for 10 seconds mid-ride, then back on. The ride should pause, and the meter should reconnect.
-5. **Leave the app.** Switch to another app for five minutes, then turn the screen off for five more. The intervals should go on both times, and the recording should have no gap.
-6. **Recording.** Check that the ride appears in the ride history. Share the FIT file to Garmin Connect or Strava.
-7. **Backup.** Back up, and restore on a second phone.
-8. **Sync.** Pair with your computer over Wi-Fi and sync. Check that each side shows the other's rides.
-9. **Controllers.** Connect a Zwift controller and a gamepad. Try the menus and a ride.
-10. **ANT+,** if you have a stick:
+4. **Calibrate.** Pause, then try **Spin down** on the trainer and **Calibrate** on the meter. Compare the zero offset with the maker's app.
+5. **Reconnect.** Turn the meter off for 10 seconds mid-ride, then back on. The ride should pause, and the meter should reconnect.
+6. **Leave the app.** Switch to another app for five minutes, then turn the screen off for five more. The intervals should go on both times, and the recording should have no gap.
+7. **Recording.** Check that the ride appears in the ride history. Share the FIT file to Garmin Connect or Strava.
+8. **Backup.** Back up, and restore on a second phone.
+9. **Sync.** Pair with your computer over Wi-Fi and sync. Check that each side shows the other's rides.
+10. **Controllers.** Connect a Zwift controller and a gamepad. Try the menus and a ride.
+11. **ANT+,** if you have a stick:
     - Open **Devices** without the stick, then plug it in and allow access.
     - Scan, and connect a trainer, power meter and strap.
-    - Try ERG, grade, resistance and PowerMatch.
+    - Try ERG, grade, resistance, PowerMatch, spin down and calibration.
     - Pull the stick out at low power. The ride should pause. Plug it back in, and check that the sensors return.
     - Plug it in during a Bluetooth ride. The ride should go on.
     - Let the sensors sleep, then wake them.

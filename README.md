@@ -27,6 +27,7 @@ Bluetooth devices remain selectable after repeated scans. Manual connections tak
 ## Linux beta 0.4.6
 
 - Open **Devices** or press **Q → Sensors** during a ride. Quick settings pauses the workout. Wake your sensors, select **Add a sensor** for Bluetooth or ANT+, and connect each device once. A Bluetooth scan goes on for two minutes, or until you stop it, and you can connect devices while it runs. Its results stay for another minute. Aero remembers connected sensors and reconnects them the next time it starts. Open **Choose sources** to check which device reports each live value. Only Automatic can fall back to another device.
+- To calibrate, connect the sensor and open **…** next to it in **Devices**. **Spin down** is for a trainer: ride for 10 minutes first, then follow the steps. **Calibrate** sets the zero offset of a power meter. Some trainers only allow a spin down in the maker's app, and some never need one.
 - For a KICKR and a separate crank meter, assign the KICKR as Trainer and the crank as Power meter. Choose Power meter under Cadence. ERG lets you choose which power to record. PowerMatch uses meter power and adjusts resistance only after a stable comparison. Leave the head unit in recording mode with ANT+ where supported.
 - Find **Trainer Check** under **Library → More → Source → Trainer tests**. The three original 15, 30 and 45 minute rides are included offline. See the [sensor test guide](docs/sensor-tests.md) for the comparison protocol, source references and remaining hardware checks.
 
