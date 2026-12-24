@@ -47,10 +47,10 @@ test("Only rides that count for the week help the crew", () => {
 });
 
 test("Rides from before the crew count for the person of their workout", () => {
-  const old = { "ride-a": { at: START, crystal: 23 }, "ride-b": { at: START, crystal: 23 }, "ride-gone": { at: START, crystal: 23 } };
-  const logs = [{ id: "a", workoutId: "hard" }, { id: "b", workoutId: "easy" }];
+  const old = { "ride-a": { at: START, crystal: 23 }, "ride-b": { at: START, crystal: 23 }, "ride-gone": { at: START, crystal: 23 }, "ride-kind": { at: START, crystal: 23 }, "ride-ramp": { at: START, crystal: 23 } };
+  const logs = [{ id: "a", workoutId: "hard" }, { id: "b", workoutId: "easy" }, { id: "kind", workoutId: "deleted", kind: "threshold" }, { id: "ramp", workoutId: "deleted", rampMapWatts: 300 }];
   const people = crew(old, logs, (id) => ({ hard: { zone: 5 }, easy: { zone: 1 } })[id]);
-  assert.deepEqual(people.filter((member) => member.rides).map((member) => [member.id, member.rides]), [["juno", 1], ["ines", 1], ["amara", 1]]);
+  assert.deepEqual(people.filter((member) => member.rides).map((member) => [member.id, member.rides]), [["juno", 1], ["ines", 1], ["mika", 1], ["amara", 1], ["kit", 1]]);
 });
 
 test("A ride saves whose it is, and only when it counts", () => {

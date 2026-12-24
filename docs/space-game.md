@@ -95,7 +95,7 @@ Six people, one for each kind of riding. The first finished ride of their kind b
 - **Every planned ride helps exactly one of them**, an easy one as much as a hard one. Rides beyond the plan help nobody. That's the rule for crystal, so a ride that paid some counts here.
 - The ranks come after 1, 5, 12, 25, 45, 75 and 120 rides. Each one has its own suit and its own line of story. Somebody whose rides come every week needs about two years for all of them.
 - **They pay nothing.** A plan for long rides has hardly any sprints, and nobody should swap a ride for a reward.
-- `space/crew.mjs` has the people and the rule. A ride saves whose it is, as `crew` in its entry. For rides from before the crew, their workout tells.
+- `space/crew.mjs` has the people and the rule. A ride saves whose it is, as `crew` in its entry. For rides from before the crew, their log tells.
 - `space/art/crew.py` draws them, 72 by 72 pixels each, into `crew.png`: a row for each person and a column for each rank. The first column is an outline, for somebody who isn't aboard yet.
 - Rides save a place in the list, so a new person goes at the end.
 

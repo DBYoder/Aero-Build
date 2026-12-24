@@ -124,24 +124,21 @@ export const CREW = [
   },
 ];
 
-const RAMP = CREW.findIndex((member) => member.kinds.includes("ramp"));
-const ALONE = CREW.findIndex((member) => member.kinds.includes("endurance"));
+const place = (kind) => CREW.findIndex((member) => member.kinds.includes(kind));
 /** Whose ride it is, as a place in CREW. A ride without a workout is an endurance ride. */
-export function seat(workout) {
-  if (!workout) return ALONE;
-  if (workout.isRampTest) return RAMP;
-  const kind = kindOf(workout);
-  return CREW.findIndex((member) => member.kinds.includes(kind));
-}
+export const seat = (workout) => place(workout ? (workout.isRampTest ? "ramp" : kindOf(workout)) : "endurance");
+/** The same for a ride from before the crew, from its log or else its workout. */
+const oldSeat = (log, workoutOf) =>
+  log?.rampMapWatts ? place("ramp") : log?.kind ? place(log.kind) : seat(workoutOf(log?.workoutId));
 
 /** Everyone, with their number of `rides`, the `steps` that they took so far (one for each
  * rank, the latest one last), and how many rides are `left` to the `next` rank. A ride has
- * saved whose it is. For one from before the crew, its log and its workout tell. */
+ * saved whose it is, or else its log tells. */
 export function crew(book, logs, workoutOf) {
   const times = CREW.map(() => []);
   const byId = new Map(logs.map((log) => ["ride-" + log.id, log]));
   for (const [id, ride] of Object.entries(book))
-    if (id.startsWith("ride-") && ride.crystal) times[ride.crew ?? seat(workoutOf(byId.get(id)?.workoutId))]?.push(ride.at);
+    if (id.startsWith("ride-") && ride.crystal) times[ride.crew ?? oldSeat(byId.get(id), workoutOf)]?.push(ride.at);
   return CREW.map((member, i) => {
     const rides = times[i].sort((a, b) => a - b);
     const steps = RANKS.filter(([, from]) => rides.length >= from).map(([name, from], r) => ({ name, at: rides[from - 1], story: member.story[r] }));
