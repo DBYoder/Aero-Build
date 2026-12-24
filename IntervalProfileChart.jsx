@@ -160,7 +160,7 @@ export const IntervalProfileChart = ({
   // Compute de-overlapped right-axis wattage labels (actual interval wattages + FTP)
   const rightAxisLabels = useMemo(() => {
     const uniqueWatts = Array.from(
-      new Set(enrichedBlocks.map((b) => b.watts)),
+      new Set(enrichedBlocks.filter((b) => !b.free).map((b) => b.watts)),
     ).sort((a, b) => b - a);
     const items = [
       {
@@ -290,6 +290,7 @@ export const IntervalProfileChart = ({
 
           {/* Interval Bars */}
           {enrichedBlocks.map((b) => {
+            if (b.free) return null; // Nothing planned
             const hPx = Math.max(4, (b.watts / maxWatts) * plotH);
             const yPx = plotH - hPx;
             const xPx = (b.xPct / 100) * plotW;

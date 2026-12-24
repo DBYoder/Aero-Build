@@ -146,7 +146,7 @@ export default function DeskToday({
               {w || name ? (
                 <>
                   <span title={w ? w.name : name}>{w ? title(w) : name}</span>
-                  <small>{span(minutes)}</small>
+                  {minutes != null && <small>{span(minutes)}</small>}
                 </>
               ) : (
                 <span className="sub">{hasPlan ? "Rest" : "–"}</span>

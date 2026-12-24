@@ -14,7 +14,8 @@ async function rideOf(log, library) {
   return { log, workout: workout ?? ride?.workout, samples: ride?.samples };
 }
 
-/** Levels that follow older rules are counted again, once, from every ride. */
+/** Levels that follow older rules are counted again, once, from every ride. Returns
+ * whether that is still to be done. */
 export function useLevels({ ready, logs, library, profile, setProfile }) {
   const { on, loaded } = useAccount();
   const due = ready && (!on || loaded) && logs.length > 0 && !!profile.progressionLevels && profile.levelRules !== LEVEL_RULES;
@@ -34,4 +35,5 @@ export function useLevels({ ready, logs, library, profile, setProfile }) {
       current = false;
     };
   }, [due, logs, library]);
+  return due;
 }

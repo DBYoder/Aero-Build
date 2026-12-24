@@ -70,8 +70,26 @@ const within = (level) => +Math.max(1, Math.min(10, level)).toFixed(1);
 const steady = (kind, minutes, intensity) =>
   kind === "recovery" ? 1 + Math.min(2.5, minutes / 30) : 1.2 + minutes / 25 + Math.max(0, (intensity - 0.6) * 10);
 
+/** Where the intervals are in some blocks ({ seconds, pct }), as [first second, number of
+ * seconds]. Blocks of work that follow each other are one. */
+export function workRuns(blocks, floor) {
+  const found = [];
+  let [at, open] = [0, null];
+  for (const block of blocks) {
+    if (block.pct < floor - 0.4) open = null;
+    else if (open) open[1] += block.seconds;
+    else found.push((open = [at, block.seconds]));
+    at += block.seconds;
+  }
+  // A few hard seconds in the warm-up aren't one of the intervals.
+  const usual = found.reduce((sum, [, time]) => sum + time * time, 0) / found.reduce((sum, [, time]) => sum + time, 0);
+  return found.filter(([, time]) => time >= usual * 0.25);
+}
+
+/** The level of some work, as rows for effortOf(). */
+export const levelFrom = (rows, kind) => levelOfEffort(effortOf(rows), kind);
 /** Many very short intervals are still hard work, although a plan prefers longer ones. */
-function levelFrom(effort, kind) {
+function levelOfEffort(effort, kind) {
   const minutes = Math.max(effort.minutes, PROGRESS[kind].minutes[0]);
   return effort.work ? within(difficulty({ ...effort, minutes }, kind)) : 1;
 }
@@ -80,7 +98,7 @@ function levelFrom(effort, kind) {
 export function levelOf(w) {
   const kind = kindOf(w);
   if (!PROGRESS[kind]) return within(steady(kind, w.durationSec / 60, w.ifVal));
-  return levelFrom(intervalEffort(w, kind), kind);
+  return levelOfEffort(intervalEffort(w, kind), kind);
 }
 
 /** The level that a rider did, from the seconds of the ride: less for work that was left
@@ -132,11 +150,12 @@ function guessedEffort({ seconds, minIntensityPct: least = 100 }, w, kind) {
 export function riddenLevel(log, w, samples) {
   const kind = kindOf(w);
   const ftp = log.ftp;
+  if (log.outside && Number.isFinite(log.level)) return log.level; // From outside.mjs
   if (!PROGRESS[kind]) return within(steady(kind, log.seconds / 60, Math.min(w.ifVal, log.ifVal ?? w.ifVal)));
   // Rides from before 0.4.8 have no targets.
   const known = ftp > 0 && samples?.length && samples.every((row) => row[5] > 0 && row[6] > 0);
   const effort = known ? riddenEffort(samples, ftp, kind) : guessedEffort(log, w, kind);
-  return levelFrom(effort, kind);
+  return levelOfEffort(effort, kind);
 }
 
 /** How a ride of its kind should not feel (RPE): so easy that the rider can do more, and
@@ -155,7 +174,8 @@ export function levelAfter(level, log, w, { samples, tired, did = riddenLevel(lo
   if (kind === "recovery") return { level, tooHard: false };
   const rpe = Number(log.rpe) || 6;
   const limit = FEELS[kind]?.[1] ?? LIMIT;
-  const excused = tired || EXCUSES.includes(log.failureCauseCode || "");
+  // On the road, less power may only be the road.
+  const excused = tired || !!log.outside || EXCUSES.includes(log.failureCauseCode || "");
   // Less than planned, because it was too hard. Leaving early may have other reasons.
   const early = log.seconds < w.durationSec * 0.9;
   const struggled = !early || (log.minIntensityPct ?? 100) <= 97 || log.ergBailoutCount > 0;

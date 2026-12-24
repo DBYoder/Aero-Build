@@ -21,9 +21,11 @@ export function RideReview({ ride, height = 110, table, other = null }) {
       {text && <p className="review-text">{text}</p>}
       <IntervalProfileChart intervals={chart} line={line} ftp={ride.ftp} height={height} mode="compact" />
       <p className="review-key">
-        <span>
-          <i /> Planned
-        </span>
+        {chart.some((block) => !block.free) && (
+          <span>
+            <i /> Planned
+          </span>
+        )}
         <span>
           <i /> Ridden
         </span>

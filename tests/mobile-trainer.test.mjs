@@ -462,7 +462,7 @@ describe("service", () => {
       service.call("control", { owner: "x", watts: 200 }),
       /^Error: Control • Ride paused\. Press Play to resume\.$/,
     );
-    const elsewhere = ["athlete", "wellness", "activities", "upload"];
+    const elsewhere = ["athlete", "wellness", "activities", "streams", "upload"];
     for (const op of [...elsewhere, "import-files", "coach"])
       assert.deepEqual(await service.call(op, { key: "k" }), {
         network: [op, { key: "k" }],

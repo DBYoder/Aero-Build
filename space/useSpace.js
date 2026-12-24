@@ -48,7 +48,7 @@ export function useSpace({ ready, logs, plans, planMeta, today, ftp, onArrival }
     for (const log of latest.current.logs) {
       if (log.dateLabel < from || setting("space")["ride-" + log.id]) continue;
       const ride = await recordings("get", log.id).catch(() => null);
-      const work = ride?.samples?.length
+      const work = ride?.samples?.length && !(log.outside && log.avgWatts == null)
         ? rideWork(ride.samples, log.ftp || latest.current.ftp, ride.workout)
         : { fuel: log.seconds / 30, alloy: 0 };
       rides.push(toRide(log, ride?.workout, work));

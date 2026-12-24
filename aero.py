@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import os
+import re
 import secrets
 import sys
 import threading
@@ -28,6 +29,8 @@ PORT = int(os.environ.get("AERO_PORT", "18732"))
 HOST = f"127.0.0.1:{PORT}"
 URL = "http://" + HOST
 ICU = "https://intervals.icu/api/v1/athlete/0"
+# The seconds of a ride: what to ask for
+STREAMS = ("time", "watts", "heartrate", "cadence", "velocity_smooth")
 trainer = Trainer()
 phones = PhoneSync(riding=lambda: trainer.owner is not None)
 account = Account()
@@ -139,6 +142,7 @@ async def api(req):
         "wellness",
         "upload",
         "activities",
+        "streams",
         "import-files",
         "sync",
         "account",
@@ -227,7 +231,7 @@ async def api(req):
                 body["owner"], body["watts"], start=body.get("start") is True, motion=body.get("motion")
             )
             return web.json_response({**state(), "powerFrame": frame})
-        elif op in ("athlete", "wellness", "upload", "activities"):
+        elif op in ("athlete", "wellness", "upload", "activities", "streams"):
             key = body["key"].strip()
             if not key:
                 raise ValueError("Enter your Intervals.icu API key")
@@ -259,10 +263,31 @@ async def api(req):
                                 "seconds": row.get("moving_time"),
                                 "rpe": row.get("icu_rpe"),
                                 "intensity": row.get("icu_intensity"),
+                                "type": row.get("type"),
+                                "source": row.get("source"),
                             }
                             for row in recent
                             if row.get("start_date_local")
                         ]
+                    )
+                if op == "streams":
+                    ride = str(body["id"])
+                    if not re.fullmatch(r"[\w-]{1,40}", ride, re.ASCII):
+                        raise ValueError("Unknown ride")
+                    rows = await fetch(
+                        session,
+                        "GET",
+                        f"{ICU.removesuffix('/athlete/0')}/activity/{ride}/streams.json",
+                        headers=headers,
+                        params={"types": ",".join(STREAMS)},
+                    )
+                    return web.json_response(
+                        {
+                            row["type"]: row["data"]
+                            for row in (rows if isinstance(rows, list) else [])
+                            if row.get("type") in STREAMS
+                            and isinstance(row.get("data"), list)
+                        }
                     )
                 if op == "wellness":
                     day = date.fromisoformat(body["day"])

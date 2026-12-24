@@ -1398,6 +1398,21 @@
   .desk .split:has(.month) .details:has(> .bars) > .line {
     grid-row: 3;
   }
+  /* What was ridden on the left, the plan on the right. */
+  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) {
+    grid-auto-flow: dense;
+  }
+  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) > * {
+    grid-area: auto / 2;
+  }
+  .desk .split:has(.month) .details:has(> .bars):has(> .recorded) > small:first-child {
+    grid-column: 1 / -1;
+  }
+  .desk .split:has(.month) .details:has(> .bars) > .recorded.recorded {
+    grid-area: auto / 1 / span 4;
+    align-content: start;
+    justify-items: start;
+  }
 }
 @media (max-width: 1080px) {
   .desk main {

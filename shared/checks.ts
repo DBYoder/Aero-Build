@@ -94,6 +94,7 @@ const readers: Record<string, (value: any) => unknown> = {
       levelRules: number(0, 1000),
       levelsDay: day, // Of the last ride that counted for the levels
       ftpKept: day, // When the rider last kept their FTP (ftp.mjs)
+      notPlanned: text(2000), // Rides that the rider took off the plan (useOutside.js)
       saved: flag,
       imperial: flag,
       audioCues: flag,

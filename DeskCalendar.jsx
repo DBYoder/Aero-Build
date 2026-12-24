@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, MoreHorizontal, Play } from "lucide-r
 import { Bars, Facts, Head, Item, longDay, Numbers, onDay, Popover, shortDay, span, Tabs, title, useRemembered } from "./Desk.jsx";
 import { RideDialog } from "./DeskDialogs.jsx";
 import { ZONES } from "./IntervalProfileChart";
+import { aboutOf, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { feltText } from "./StartSurvey.jsx";
 import { findWorkout, rideKcal } from "./training.mjs";
@@ -14,7 +15,7 @@ export const weekOf = (key) => Array.from({ length: 7 }, (_, i) => addDaysStr(mo
 const minutes = (seconds) => span(seconds / 60);
 const sum = (list, value) => list.reduce((n, item) => n + (value(item) || 0), 0);
 
-function RideMenu({ ride, busy, uploads, onExport }) {
+function RideMenu({ ride, busy, uploads, onExport, onForget }) {
   const save = (label, format, close) => (
     <Item
       label={label}
@@ -25,6 +26,21 @@ function RideMenu({ ride, busy, uploads, onExport }) {
       }}
     />
   );
+  // The other app has the files.
+  if (ride.outside)
+    return (
+      <Popover name={"More about " + ride.name} label="" icon={<MoreHorizontal size={18} />}>
+        {(close) => (
+          <Item
+            label="Don’t count this ride"
+            onClick={() => {
+              close();
+              onForget(ride);
+            }}
+          />
+        )}
+      </Popover>
+    );
   return (
     <Popover name={"Export " + ride.name} label="" icon={<MoreHorizontal size={18} />} disabled={busy}>
       {(close) => (
@@ -57,7 +73,7 @@ const rideFacts = (r) => [
   [rideKcal(r.avgWatts, r.seconds), "kcal"],
 ];
 
-function DayPanel({ day, today, ftp, menu, onOpen, onStart, onChoose, onMove, onRemove }) {
+function DayPanel({ day, today, ftp, menu, outside, onOpen, onStart, onChoose, onMove, onRemove }) {
   const { key, plan, meta, rides, external } = day;
   const past = key < today;
   return (
@@ -74,6 +90,7 @@ function DayPanel({ day, today, ftp, menu, onOpen, onStart, onChoose, onMove, on
             </h2>
             {menu(r)}
           </div>
+          {r.outside && <small>Intervals.icu · {r.outside}</small>}
           <Numbers rows={rideFacts(r)} />
           <button type="button" className="btn" onClick={() => onOpen(r.id)}>
             Details
@@ -81,11 +98,14 @@ function DayPanel({ day, today, ftp, menu, onOpen, onStart, onChoose, onMove, on
         </div>
       ))}
       {external.map((r) => (
-        <div key={r.id}>
-          <h2>{r.name}</h2>
-          <small>
-            {["Intervals.icu", r.seconds && minutes(r.seconds), r.tss != null && r.tss + " TSS"].filter(Boolean).join(" · ")}
-          </small>
+        <div key={r.id} className="recorded">
+          <h2>{nameOf(r)}</h2>
+          <small>{aboutOf(r).join(" · ")}</small>
+          {r.seconds > 0 && key <= today && plan && !isDone(plan, key, rides) && (
+            <button type="button" className="btn" disabled={outside.busy} onClick={() => outside.count(r, plan)}>
+              Count as {title(plan)}
+            </button>
+          )}
         </div>
       ))}
       {plan && !(rides.length && past) && (
@@ -145,6 +165,7 @@ export default function DeskCalendar({
   onUploadAll,
   openRide,
   setOpenRide,
+  outside,
 }) {
   const [kept, keep] = useRemembered("calendarView", "month");
   const [view, show] = useState(at?.view || kept);
@@ -166,7 +187,7 @@ export default function DeskCalendar({
     show(next);
     keep(next);
   };
-  const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} />;
+  const menu = (ride) => <RideMenu ride={ride} busy={!!sending} uploads={uploads} onExport={exportRide} onForget={outside.forget} />;
   const opened = logs.find((log) => log.id === openRide);
   const [year, month] = selected.split("-").map(Number);
   const first = selected.slice(0, 8) + "01";
@@ -194,7 +215,7 @@ export default function DeskCalendar({
 
   /** What a day shows in the month and in the week. */
   function about({ key, plan, rides, external }) {
-    const name = plan ? title(plan) : rides.length ? title(rides[0]) : external[0]?.name;
+    const name = plan ? title(plan) : rides.length ? title(rides[0]) : external[0] && nameOf(external[0]);
     const done = rides.length > 0 || external.length > 0;
     return {
       name,
@@ -259,9 +280,9 @@ export default function DeskCalendar({
                   <small>
                     {[
                       r.avgWatts != null && r.avgWatts + " W",
-                      "Effort " + r.rpe + "/10",
+                      r.rpe && "Effort " + r.rpe + "/10",
                       feltText(r),
-                      uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
+                      r.outside ? "Intervals.icu · " + r.outside : uploads && (r.uploaded ? "On Intervals.icu" : r.queued && "Upload failed"),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -360,6 +381,7 @@ export default function DeskCalendar({
             today={today}
             ftp={ftp}
             menu={menu}
+            outside={outside}
             onOpen={setOpenRide}
             onStart={onStart}
             onChoose={onChoose}

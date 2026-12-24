@@ -31,6 +31,7 @@ import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
 import { levelsLost } from "./levels.mjs";
 import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
+import { nameOf, sameRide } from "./outside.mjs";
 import { daysAway, keepGoing, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
 import Guide from "./space/Guide.jsx";
 import { useLook } from "./space/on.jsx";
@@ -38,6 +39,7 @@ import Ship, { RideBanked, the } from "./space/Ship.jsx";
 import { weekState } from "./space/rules.mjs";
 import { useSpace } from "./space/useSpace.js";
 import { useLevels } from "./useLevels.js";
+import { useOutside } from "./useOutside.js";
 import {
   LEVEL_RULES,
   addDaysStr,
@@ -418,7 +420,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   }, [hardware.synced, loadSynced]);
   // Nothing changes during a ride, and until it is saved.
   useEffect(() => account.pause(!!activeWorkoutSession || !!rpeSummary), [activeWorkoutSession, rpeSummary]);
-  useLevels({ ready: archiveReady && !activeWorkoutSession && !rpeSummary, logs, library: WORKOUT_LIBRARY, profile, setProfile });
+  const recounting = useLevels({ ready: archiveReady && !activeWorkoutSession && !rpeSummary, logs, library: WORKOUT_LIBRARY, profile, setProfile });
   const [asking, setAsking] = useState(null); // The session that waits for the rider's answer.
   function launch(session) {
     if (!archiveReady) {
@@ -470,12 +472,17 @@ function AeroTrainerApp({ notice, onRestore }) {
   const tiredToday = recentLogs.some((l) => l.dateLabel === today && isTired(l.feeling));
   const { time: timeChip, focus: vibeChip } = selectedChips(pref);
   const [swap, setSwap] = useState(false);
+  // Rides that only another app has. Aero's own come back from Intervals.icu too.
+  const elsewhere = useMemo(
+    () => activities.filter((a) => !logs.some((log) => sameRide(log, a))),
+    [activities, logs],
+  );
   const loadState = useMemo(
     () => ({
-      ...computeLocalLoadState(logs, activities, today, intervalsOn ? wellness : null),
+      ...computeLocalLoadState(logs, elsewhere, today, intervalsOn ? wellness : null),
       ...recoverySigns(intervalsOn ? wellness : null, today),
     }),
-    [logs, activities, today, wellness, intervalsOn],
+    [logs, elsewhere, today, wellness, intervalsOn],
   );
   const trafficLight = useMemo(
     () => evaluateReadiness(loadState, recentLogs, tiredToday),
@@ -487,9 +494,29 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   // Every day with a ride, also with another app.
   const rideDays = useMemo(
-    () => [...logs.map((l) => l.dateLabel), ...activities.map((a) => a.day)].filter((day) => day && day <= today),
-    [logs, activities, today],
+    () => [...logs.map((l) => l.dateLabel), ...elsewhere.map((a) => a.day)].filter((day) => day && day <= today),
+    [logs, elsewhere, today],
   );
+  const findPlanned = useCallback((id) => findWorkout(CALENDAR_LIBRARY, id), [CALENDAR_LIBRARY]);
+  const outside = useOutside({
+    ready: archiveReady && !recounting && !activeWorkoutSession && !rpeSummary,
+    apiKey: intervalsApiKey,
+    activities, logs, plans, rideDays, today, setProfile,
+    find: findPlanned,
+    onRides(news) {
+      setLogs((old) =>
+        [...news.map(({ log }) => log), ...old.filter((l) => !news.some(({ log }) => log.id === l.id))].sort((a, b) => b.start - a.start),
+      );
+      const [{ log, note }] = news;
+      showToast(
+        news.length > 1
+          ? news.length + " rides from Intervals.icu count for your plan"
+          : [`${log.outside} counts as ${title(log)}`, note].filter(Boolean).join(" • "),
+      );
+    },
+    onForget: (log) => setLogs((old) => old.filter((l) => l.id !== log.id)),
+    onError: showToast,
+  });
   const lost = useMemo(() => levelsLost(rideDays, profile.levelsDay, today), [rideDays, profile, today]);
   const levels = useMemo(() => riderLevels(profile, { lost }), [profile, lost]);
   const planReady = archiveReady && catalog.length > 0;
@@ -597,11 +624,20 @@ function AeroTrainerApp({ notice, onRestore }) {
   useEffect(() => {
     if (intervalsOn && intervalsApiKey && provider.saved) void sync(false);
   }, [intervalsOn]);
+  // A ride outside ends while Aero waits in the background.
+  const synced = useRef(0);
+  useEffect(() => {
+    if (!intervalsApiKey || !provider.saved || activeWorkoutSession) return;
+    const look = () => document.visibilityState === "visible" && Date.now() - synced.current > 15 * 60000 && void sync(false);
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  });
   const refused = useRef(""); // Why the last profile refresh failed.
   async function sync(includeProfile) {
     if (syncRequest.current) return;
     const req = new AbortController();
     syncRequest.current = req;
+    synced.current = Date.now();
     setSyncing(true);
     setSyncMessage("");
     const [daily, past, athlete] = await Promise.allSettled([
@@ -664,7 +700,7 @@ function AeroTrainerApp({ notice, onRestore }) {
   const findWorkouts = (query, ignoreReadiness) =>
     recommend(WORKOUT_LIBRARY, query, loadState, [
       ...recentLogs,
-      ...activities.map((a) => ({
+      ...elsewhere.map((a) => ({
         start: Date.parse(a.start),
         rpe: a.rpe,
         ifVal: a.intensity == null ? 0 : a.intensity / 100,
@@ -675,7 +711,7 @@ function AeroTrainerApp({ notice, onRestore }) {
     });
   const coachRec = useMemo(
     () => findWorkouts(pref, override?.pref === pref && override.loadState === loadState),
-    [WORKOUT_LIBRARY, pref, loadState, recentLogs, activities, override, profile],
+    [WORKOUT_LIBRARY, pref, loadState, recentLogs, elsewhere, override, profile],
   );
   const primaryWorkout = WORKOUT_LIBRARY.find(
     (w) => w.id === ((swap && coachRec.backupId) || coachRec.primaryId),
@@ -1167,12 +1203,12 @@ function AeroTrainerApp({ notice, onRestore }) {
       onPlex: (autoOpen) => hw.configure({ autoOpen }),
       week: weekOf(today).map((key) => {
         const w = find(plans[key]);
-        const ride = logs.find((l) => l.dateLabel === key) || activities.find((a) => a.day === key);
+        const ride = logs.find((l) => l.dateLabel === key) || elsewhere.find((a) => a.day === key);
         return {
           key,
           workout: w,
-          name: ride && title(ride),
-          minutes: w ? w.durationMin : (ride?.seconds || 0) / 60,
+          name: ride && title({ ...ride, name: nameOf(ride) }),
+          minutes: w ? w.durationMin : ride?.seconds > 0 ? ride.seconds / 60 : null,
           done: !!ride,
         };
       }),
@@ -1498,7 +1534,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               plans={plans}
               planMeta={planMeta}
               logs={logs}
-              activities={activities}
+              activities={elsewhere}
+              outside={outside}
               library={CALENDAR_LIBRARY}
               fitness={fitness}
               onStart={(workout) => launch({ workout, scale: 100 })}
@@ -1756,7 +1793,8 @@ function AeroTrainerApp({ notice, onRestore }) {
               hasPlan={!!planMeta}
               onPlan={() => setActiveTab("planner")}
               logs={logs}
-              activities={activities}
+              activities={elsewhere}
+              outside={outside}
               library={CALENDAR_LIBRARY}
               ftp={profile.ftp}
               launch={launch}
@@ -1814,6 +1852,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               sending={sending}
               exportRide={exportRide}
               onProgress={() => openTab("progress")}
+              onForget={outside.forget}
               openRide={openRide}
               setOpenRide={setOpenRide}
             />

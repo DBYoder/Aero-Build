@@ -1180,6 +1180,44 @@ try {
   assert.equal(await b(/^Upload \d/).count(), 0);
   await click("Month");
   assert.match(await w.locator(`[data-day="${day}"]`).innerText(), /Aerobic Flush/);
+  // A ride outside is the planned one of its day, until the rider says that it isn't.
+  const { yesterday, plan, ftp } = await w.evaluate(async (day) => {
+    const at = new Date(day + "T12:00:00");
+    at.setDate(at.getDate() - 1);
+    const yesterday = at.toLocaleDateString("sv");
+    const { plans, profile } = await window.aero.readProfile();
+    const plan = { ...plans, [yesterday]: "w-z2-base-60" };
+    await window.aero.savePreference("plans", plan);
+    return { yesterday, plan, ftp: profile.ftp };
+  }, day);
+  assert.ok(plan[day]);
+  const seconds = Array.from({ length: 3700 }, (_, i) => i);
+  await w.route("**/api/activities", (r) =>
+    r.fulfill({
+      json: [{ id: "i9", day: yesterday, start: yesterday + "T08:00:00Z", name: "Along the river", type: "Ride", seconds: 3700, tss: 45 }],
+    }),
+  );
+  const asked = [];
+  await w.route("**/api/streams", (r) => {
+    asked.push(r.request().postDataJSON().id);
+    return r.fulfill({ json: { time: seconds, watts: seconds.map(() => Math.round(ftp * 0.66)), heartrate: seconds.map(() => 130) } });
+  });
+  await w.reload();
+  await typeKey();
+  await settings("Connections");
+  await refresh();
+  await waitText("Along the river counts as Zone 2 Aerobic Base");
+  await open("calendar");
+  await click("Rides");
+  await waitText("Intervals.icu · Along the river");
+  assert.equal(await w.locator(".rides > li").count(), 3);
+  await w.locator(".rides").getByRole("button", { name: /^Zone 2 Aerobic Base/ }).click();
+  await waitText("You rode 62 minutes. 60 were planned.");
+  await w.keyboard.press("Escape");
+  await w.getByRole("button", { name: /^More about Zone 2/ }).click();
+  await click("Don’t count this ride");
+  await w.locator(".rides > li").nth(2).waitFor({ state: "detached" });
+  assert.deepEqual(asked, ["i9"]);
   assert.equal(calls.length, paused);
   console.log(
     "Paused recovery, original FTP, completed checkpoint and save without control passed",

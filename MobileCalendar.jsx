@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Sheet } from "./AndroidShell";
 import { IntervalProfileChart, ZONES } from "./IntervalProfileChart";
 import { Group, Row } from "./Menu.jsx";
+import { aboutOf, isDone, nameOf } from "./outside.mjs";
 import { addDaysStr } from "./planner.mjs";
 import { findWorkout, workoutKcal } from "./training.mjs";
 
@@ -21,6 +22,7 @@ export default function MobileCalendar({
   onPlan,
   logs,
   activities,
+  outside,
   library,
   ftp,
   launch,
@@ -69,7 +71,7 @@ export default function MobileCalendar({
   const details = (d) => (
     <>
       {d.rides.map((ride) => (
-        <Row key={ride.id} icon={Check} label={ride.name} note={`${Math.round(ride.seconds / 60)} min • ${ride.tss ?? "—"} TSS`}>
+        <Row key={ride.id} icon={Check} label={ride.name} note={[ride.outside, `${Math.round(ride.seconds / 60)} min`, `${ride.tss ?? "—"} TSS`].filter(Boolean).join(" • ")}>
           {uploads && !ride.uploaded && (
             <button type="button" className="menu-action" disabled={uploading} onClick={() => exportRide(ride, true)}>
               Upload
@@ -81,9 +83,15 @@ export default function MobileCalendar({
         <Row
           key={ride.id}
           icon={Check}
-          label={ride.name}
-          note={"Intervals.icu" + (ride.seconds ? ` • ${Math.round(ride.seconds / 60)} min` : "")}
-        />
+          label={nameOf(ride)}
+          note={aboutOf(ride).join(" • ")}
+        >
+          {ride.seconds > 0 && d.key <= today && d.plan && !isDone(d.plan, d.key, d.rides) && (
+            <button type="button" className="menu-action" disabled={outside.busy} aria-label={"Count as " + d.plan.name} onClick={() => outside.count(ride, d.plan)}>
+              Count
+            </button>
+          )}
+        </Row>
       ))}
       {planRow(d)}
       {!d.plan && d.key >= today && <Row icon={Plus} label="Add a workout" onClick={() => onAdd(d.key)} />}

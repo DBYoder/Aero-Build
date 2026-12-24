@@ -4,6 +4,8 @@
 import { Refusal } from "./trainer.ts";
 
 const ICU = "https://intervals.icu/api/v1/athlete/0";
+/** The seconds of a ride: what to ask for. */
+const STREAMS = ["time", "watts", "heartrate", "cadence", "velocity_smooth"];
 
 export interface HttpRequest {
   url: string;
@@ -142,7 +144,19 @@ export function createIntervals(http: Http) {
           seconds: row.moving_time ?? null,
           rpe: row.icu_rpe ?? null,
           intensity: row.icu_intensity ?? null,
+          type: row.type ?? null,
+          source: row.source ?? null,
         }));
+    }
+    if (op === "streams") {
+      const ride = String(body.id);
+      if (!/^[\w-]{1,40}$/.test(ride)) throw new Refusal("Unknown ride");
+      const rows = await read(key, `${ICU.replace("/athlete/0", "")}/activity/${ride}/streams.json?types=${STREAMS}`);
+      return Object.fromEntries(
+        (Array.isArray(rows) ? rows : [])
+          .filter((row) => STREAMS.includes(row?.type) && Array.isArray(row.data))
+          .map((row) => [row.type, row.data]),
+      );
     }
     if (op === "wellness") {
       const data = await read(key, `${ICU}/wellness/${isoDay(body.day)}`);

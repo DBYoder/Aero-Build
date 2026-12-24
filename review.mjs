@@ -1,6 +1,7 @@
 // After the ride: what was planned against what was done, for each interval, and one plain
 // sentence about it. It all comes from the seconds of the ride, so old rides have it too.
-import { kindOf, PROGRESS } from "./levels.mjs";
+import { kindOf, PROGRESS, workRuns } from "./levels.mjs";
+import { findIntervals } from "./outside.mjs";
 
 const hasPower = (row) => Number.isFinite(row[1]);
 const mean = (list) => (list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null);
@@ -45,26 +46,57 @@ function measure(rows, pct, ftp) {
   };
 }
 
-/** Where the intervals are, as [first second, number of seconds]. Blocks of work that
- * follow each other are one. */
-function runs(blocks, floor) {
-  const found = [];
-  let [at, open] = [0, null];
-  for (const block of blocks) {
-    if (block.pct < floor - 0.4) open = null;
-    else if (open) open[1] += block.seconds;
-    else found.push((open = [at, block.seconds]));
-    at += block.seconds;
+/** The ridden power as [second, watts], in at most 360 points. */
+function lineOf(samples, total) {
+  const step = Math.max(1, Math.ceil(total / 360));
+  const line = [];
+  for (let i = 0; i < samples.length; i += step) {
+    const part = samples.slice(i, i + step).filter(hasPower);
+    if (part.length) line.push([i + step / 2, mean(part.map((row) => row[1]))]);
   }
-  // A few hard seconds in the warm-up aren't one of the intervals.
-  const usual = found.reduce((sum, [, time]) => sum + time * time, 0) / found.reduce((sum, [, time]) => sum + time, 0);
-  return found.filter(([, time]) => time >= usual * 0.25);
+  return line;
 }
 
-export function reviewRide({ samples, workout, ftp }) {
+/** A ride of another app, which has the intervals of its workout anywhere. */
+function reviewOutside(samples, workout, ftp) {
+  const kind = kindOf(workout);
+  const all = PROGRESS[kind] && !workout.isRampTest ? findIntervals(samples, workout, ftp) : [];
+  const found = all.filter(Boolean);
+  const intervals = found.map(({ at, seconds: time, pct, share }) => {
+    const { hr } = measure(samples.slice(at, at + time), pct, ftp);
+    const target = Math.round((pct * ftp) / 100);
+    return { seconds: time, target, watts: Math.round((pct * ftp * share) / 100), hr, intensity: 100, held: time < 60 ? null : share >= HELD };
+  });
+  const chart = [];
+  const add = (durationSec, pctFtp, from) => {
+    const watts = mean(samples.slice(from, from + durationSec).filter(hasPower).map((row) => row[1]));
+    if (durationSec) chart.push({ name: "Planned", durationSec, pctFtp, zone: zoneOf(pctFtp), did: Math.round(watts ?? 0), free: !pctFtp });
+  };
+  let at = 0;
+  for (const interval of found) {
+    add(interval.at - at, 0, at);
+    add(interval.seconds, interval.pct, interval.at);
+    at = interval.at + interval.seconds;
+  }
+  // An easy ride has one power, its usual one.
+  add(samples.length - at, all.length ? 0 : 100 * workout.ifVal, at);
+  const total = workout.durationSec;
+  const text = !all.length
+    ? `You rode ${minutes(samples.length)} minutes. ${minutes(total)} were planned.`
+    : !found.length
+      ? "The planned intervals aren’t in this ride."
+      : found.length < all.length
+        ? `This ride has ${found.length} of the ${all.length} planned intervals.`
+        : `This ride has ${all.length === 1 ? "the planned interval" : `all ${all.length} planned intervals`}.`;
+  return { kind, intervals, wanted: all.length, full: found.length, total, ridden: samples.length, chart, line: lineOf(samples, samples.length), text };
+}
+
+/** `log` only matters for a ride from another app. */
+export function reviewRide({ samples, workout, ftp, log }) {
   if (!samples?.length || !workout?.intervals?.length || !(ftp > 0)) return null;
   // The connection may drop for some seconds, but without most of the power there's nothing to say.
   if (workout.isTrainerTest || samples.filter(hasPower).length < 0.9 * samples.length) return null;
+  if (log?.outside) return reviewOutside(samples, workout, ftp);
   const blocks = ridden(samples, workout, ftp);
   const kind = kindOf(workout);
   const floor = workout.isRampTest ? null : PROGRESS[kind]?.floor;
@@ -75,9 +107,9 @@ export function reviewRide({ samples, workout, ftp }) {
     [block.at, block.at + block.seconds - 1].every((i) => Math.abs((plan[i] ?? -99) - block.pct) < 1.2 + 120 / ftp),
   );
 
-  const wanted = floor ? runs(workout.intervals.map((b) => ({ seconds: b.durationSec, pct: b.pctFtp })), floor) : [];
+  const wanted = floor ? workRuns(workout.intervals.map((b) => ({ seconds: b.durationSec, pct: b.pctFtp })), floor) : [];
   const shortest = Math.min(...wanted.map(([, time]) => time));
-  const did = straight ? wanted.map(([at, time]) => [at, Math.min(time, samples.length - at)]) : runs(floor ? blocks : [], floor);
+  const did = straight ? wanted.map(([at, time]) => [at, Math.min(time, samples.length - at)]) : workRuns(floor ? blocks : [], floor);
   const full = did.filter(([, time], i) => time >= 0.9 * (straight ? wanted[i][1] : shortest)).length;
   // One that had just begun when the rider stopped, or skipped it, says nothing.
   const intervals = did.filter(([, time]) => time >= Math.min(30, 0.5 * shortest)).map(([at, time]) => {
@@ -100,12 +132,7 @@ export function reviewRide({ samples, workout, ftp }) {
     const pctFtp = (100 * target) / ftp;
     return { name: "Planned", durationSec: block.seconds, pctFtp, zone: zoneOf(pctFtp), did: watts };
   });
-  const step = Math.max(1, Math.ceil(Math.max(samples.length, total) / 360));
-  const line = [];
-  for (let i = 0; i < samples.length; i += step) {
-    const part = samples.slice(i, i + step).filter(hasPower);
-    if (part.length) line.push([i + step / 2, mean(part.map((row) => row[1]))]);
-  }
+  const line = lineOf(samples, Math.max(samples.length, total));
   const review = { kind, intervals, wanted: wanted.length, full: Math.min(full, wanted.length), total, ridden: samples.length, chart: [...chart, ...rest], line };
   return { ...review, text: sentence(review, samples, workout, ftp) };
 }

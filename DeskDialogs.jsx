@@ -116,7 +116,7 @@ export function RideDialog({ log, ftp, onClose }) {
   const ride = useRecording(log, ftp);
   return (
     <Dialog label={title(log)} onClose={onClose}>
-      <p className="sub">{[longDay(log.dateLabel), "Effort " + log.rpe + "/10", feltText(log)].filter(Boolean).join(" · ")}</p>
+      <p className="sub">{[longDay(log.dateLabel), log.outside, log.rpe && "Effort " + log.rpe + "/10", feltText(log)].filter(Boolean).join(" · ")}</p>
       <Numbers
         large
         rows={[

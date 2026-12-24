@@ -18,7 +18,7 @@ const exports = [
   ["erg", "Interval report", "CSV, target and actual power"],
 ];
 
-function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
+function RideSheet({ log, workout, ftp, busy, uploads, onExport, onForget, onClose }) {
   const [sharing, setSharing] = useState(false);
   const ride = useRecording(log, ftp);
   // Until it's read, and for rides without power.
@@ -28,8 +28,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
   return (
     <Sheet label={workout.name} onClose={onClose}>
       <p className="menu-note">
-        {date(log.dateLabel)} • Effort {log.rpe}/10
-        {feltText(log) && " • " + feltText(log)}
+        {[date(log.dateLabel), log.outside, log.rpe && `Effort ${log.rpe}/10`, feltText(log)].filter(Boolean).join(" • ")}
       </p>
       <RideReview ride={ride} table other={plan || null} />
       <dl className="ride-facts">
@@ -47,7 +46,9 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
         ))}
       </dl>
       <div className="menu-rows">
-        {!uploads ? null : log.uploaded ? (
+        {log.outside && <Row icon={Check} label="From Intervals.icu" />}
+        {log.outside && <Row label="Don’t count this ride" tone="danger" onClick={() => onForget(log)} />}
+        {!uploads || log.outside ? null : log.uploaded ? (
           <Row icon={Check} label="On Intervals.icu" />
         ) : (
           <Row
@@ -57,7 +58,7 @@ function RideSheet({ log, workout, ftp, busy, uploads, onExport, onClose }) {
             onClick={() => onExport(log, true)}
           />
         )}
-        <Row label="Share or save" value={sharing ? "" : "FIT, TCX, CSV"} onClick={() => setSharing(!sharing)} />
+        {!log.outside && <Row label="Share or save" value={sharing ? "" : "FIT, TCX, CSV"} onClick={() => setSharing(!sharing)} />}
         {sharing &&
           exports.map(([format, name, note]) => (
             <Row key={format} label={name} note={note} disabled={busy} onClick={() => onExport(log, false, format)} />
@@ -88,6 +89,7 @@ export default function MobileProfile({
   onProgress,
   openRide,
   setOpenRide,
+  onForget,
 }) {
   const [all, setAll] = useState(false);
   const [zones, setZones] = useState(false);
@@ -244,6 +246,10 @@ export default function MobileProfile({
           ftp={profile.ftp}
           busy={!!sending}
           onExport={exportRide}
+          onForget={(log) => {
+            setOpenRide("");
+            onForget(log);
+          }}
           onClose={() => setOpenRide("")}
         />
       )}

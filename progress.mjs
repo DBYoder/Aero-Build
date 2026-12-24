@@ -82,7 +82,8 @@ export function digest({ log, workout, samples }) {
   if (!known) return { v: DIGEST };
   const pieces = parts(samples.map((row) => (row[1] >= 0 && row[1] <= MOST_WATTS ? row : [row[0], 0, row[2]])));
   const did = log.level ?? (workout?.intervals?.length && !workout.isRampTest ? riddenLevel(log, workout, samples) : null);
-  return { v: DIGEST, best: bestPowers(pieces), pulse: steadyPulse(pieces), ...(Number.isFinite(did) && { did }) };
+  // Outside, the heart also follows the wind and the weather.
+  return { v: DIGEST, best: bestPowers(pieces), pulse: log.outside ? [] : steadyPulse(pieces), ...(Number.isFinite(did) && { did }) };
 }
 
 /** The first day of a span, or "" for all. */

@@ -1092,6 +1092,7 @@ export function recountLevels(profile, rides, each) {
     before = log.dateLabel ?? before;
     // A recording from another device can hold anything.
     if (!workout?.intervals?.length || workout.isTrainerTest || workout.isRampTest || log.avgWatts == null) continue;
+    if (log.outside && log.level == null) continue; // It counts for the plan only
     now.ftp = log.ftp || profile.ftp;
     const { updatedLevels, zoneKey } = evaluatePostRideAdaptation(log, workout, now, samples, lost, did);
     if (!Object.values(updatedLevels).every(Number.isFinite)) continue;

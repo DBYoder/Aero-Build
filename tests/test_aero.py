@@ -306,6 +306,36 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(res.text)["hrv"], 60)
         self.assertEqual(json.loads(res.text)["past"], [])
 
+    async def test_streams(self):
+        body = {"key": "sample", "id": "i123"}
+        req = MagicMock(
+            match_info={"op": "streams"}, json=AsyncMock(return_value=body)
+        )
+        rows = [
+            {"type": "time", "data": [0, 1, 2], "valueType": "x"},
+            {"type": "watts", "data": [100, None, 210]},
+            {"type": "latlng", "data": [57.01], "data2": [9.97]},
+            {"type": "cadence", "data": None},
+        ]
+        with patch("aero.fetch", AsyncMock(return_value=rows)) as call:
+            res = await api(req)
+        self.assertEqual(
+            json.loads(res.text), {"time": [0, 1, 2], "watts": [100, None, 210]}
+        )
+        self.assertEqual(
+            call.call_args.args[2],
+            "https://intervals.icu/api/v1/activity/i123/streams.json",
+        )
+        self.assertEqual(
+            call.call_args.kwargs["params"],
+            {"types": "time,watts,heartrate,cadence,velocity_smooth"},
+        )
+        body["id"] = "../athlete"
+        with patch("aero.fetch", AsyncMock()) as call:
+            res = await api(req)
+        self.assertNotEqual(res.status, 200)
+        call.assert_not_called()
+
     async def test_upload(self):
         req = MagicMock(
             match_info={"op": "upload"},
