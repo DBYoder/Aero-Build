@@ -17,6 +17,7 @@ import org.junit.runner.RunWith;
 public class TrainerTest {
 
     private static final String PLAY = "document.querySelector('.ride-play')?.textContent.trim()";
+    private static final String BARS = "document.querySelector('.ride').dataset.bars";
     private static final String ON_TARGET =
         "Math.abs(parseInt(document.querySelector('.ride-watts').textContent) -" +
         " parseInt(document.querySelector('.ride-target b').textContent)) <= 2";
@@ -45,6 +46,11 @@ public class TrainerTest {
             app.tap("document.querySelector('.ride-play')");
             app.waitFor(PLAY, "\"Pause\"");
             app.waitFor(ON_TARGET, "true");
+            // The buttons rest while riding. The first touch only brings them back.
+            app.waitFor(BARS, "\"rest\"");
+            app.tap("document.querySelector('.ride-play')");
+            app.waitFor(BARS, "\"over\"");
+            assertEquals("\"Pause\"", app.run(PLAY));
             app.tap("document.querySelector('.ride-play')");
             app.waitFor(PLAY, "\"Resume\"");
             forget(app);
