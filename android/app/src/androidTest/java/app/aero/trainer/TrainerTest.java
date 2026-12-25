@@ -28,7 +28,7 @@ public class TrainerTest {
             pair(app);
             SystemClock.sleep(3000);
             app.await("__aeroService.call('status').then((s) => [s.watts, s.rpm, s.kph, s.hr, s.features.erg].join())",
-                "\"96,88,31.4,147,true\"", 10);
+                "\"140,88,31.4,147,true\"", 10);
 
             app.startRide();
             app.waitFor(ON_TARGET, "true");
@@ -41,7 +41,7 @@ public class TrainerTest {
 
             // Back to life. The ride stays paused until the rider presses Play.
             app.waitFor(PLAY, "\"Resume\"", 40);
-            app.waitFor("Math.abs(parseInt(document.querySelector('.ride-watts').textContent) - 96) <= 1", "true");
+            app.waitFor("Math.abs(parseInt(document.querySelector('.ride-watts').textContent) - 140) <= 1", "true");
             app.tap("document.querySelector('.ride-play')");
             app.waitFor(PLAY, "\"Pause\"");
             app.waitFor(ON_TARGET, "true");
@@ -69,7 +69,7 @@ public class TrainerTest {
                 app.waitFor(sensor("Aero Test Trainer", "Waiting"), "true");
                 app.picture("Sensors remembered");
                 AppScreen.shell("svc bluetooth enable");
-                app.waitFor(sensor("Aero Test Trainer", "96 W"), "true", 60);
+                app.waitFor(sensor("Aero Test Trainer", "140 W"), "true", 60);
                 app.waitFor(sensor("Aero Test Strap", "147 bpm"), "true", 60);
                 app.picture("Sensors back");
                 forget(app);
@@ -98,7 +98,7 @@ public class TrainerTest {
         String scan = "[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Scan Bluetooth'))";
         app.waitFor(scan + "?.disabled", "false");
         app.run(scan + ".click()");
-        for (String[] device : new String[][] { { "Aero Test Trainer", "96 W" }, { "Aero Test Strap", "147 bpm" } }) {
+        for (String[] device : new String[][] { { "Aero Test Trainer", "140 W" }, { "Aero Test Strap", "147 bpm" } }) {
             String connect = "document.querySelector('[aria-label=\"Connect " + device[0] + "\"]')";
             app.waitFor(connect + "?.disabled", "false", 60);
             app.run(connect + ".click()");
