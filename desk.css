@@ -638,6 +638,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.desk .length .menu-step {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+.desk .card .card-head {
+  align-items: baseline;
+}
+.desk .card small {
+  flex: none;
+  color: var(--soft);
+}
 .desk .card .power-chart {
   margin: 12px 0 11px;
 }

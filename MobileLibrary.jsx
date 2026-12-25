@@ -2,12 +2,13 @@
 import React, { useRef, useState } from "react";
 import { CalendarPlus, Heart, Search, Shuffle, Trash2 } from "lucide-react";
 import { MoreOnScroll, Sheet } from "./AndroidShell";
-import { title } from "./Desk.jsx";
+import { span, title } from "./Desk.jsx";
 import { atPosition, offPosition, rangeText, sliderPosition, sliders } from "./filters.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
-import { Choice, Group, Picks, Row, Slide, Switch } from "./Menu.jsx";
+import { Choice, Group, Length, Picks, Row, Slide, Switch } from "./Menu.jsx";
 import { shortDay } from "./MobileDialogs.jsx";
+import { libraryId } from "./search.mjs";
 import { workoutKcal } from "./training.mjs";
 
 const kinds = ["Similar", "Easier", "Harder", "Shorter", "Longer"];
@@ -25,26 +26,30 @@ const sources = [
   ["Local", "Imported"],
 ];
 
-function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite, onAlternatives, onRemove }) {
+function Card({ workout, ftp, favorite, addTo, onRide, onSchedule, onFavorite, onAlternatives, onRemove }) {
+  const [w, setLength] = useState(workout);
   const zone = ZONES[w.zone];
   return (
     <article className="workout-card" data-workout-seconds={w.durationSec}>
-      <h3>{title(w)}</h3>
+      <div className="card-head">
+        <h3>{title(w)}</h3>
+        <Length workout={w} onChange={setLength} />
+      </div>
       <p className="menu-note">
         <i className="zone-dot" style={{ background: zone.color }} />
-        {w.durationMin} min • {workoutKcal(w, ftp)} kcal • Level {w.level}
+        {w.brief || span(w.durationMin)} • {workoutKcal(w, ftp)} kcal • Level {w.level}
       </p>
       <PowerChart intervals={w.intervals} ftp={ftp} height={112} />
       <div className="card-actions">
-        <button type="button" onClick={onRide}>
+        <button type="button" onClick={() => onRide(w)}>
           {addTo ? "Add to " + addTo : "Ride now"}
         </button>
         {!addTo && (
-          <button type="button" className="round-button" aria-label={"Schedule " + title(w)} onClick={onSchedule}>
+          <button type="button" className="round-button" aria-label={"Schedule " + title(w)} onClick={() => onSchedule(w)}>
             <CalendarPlus size={20} />
           </button>
         )}
-        <button type="button" className="round-button" aria-label={"Workouts like " + title(w)} onClick={onAlternatives}>
+        <button type="button" className="round-button" aria-label={"Workouts like " + title(w)} onClick={() => onAlternatives(w)}>
           <Shuffle size={20} />
         </button>
         <button
@@ -66,9 +71,10 @@ function Card({ workout: w, ftp, favorite, addTo, onRide, onSchedule, onFavorite
   );
 }
 
+const toggled = (list, id) => (list.includes(id) ? list.filter((one) => one !== id) : [...list, id]);
 const counted = (n) => n + (n === 1 ? " workout" : " workouts");
 
-function Filters({ f, count, onClose, importing, onFiles }) {
+function Filters({ f, fullCatalog, count, onClose, importing, onFiles }) {
   const picker = useRef(null);
   return (
     <Sheet label="Filters" onClose={onClose} footer={<button onClick={onClose}>Show {counted(count)}</button>}>
@@ -99,7 +105,7 @@ function Filters({ f, count, onClose, importing, onFiles }) {
           onPick={(id) => f.setZones((old) => (old.includes(id) ? old.filter((one) => one !== id) : [...old, id]))}
         />
         <Choice label="Sort by" value={f.sort} options={sorts} onChange={f.setSort} />
-        <Choice label="Source" value={f.source} options={sources} onChange={f.setSource} />
+        <Choice label="Source" value={f.source} options={fullCatalog ? sources : sources.filter(([id]) => id !== "Domestique")} onChange={f.setSource} />
         <Switch label="Favorites" checked={f.favorites} onChange={f.setFavorites} />
         <Switch label="Suggested today" checked={f.matches} onChange={f.setMatches} />
         <Row label="Clear filters" tone="danger" onClick={f.clear} />
@@ -132,6 +138,7 @@ function Filters({ f, count, onClose, importing, onFiles }) {
 
 export default function MobileLibrary({
   list,
+  fullCatalog,
   shown,
   onMore,
   search,
@@ -235,14 +242,12 @@ export default function MobileLibrary({
             key={w.id}
             workout={w}
             ftp={ftp}
-            favorite={favorites.includes(w.id)}
+            favorite={favorites.includes(libraryId(w.id))}
             addTo={addTo && shortDay(addTo)}
-            onRide={() => (addTo ? onAdd(w) : onRide(w))}
-            onSchedule={() => onSchedule(w)}
-            onAlternatives={() => onAlternatives(w)}
-            onFavorite={() =>
-              setFavorites((old) => (old.includes(w.id) ? old.filter((id) => id !== w.id) : [...old, w.id]))
-            }
+            onRide={addTo ? onAdd : onRide}
+            onSchedule={onSchedule}
+            onAlternatives={onAlternatives}
+            onFavorite={() => setFavorites((old) => toggled(old, libraryId(w.id)))}
             onRemove={
               w.source === "Local" &&
               (() => {
@@ -256,6 +261,7 @@ export default function MobileLibrary({
       {open && (
         <Filters
           f={filters}
+          fullCatalog={fullCatalog}
           count={list.length}
           onClose={() => setOpen(false)}
           importing={importing}

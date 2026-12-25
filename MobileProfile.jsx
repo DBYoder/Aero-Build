@@ -171,7 +171,7 @@ export default function MobileProfile({
                 <span className="menu-text">
                   <span className="menu-label">{title(workout)}</span>
                   <span className="menu-note">
-                    {date(log.dateLabel)} • {Math.round(log.seconds / 60)} min
+                    {[date(log.dateLabel), workout.brief, `${Math.round(log.seconds / 60)} min`].filter(Boolean).join(" • ")}
                   </span>
                 </span>
                 <span className="menu-value">{log.tss ?? "—"} TSS</span>

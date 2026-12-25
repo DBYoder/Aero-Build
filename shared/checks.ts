@@ -104,6 +104,7 @@ const readers: Record<string, (value: any) => unknown> = {
       autoUploadIntervals: flag,
       mastersMode: flag,
       useSpace: flag,
+      fullCatalog: flag,
     }),
   favorites: (v) => (list(text(), 20000)(v) ? v : undefined),
   plans: (v) => (map(optional(text()), DAY)(v) ? v : undefined),

@@ -3,8 +3,9 @@
 // start and the question before a ride.
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus } from "lucide-react";
-import { Shape } from "./Desk.jsx";
+import { Shape, span } from "./Desk.jsx";
 import { haptic } from "./platform.mjs";
+import { stepLength } from "./training.mjs";
 
 export function Group({ title, action, children }) {
   return (
@@ -244,6 +245,50 @@ export function ExperienceField({ value, onChange }) {
       ]}
       onChange={onChange}
     />
+  );
+}
+
+/** Which workouts plans, the Library and suggestions use. */
+export function CatalogField({ profile, setProfile }) {
+  return (
+    <Choice
+      label="Workout catalog"
+      value={profile.fullCatalog === true ? "full" : ""}
+      options={[
+        ["", "Aero (255)"],
+        ["full", "Large (3,500)"],
+      ]}
+      onChange={(name) => setProfile((prev) => ({ ...prev, fullCatalog: name === "full" }))}
+    />
+  );
+}
+
+/** The length of a ride, in quarters of an hour. Nothing for a workout that has only one. */
+export function Length({ workout, onChange }) {
+  if (!workout.least) return null;
+  const step = (way, name, Icon) => {
+    const next = stepLength(workout, way);
+    return (
+      <button
+        type="button"
+        className="menu-step"
+        aria-label={name}
+        disabled={!next}
+        onClick={() => {
+          haptic();
+          onChange(next);
+        }}
+      >
+        <Icon size={18} />
+      </button>
+    );
+  };
+  return (
+    <span className="length" role="group" aria-label="Length">
+      {step(-1, "Shorter", Minus)}
+      <b role="status">{span(workout.durationMin)}</b>
+      {step(1, "Longer", Plus)}
+    </span>
   );
 }
 

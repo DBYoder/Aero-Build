@@ -30,7 +30,7 @@ import PlanChange, { planQuestion } from "./PlanChange.jsx";
 import TimeOff from "./TimeOff.jsx";
 import { adaptPlan, applyChanges, countOn } from "./adapt.mjs";
 import { doubtTest, ftpAdvice, ftpReason, learnRatio, rampRatio } from "./ftp.mjs";
-import { levelsLost, shortfall, USUAL_EFFORT } from "./levels.mjs";
+import { byLevel, levelsLost, shortfall, USUAL_EFFORT } from "./levels.mjs";
 import { moveHard, recoverySigns, undoMove, USUAL_DAYS } from "./recovery.mjs";
 import { daysRidden, dayShows, isDone, nameOf, sameRide } from "./outside.mjs";
 import { daysAway, keepGoing, replacePlan, takeTimeOff, withoutTimeOff } from "./timeoff.mjs";
@@ -79,6 +79,7 @@ import { listed } from "./filters.mjs";
 import WorkoutHUD from "./WorkoutHUD";
 import { formatTime } from "./IntervalProfileChart";
 import { BUILTIN } from "./builtin.mjs";
+import { FOCUSED } from "./focused.mjs";
 import { trainerTests } from "./workouts/trainer-tests.mjs";
 import packed from "./workouts/library.dat?url";
 import { readLibrary } from "./library.mjs";
@@ -95,6 +96,8 @@ import {
   tcx,
   workout as buildWorkout,
   findWorkout,
+  fitWorkout,
+  libraryOf,
 } from "./training.mjs";
 // ============================================================================
 // 1. ERROR BOUNDARY
@@ -328,15 +331,19 @@ function AeroTrainerApp({ notice, onRestore }) {
   const [customMessage, setCustomMessage] = useState("");
 
   const [monthly, setMonthly] = useState(false);
-  const [source, setSource] = useState("");
+  const [pickedSource, setSource] = useState("");
   const [page, setPage] = useState(0);
-  const known = useMemo(() => [...BUILTIN, ...trainerTests, ...catalog].map(buildWorkout), [catalog]);
-  const WORKOUT_LIBRARY = useMemo(
-    () => [...known, ...custom.map(buildWorkout)],
-    [known, custom],
-  );
+  // The rider can go back to the large catalog from before Aero had its own.
+  const fullCatalog = profile.fullCatalog === true;
+  const source = pickedSource === "Domestique" && !fullCatalog ? "" : pickedSource;
+  const focused = useMemo(() => [...FOCUSED, ...trainerTests].map(buildWorkout), []);
+  const full = useMemo(() => [...BUILTIN, ...trainerTests, ...catalog].map(buildWorkout), [catalog]);
+  const WORKOUT_LIBRARY = useMemo(() => {
+    const [used, others] = fullCatalog ? [full, focused] : [focused, full];
+    return libraryOf([...used, ...custom.map(buildWorkout)], others);
+  }, [fullCatalog, focused, full, custom]);
   const CALENDAR_LIBRARY = useMemo(
-    () => [...WORKOUT_LIBRARY, createRampTestWorkout(profile.ftp)],
+    () => libraryOf([...WORKOUT_LIBRARY, createRampTestWorkout(profile.ftp)], WORKOUT_LIBRARY.others),
     [WORKOUT_LIBRARY, profile.ftp],
   );
   async function importFiles(selected = [], remove = "") {
@@ -771,17 +778,11 @@ function AeroTrainerApp({ notice, onRestore }) {
   );
   // As many as the Library lists.
   const matches = useMemo(() => {
-    const ids = new Set(coachRec.matches);
-    return new Set(WORKOUT_LIBRARY.filter((w) => ids.has(w.id)).map(copyOf)).size;
+    return new Set(coachRec.matches.map((id) => copyOf(findWorkout(WORKOUT_LIBRARY, id)))).size;
   }, [WORKOUT_LIBRARY, coachRec]);
-  const primaryWorkout = WORKOUT_LIBRARY.find(
-    (w) => w.id === ((swap && coachRec.backupId) || coachRec.primaryId),
-  );
+  const primaryWorkout = findWorkout(WORKOUT_LIBRARY, (swap && coachRec.backupId) || coachRec.primaryId);
   const backupWorkout =
-    coachRec.backupId &&
-    WORKOUT_LIBRARY.find(
-      (w) => w.id === (swap ? coachRec.primaryId : coachRec.backupId),
-    );
+    coachRec.backupId && findWorkout(WORKOUT_LIBRARY, swap ? coachRec.primaryId : coachRec.backupId);
   function scheduleOn(key, workout) {
     const before = plans[key];
     setPlans((old) => ({ ...old, [key]: workout.id }));
@@ -830,22 +831,31 @@ function AeroTrainerApp({ notice, onRestore }) {
     () => (libSearch.trim() ? parseQuery(libSearch) : null),
     [libSearch],
   );
+  // A favorite stays in the Library, also from the other catalog.
+  const libraryRides = useMemo(
+    () => [...WORKOUT_LIBRARY, ...WORKOUT_LIBRARY.others.filter((w) => !w.isTrainerTest && favorites.includes(w.id))],
+    [WORKOUT_LIBRARY, favorites],
+  );
   const searchResults = useMemo(
     () =>
       libQuery || libZones.length || ranges.minutes || ranges.level
-        ? searchLibrary(WORKOUT_LIBRARY, libQuery || parseQuery(""), {
+        ? searchLibrary(libraryRides, libQuery || parseQuery(""), {
             duration: ranges.minutes, zones: libZones, level: ranges.level?.target,
           })
-        : WORKOUT_LIBRARY,
-    [libQuery, libZones, ranges.minutes, ranges.level, WORKOUT_LIBRARY],
+        : libraryRides,
+    [libQuery, libZones, ranges.minutes, ranges.level, libraryRides],
   );
   const filteredLibrary = useMemo(() => {
     if (alternativeView)
       return alternativesFor(WORKOUT_LIBRARY, alternativeView.anchor, alternativeView.kind);
-    const ranks = new Map(coachRec.matches.map((id, i) => [id, i]));
     const { minutes, ...metrics } = ranges;
+    // The suggestions have a length for today, unless the rider looks for another one.
+    const ranks = new Map(coachRec.matches.map((id, i) => [libraryId(id), i]));
+    const rankOf = (w) => ranks.get(libraryId(w.id));
+    const suggested = (w) => (libQuery || minutes ? w : findWorkout(WORKOUT_LIBRARY, coachRec.matches[rankOf(w)]));
+    const fromSource = searchResults.filter((w) => !source || w.source === source);
     let list = listed(
-      searchResults.filter((w) => (!onlyMatches || ranks.has(w.id)) && (!source || w.source === source)),
+      onlyMatches ? fromSource.filter((w) => rankOf(w) != null).map(suggested) : fromSource,
       { favorites, onlyFavorites: libFavOnly, ranges: metrics, copyOf },
     );
     if (libSort === "shortest")
@@ -857,8 +867,9 @@ function AeroTrainerApp({ notice, onRestore }) {
         (a, b) =>
           Number(b.id === primaryWorkout?.id) -
             Number(a.id === primaryWorkout?.id) ||
-          (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity),
+          (rankOf(a) ?? Infinity) - (rankOf(b) ?? Infinity),
       );
+    if (libSort === "recommended" && !fullCatalog && !onlyMatches && !libQuery && !ranges.level) list = byLevel(list, levels);
     return list;
   }, [
     searchResults,
@@ -874,6 +885,8 @@ function AeroTrainerApp({ notice, onRestore }) {
     primaryWorkout,
     coachRec,
     onlyMatches,
+    fullCatalog,
+    levels,
   ]);
   useEffect(() => setPage(0), [filteredLibrary]);
   function clearFilters(matches = false) {
@@ -1183,11 +1196,12 @@ function AeroTrainerApp({ notice, onRestore }) {
   /** An easy ride for a rider who isn't ready for this one, as long as it, and what
    * becomes of the hard ride. */
   function easyDay(workout, worn = trafficLight.state === "RED") {
+    const [recovery, endurance] = fullCatalog ? ["w-z1-rec-30", "w-z2-flush-45"] : ["aero-pluto", "aero-voyager"];
     const easy = findWorkout(
       CALENDAR_LIBRARY,
       worn || workout.durationMin <= 30
-        ? "w-z1-rec-30"
-        : (workout.durationMin < 45 ? "w-z1-rec-30@" : "w-z2-flush-45@") + workout.durationMin,
+        ? recovery
+        : `${workout.durationMin < 45 ? recovery : endurance}@${workout.durationMin}`,
     );
     const move =
       easy && workout.id === plans[today] && !riddenToday
@@ -1236,6 +1250,11 @@ function AeroTrainerApp({ notice, onRestore }) {
         const list = alternativesFor(WORKOUT_LIBRARY, workout, kind);
         return list.find(good) || list[0];
       };
+      // The same hard part, with less around it.
+      function shorter() {
+        const minutes = Math.floor(workout.durationMin / 20) * 15;
+        return workout.least && minutes >= workout.least ? fitWorkout(workout, minutes) : null;
+      }
       const seen = new Set([workout.id, replaced?.day === today && replaced.id]);
       const test = workout.isRampTest;
       return [
@@ -1244,7 +1263,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           "Easier",
           pick("Easier", (w) => w.level <= workout.level - 1 && Math.abs(w.durationMin - workout.durationMin) <= 5),
         ],
-        !test && ["Shorter", pick("Shorter", (w) => w.durationMin <= workout.durationMin * 0.75)],
+        !test && ["Shorter", shorter() ?? pick("Shorter", (w) => w.durationMin <= workout.durationMin * 0.75)],
       ].filter((row) => row && row[1] && !seen.has(row[1].id) && seen.add(row[1].id));
     }
     const hint = done
@@ -1431,7 +1450,7 @@ function AeroTrainerApp({ notice, onRestore }) {
           coach={aiOn && provider.ready && provider}
           suggest={(query) => {
             const { primaryId } = findWorkouts(query);
-            return WORKOUT_LIBRARY.find((w) => w.id === primaryId);
+            return findWorkout(WORKOUT_LIBRARY, primaryId);
           }}
           relief={(feeling) =>
             asking.workout.isKeyStress && easyDay(asking.workout, feeling === "exhausted" || trafficLight.state === "RED")
@@ -1631,6 +1650,7 @@ function AeroTrainerApp({ notice, onRestore }) {
               {...connected}
               list={filteredLibrary}
               ftp={profile.ftp}
+              fullCatalog={fullCatalog}
               search={libSearch}
               setSearch={setLibSearch}
               reading={libQuery ? describeQuery(libQuery) : ""}
@@ -1856,6 +1876,7 @@ function AeroTrainerApp({ notice, onRestore }) {
             <MobileLibrary
               list={filteredLibrary}
               shown={page * 12 + 12}
+              fullCatalog={fullCatalog}
               onMore={() => setPage((p) => p + 1)}
               search={libSearch}
               setSearch={setLibSearch}

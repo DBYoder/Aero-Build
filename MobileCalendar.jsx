@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
 import { ActivityTotals, amounts } from "./ActivityTotals.jsx";
 import { Sheet } from "./AndroidShell";
-import { Shape, title } from "./Desk.jsx";
+import { inShort, Shape, title } from "./Desk.jsx";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
 import { Group, Row } from "./Menu.jsx";
@@ -11,7 +11,7 @@ import { dayShows, isDone, isSecret, nameOf, onBike, SECRET } from "./outside.mj
 import { addDaysStr } from "./planner.mjs";
 import { RouteMap } from "./RouteMap.jsx";
 import { deeds, hasRoute, KINDS } from "./totals.mjs";
-import { findWorkout, workoutKcal } from "./training.mjs";
+import { findWorkout } from "./training.mjs";
 
 const at = (key) => new Date(key + "T12:00:00");
 const format = (key, options) => at(key).toLocaleDateString(undefined, options);
@@ -92,7 +92,7 @@ export default function MobileCalendar({
         <span className="menu-text">
           <span className="menu-label">{title(plan)}</span>
           <span className="menu-note">
-            {plan.durationMin} min • {workoutKcal(plan, ftp)} kcal
+            {inShort(plan, ftp)}
           </span>
         </span>
         <ChevronRight size={18} className="menu-more" />
@@ -242,8 +242,7 @@ export default function MobileCalendar({
           }
         >
           <p className="menu-note">
-            {format(open, { weekday: "long", month: "short", day: "numeric" })} • {openDay.plan.durationMin} min •{" "}
-            {workoutKcal(openDay.plan, ftp)} kcal
+            {format(open, { weekday: "short", month: "short", day: "numeric" })} • {inShort(openDay.plan, ftp, true)}
           </p>
           <PowerChart intervals={openDay.plan.intervals} ftp={ftp} height={160} />
           <div className="menu-rows">

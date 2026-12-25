@@ -4,7 +4,7 @@ import { useAccount } from "./account.mjs";
 import { Sheet } from "./AndroidShell";
 import { BackupSection } from "./Files.jsx";
 import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
-import { Group, Row, Status, Switch } from "./Menu.jsx";
+import { CatalogField, Group, Row, Status, Switch } from "./Menu.jsx";
 import { ComputerSheet } from "./PhoneSync.jsx";
 import { coaches } from "./Providers";
 import { RideOptions } from "./RideOptions";
@@ -124,6 +124,7 @@ export default function MobileSettings({
     <div className="menus">
       <Group title="Riding">
         <RideOptions profile={profile} setProfile={setProfile} route={route} />
+        <CatalogField profile={profile} setProfile={setProfile} />
         <SpaceSwitch profile={profile} setProfile={setProfile} />
       </Group>
       <Group title="Accounts">
