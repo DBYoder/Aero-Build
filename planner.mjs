@@ -1,5 +1,5 @@
 import { difficulty, intervalEffort, kindOf, levelAfter, lostIn, PROGRESS } from "./levels.mjs";
-import { dayKey, findWorkout, fitWorkout, stepAt, workout as buildWorkout, workoutStats } from "./training.mjs";
+import { dayKey, findWorkout, fitWorkout, shortest, stepAt, workout as buildWorkout, workoutStats } from "./training.mjs";
 
 // ============================================================================
 // 1. DISCIPLINE & PHASE CATALOG (Aligned with Training Plans.docx)
@@ -540,7 +540,8 @@ export function pickWorkout({ library, fits, category, limit, aim, recent, last,
     for (const { w, effort, level, core, tooMuch, logWork, logMinutes } of workoutsIn(library, cat)) {
       // Rather an easier kind of ride than too much for this rider.
       if (!fits(w) || (goal.minutes && tooMuch[experience])) continue;
-      let off = (3 * (limit - w.durationMin)) / limit;
+      // Aero's own workouts are for rides of any length (focused.mjs).
+      let off = w.least ? 0 : (3 * (limit - w.durationMin)) / limit;
       if (off >= least) continue;
       if (goal.minutes) {
         off +=
@@ -567,7 +568,7 @@ export function pickWorkout({ library, fits, category, limit, aim, recent, last,
           }
         }
       } else {
-        off += Math.abs(w.ifVal - goal.intensity) * 40;
+        off += Math.abs((w.least ? fitWorkout(w, limit) : w).ifVal - goal.intensity) * 40;
       }
       // The same workout may come back, but not three times in a row.
       for (const id of recent[cat] || []) if (id === w.id) off += 3;
@@ -909,7 +910,7 @@ export function generateTrainingPlan(config, library, progressionLevels = null, 
 
       // Enforce limits on actual workouts, including all category fallbacks.
       const hardAllowed = !rampDue && !prevDayWasKey && hardDays < maxKeySessions && weekRole !== "Deload";
-      const fits = (w) => w.durationMin <= limit && (hardAllowed || !w.isKeyStress);
+      const fits = (w) => shortest(w) <= limit && (hardAllowed || !w.isKeyStress);
       const [found, foundIn] = pickWorkout({
         library,
         fits,

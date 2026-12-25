@@ -4,13 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Pencil, Repeat } from "lucide-react";
 import { leaveUnsaved, unsaved } from "./Ask.jsx";
 import { useBack } from "./back.mjs";
-import { Head, Shape, shortDay, title } from "./Desk.jsx";
+import { android } from "./platform.mjs";
+import { Head, inShort, Shape, shortDay, title } from "./Desk.jsx";
 import { Group, Row } from "./Menu.jsx";
 import { dayNames, PHASES, ReplaceField, shortDate, span, weekLabel } from "./PlanFields.jsx";
 import PlanSetup, { STEPS } from "./PlanSetup.jsx";
 import { addDaysStr, DISCIPLINES, planOver, planWeeks, weekAt } from "./planner.mjs";
 import { spanOf } from "./timeoff.mjs";
-import { workoutKcal } from "./training.mjs";
 import { COLORS } from "./space/colors.js";
 import { usePlan } from "./usePlan.js";
 import "./plan.css";
@@ -83,7 +83,7 @@ export function PlanWeeks({ weeks, current, ftp, openDay }) {
                     <span>
                       {title(w)}
                       <small>
-                        {span(w.durationMin)} • {workoutKcal(w, ftp)} kcal
+                        {inShort(w, ftp, !android)}
                       </small>
                     </span>
                   </Ride>

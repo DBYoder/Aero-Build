@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CalendarPlus, Check, Play, Shuffle } from "lucide-react";
 import { Sheet } from "./AndroidShell";
-import { nextDay, onDay, Shape, title } from "./Desk.jsx";
+import { inShort, nextDay, onDay, Shape, title } from "./Desk.jsx";
 import { ftpReason } from "./ftp.mjs";
 import { ZONES } from "./IntervalProfileChart";
 import { PowerChart } from "./PowerChart.jsx";
@@ -48,7 +48,7 @@ function Workout({ ride, backup, ftp, mode, onSwap, onChange }) {
     <section className="today-hero" style={{ borderColor: zone.color + "45", "--zone": zone.color }}>
       <p style={{ color: zone.color }}>
         {done && !ride.short && <Check size={16} strokeWidth={3} aria-hidden="true" />}
-        {original ? "Chosen" : ride.kicker} • {workout.isRampTest ? "FTP test" : zone.name}
+        {original ? "Chosen" : ride.kicker} • {workout.isRampTest ? "FTP test" : (workout.brief ?? zone.name)}
       </p>
       <h2>{title(workout)}</h2>
       {space ? (
@@ -109,7 +109,7 @@ function RestDay({ kicker, event, next }) {
   );
 }
 
-const about = (w, ftp) => `${w.durationMin} min • ${workoutKcal(w, ftp)} kcal • Level ${w.level}`;
+const about = (w, ftp) => `${inShort(w, ftp)} • Level ${w.level}`;
 
 /** Another workout for today, or another day for this one. */
 function ChangeSheet({ ride, ftp, onAlternatives, onClose }) {

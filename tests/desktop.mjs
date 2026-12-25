@@ -433,7 +433,16 @@ try {
   // The picture and the numbers, without a description.
   const ride = w.locator(".dialog");
   await ride.locator(".power-chart").waitFor();
-  assert.match(await ride.locator(".facts").innerText(), /min\s+\d+ kcal/);
+  assert.match(await ride.locator(".facts").innerText(), /^(Threshold|Over-unders) .*\d+ kcal\s+Level \d/s);
+  // Another length, with the same hard part.
+  const length = ride.getByRole("group", { name: "Length" });
+  assert.equal(await length.innerText(), "1 h 30");
+  const goal = await ride.locator(".facts b").first().innerText();
+  await length.getByRole("button", { name: "Longer" }).click();
+  assert.equal(await length.innerText(), "1 h 45");
+  assert.equal(await ride.locator(".facts b").first().innerText(), goal);
+  await length.getByRole("button", { name: "Shorter" }).click();
+  assert.equal(await length.innerText(), "1 h 30");
   assert.equal(await ride.getByText("min in Threshold").count(), 0);
   await click("Close");
   // The same with the controller: down goes to the card below, and A opens the ride with
@@ -1056,6 +1065,16 @@ try {
   });
   await w.reload();
   await waitText("Unfinished ride");
+  await settings("Ride");
+  // The large catalog is still there, for whoever wants it back.
+  const workouts = async () => parseInt((await w.getByText(/^[\d,]+ workouts$/).innerText()).replace(",", ""), 10);
+  await w.getByLabel("Workout catalog").selectOption("full");
+  await open("library");
+  assert.ok((await workouts()) > 3500);
+  await settings("Ride");
+  await w.getByLabel("Workout catalog").selectOption("");
+  await open("library");
+  assert.ok((await workouts()) < 300);
   await settings("Ride");
   await w.getByLabel("Space game").check();
   await shipPage.waitFor();

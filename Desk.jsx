@@ -16,6 +16,9 @@ export const title = (w) =>
   w.name
     .replace(/ *\(\d+ ?min\)$/, "")
     .replace(/(\d) ?x ?(\d+)(?: ?(min|s)\b|\b)/g, (_, sets, length, unit) => `${sets}×${length}${unit === "s" ? " s" : ""}`);
+/** What a workout is, its time and its calories in one line. A phone's row has room for two. */
+export const inShort = (w, ftp, wide) =>
+  [w.brief, span(w.durationMin), (wide || !w.brief) && workoutKcal(w, ftp) + " kcal"].filter(Boolean).join(" • ");
 /** Minutes as "45 min" or "1 h 30". */
 export const span = (minutes) => {
   const m = Math.round(minutes);

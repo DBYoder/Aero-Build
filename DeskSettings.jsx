@@ -5,7 +5,7 @@ import { CoachFields, coachPrivacy, IntervalsFields } from "./Connections.jsx";
 import { Head } from "./Desk.jsx";
 import { Diagnostics, InputPanel, MediaPanel } from "./DeskControls.jsx";
 import { ZONES, zoneWatts } from "./IntervalProfileChart";
-import { ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
+import { CatalogField, ExperienceField, Field, Group, Row, Status, Switch, UnitsField, WeightField } from "./Menu.jsx";
 import { PhonePanel } from "./PhoneSync.jsx";
 import { RideOptions } from "./RideOptions";
 import { RiderSettings } from "./Riders.jsx";
@@ -94,6 +94,7 @@ function Rides({ profile, setProfile, route, fitDir, notify }) {
   return (
     <div className="menu-rows">
       <RideOptions profile={profile} setProfile={setProfile} route={route} />
+      <CatalogField profile={profile} setProfile={setProfile} />
       <SpaceSwitch profile={profile} setProfile={setProfile} />
       <Row
         label="Rides folder"

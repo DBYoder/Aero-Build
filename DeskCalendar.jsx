@@ -136,6 +136,7 @@ function DayPanel({ day, imperial, off, hasPlan, starts, event, today, ftp, menu
       {plan && !(rides.length && past) && (
         <>
           <h2>{title(plan)}</h2>
+          {plan.brief && <small>{plan.brief}</small>}
           <PowerChart intervals={plan.intervals} ftp={ftp} height={150} />
           <Facts workout={plan} ftp={ftp} />
           {key === today && (

@@ -62,7 +62,7 @@ const workout = (n, name = "Mine") => ({
   blocks: [["Steady", 600, 88.5, null], ["Ramp", 60, 95, "90"]],
 });
 const settings = {
-  profile: { name: "Ada", ftp: 250, weightKg: 61.5, maxHr: 188, restingHr: 48, saved: true, useSpace: true },
+  profile: { name: "Ada", ftp: 250, weightKg: 61.5, maxHr: 188, restingHr: 48, saved: true, useSpace: true, fullCatalog: true },
   favorites: ["w"],
   plans: { "2026-12-24": "w", "2026-12-25": null },
   planMeta: {

@@ -56,7 +56,7 @@ export default function DeskToday({
           <>
             {original && <Item label={title(original)} note="Planned" value={span(original.durationMin)} onClick={pick(() => onUse(original))} />}
             {others.map(([note, w]) => (
-              <Item key={w.id} label={title(w)} note={note} value={span(w.durationMin)} onClick={pick(() => onUse(w))} />
+              <Item key={w.id} label={title(w)} note={[note, w.brief].filter(Boolean).join(" · ")} value={span(w.durationMin)} onClick={pick(() => onUse(w))} />
             ))}
             {(original || others.length > 0) && <hr />}
             <Item label="Choose from Library" onClick={pick(onLibrary)} />
@@ -82,7 +82,7 @@ export default function DeskToday({
       <div className="line today-top">
         <div className="grow">
           <p className="sub">
-            {[onDay(today, { weekday: "long" }), kicker].filter(Boolean).join(" · ")}
+            {[onDay(today, { weekday: "long" }), kicker, workout?.brief].filter(Boolean).join(" · ")}
           </p>
           <h2 className="hero-name">{workout ? title(workout) : rest ? (event ? "Event day" : "Rest day") : "Choose a ride"}</h2>
         </div>

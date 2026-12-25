@@ -3,7 +3,7 @@
 // event goes on where it stopped, and the first days back are easy.
 import { adaptPlan, applyChanges } from "./adapt.mjs";
 import { addDaysStr, daysBetween, mergeSchedule, pickWorkout } from "./planner.mjs";
-import { findWorkout, fitWorkout } from "./training.mjs";
+import { findWorkout, fitWorkout, shortest } from "./training.mjs";
 
 /** How many days back are easy: after an illness as many as it took, up to a week. */
 export const easyDays = (off, ill) => (ill ? Math.min(7, Math.max(2, off)) : off < 7 ? 0 : off < 14 ? 3 : 7);
@@ -151,7 +151,7 @@ export function replacePlan({ plans, planMeta, library, experience, soon }, prev
 export function easyRide({ durationMin: limit }, library, experience) {
   const [found] = pickWorkout({
     library,
-    fits: (w) => w.durationMin <= limit && !w.isKeyStress,
+    fits: (w) => shortest(w) <= limit && !w.isKeyStress,
     category: "endurance",
     limit,
     aim: () => ({ intensity: 0.58 }),

@@ -4,7 +4,7 @@
 // difference. Their day, their length and their kind stay.
 import { intervalEffort, kindOf, PROGRESS } from "./levels.mjs";
 import { addDaysStr, MOST_WORK, pickWorkout } from "./planner.mjs";
-import { findWorkout, fitWorkout } from "./training.mjs";
+import { findWorkout, fitWorkout, shortest } from "./training.mjs";
 
 /** How far apart the levels may be. A ride that is too hard is worse than one that is
  * too easy, so the plan gets easier sooner than harder. */
@@ -78,7 +78,7 @@ export function adaptPlan({ plans, planMeta, library, levels, experience = "inte
       const goal = { ...shift(intervalEffort(workout, kind), by, kind, most), level: Math.max(1, workout.level + by) };
       const [found] = pickWorkout({
         library,
-        fits: (w) => w.durationMin <= limit && kindOf(w) === kind,
+        fits: (w) => shortest(w) <= limit && kindOf(w) === kind,
         category: kind,
         limit,
         aim: () => goal,

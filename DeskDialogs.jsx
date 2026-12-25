@@ -18,7 +18,7 @@ export function ScheduleDialog({ workout, from, today, plans, library, onAdd, on
   const replaces = other && day !== from && other.id !== workout.id;
   return (
     <Dialog label={from ? "Move ride" : "Schedule workout"} onClose={onClose}>
-      <p className="sub">{title(workout)}</p>
+      <p className="sub">{[title(workout), workout.brief].filter(Boolean).join(" · ")}</p>
       <div className="week-picks" role="group" aria-label="Day" data-pad-grid>
         {Array.from({ length: 7 }, (_, i) => addDaysStr(today, i)).map((key) => {
           const planned = findWorkout(library, plans[key]);

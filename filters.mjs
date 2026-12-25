@@ -1,3 +1,5 @@
+import { libraryId } from "./search.mjs";
+
 // The position before the first numerical tick is Off. An empty range has no
 // lower or upper bound, even if a manual range was applied previously.
 export const sliders = {
@@ -60,7 +62,7 @@ export function listed(rows, { favorites, onlyFavorites, ranges, copyOf }) {
   const seen = new Set();
   return rows.filter((w) => {
     if (!withinRanges(w, ranges)) return false;
-    if (favorites.includes(w.id)) return true;
+    if (favorites.includes(libraryId(w.id))) return true;
     if (onlyFavorites || seen.has(copyOf(w))) return false;
     seen.add(copyOf(w));
     return true;

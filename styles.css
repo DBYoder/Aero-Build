@@ -1711,6 +1711,24 @@ html[data-android] .switch:checked {
   font-weight: 700;
   line-height: 1.25;
 }
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.length {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.length b {
+  min-width: 62px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
 .workout-card .zone-dot {
   display: inline-block;
   width: 9px;

@@ -1,4 +1,5 @@
 import { kindOf } from "./levels.mjs";
+import { fitWorkout } from "./training.mjs";
 
 // An offline query is a union of alternatives. All the constraints inside an
 // alternative apply together. Numeric comparisons use the actual work blocks.
@@ -615,6 +616,13 @@ export function copyOf(w) {
   return copies.get(w);
 }
 
+/** A workout of Aero's own catalog at the wanted length, if its hard part fits in there.
+ * "Up to an hour" is an hour. */
+function sized(w, { target, min, max, openMin, openMax } = {}) {
+  const minutes = Math.min(target ?? (openMax ? null : max) ?? (openMin ? min + 15 : min) ?? 0, 300);
+  return !w.least || !minutes || minutes < w.least ? w : fitWorkout(w, Math.round(minutes));
+}
+
 export const isTest = (w) => w.isTrainerTest || /\b(?:ftp|ramp) test\b/i.test(w.name);
 
 export function alternativesFor(library, anchor, kind = "Similar") {
@@ -639,8 +647,12 @@ export function alternativesFor(library, anchor, kind = "Similar") {
   const rows = [];
   const own = libraryId(anchor.id);
   const seen = new Set([copyOf(anchor)]);
-  for (const w of library) {
-    if (w.id === own || category(w) !== focus || isTest(w) || seen.has(copyOf(w))) continue;
+  const quarters = anchor.durationMin / 15;
+  const target =
+    kind === "Shorter" ? Math.floor(quarters * 0.75) * 15 : kind === "Longer" ? Math.ceil(quarters * 1.25) * 15 : anchor.durationMin;
+  for (const one of library) {
+    const w = sized(one, { target });
+    if (one.id === own || category(w) !== focus || isTest(w) || seen.has(copyOf(w))) continue;
     seen.add(copyOf(w));
     const seconds = w.durationSec - anchor.durationSec;
     const level = w.level - anchor.level;
@@ -674,7 +686,8 @@ export function searchLibrary(library, q, { duration, zones, levels, level } = {
     else if (duration && !b.limits.minutes) b.limits.minutes = duration;
     if (zones?.length && !b.focus.length) b.focus = zones;
     const rows = [];
-    for (const w of library) {
+    for (const one of library) {
+      const w = sized(one, b.limits.minutes);
       // The library also serves as a title lookup. A workout's proper name
       // can contain zone or time words that don't describe its actual blocks.
       if (zones?.length && !zones.includes(w.zone)) continue;
