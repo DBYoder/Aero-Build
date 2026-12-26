@@ -58,6 +58,8 @@ public class BackgroundTest {
                 { "pause", PLAY, "\"Resume\"" }, { "resume", PLAY, "\"Pause\"" } }) {
                 RideService.press(InstrumentationRegistry.getInstrumentation().getTargetContext(), press[0]).send();
                 app.waitFor(press[1], press[2]);
+                // It goes on when the trainer is released.
+                app.waitFor("document.querySelector('.ride-play').disabled", "false");
             }
             AppScreen.shell("am start -n app.aero.trainer/.MainActivity");
             app.waitFor(small, "false");

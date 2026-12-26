@@ -103,17 +103,18 @@ export default function WorkoutHUD({
     };
   }, []);
 
-  // Android's notification and small window, for a rider who has another app on screen.
+  // Android's notification and small window, for a rider who has another app on screen. They
+  // offer to go on when the trainer is released, as it can't start before.
   useEffect(() => {
     if (!android || !(isPlaying || ride.hasPoints)) return;
     window.aero.rideStatus({
-      running: isPlaying,
+      running: isPlaying || ride.releasing,
       title: title(workout) + " • " + formatTime(totalSec - elapsedSec) + " left",
       text: isPlaying
         ? `${currentWatts ?? "–"} W • Target ${targetWatts} W • ${formatTime(partLeft)} ${parts[at].name || ""}`
-        : fault || "Paused. Trainer released.",
+        : fault || (ride.releasing ? "Releasing trainer…" : "Paused. Trainer released."),
     });
-  }, [isPlaying, elapsedSec, targetWatts, fault]);
+  }, [isPlaying, ride.releasing, elapsedSec, targetWatts, fault]);
   useEffect(() => {
     if (!android) return;
     const press = ({ action }) => command.current(action);
