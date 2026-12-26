@@ -911,12 +911,25 @@ try {
   await clickWait(w, "Pause");
   await w.waitForTimeout(1200);
   await shot("ride");
-  // Without input the bars go away, and the mouse brings them back.
+  // Without input the bars go away, and the mouse brings them back. In full screen they have
+  // the window's buttons.
+  const exit = w.getByRole("button", { name: "Close Aero" });
+  const fullScreen = () => w.evaluate(() => window.aero.screen("workout"));
+  const exitIs = (opacity) =>
+    w.waitForFunction((at) => getComputedStyle(document.querySelector(".window-buttons")).opacity === at, opacity);
+  assert.equal(await exit.count(), 0);
+  await fullScreen();
+  await exit.waitFor();
   await w.locator('.ride-frame[data-bars="rest"]').waitFor();
+  await exitIs("0");
   await shot("ride-rest");
   await w.mouse.move(300, 300);
   await w.mouse.move(340, 300);
   await w.locator('.ride-frame[data-bars="over"]').waitFor();
+  await exitIs("1");
+  await shot("ride-full");
+  await fullScreen();
+  await exit.waitFor({ state: "detached" });
   const onRide = await w.locator(".ride-frame").innerText();
   assert.match(onRide, /\d+ kcal/);
   assert.doesNotMatch(onRide, /km\/h|mph/);
@@ -958,8 +971,17 @@ try {
   await navigate("b", true);
   await clickWait(w, "Resume");
   assert.equal(calls.at(-1), null);
-  await key("Q");
-  await w.getByRole("dialog").waitFor();
+  // It never closes Aero during a ride. Quick settings can end the ride, and stay open.
+  await fullScreen();
+  await exit.click();
+  const quick = w.getByRole("dialog");
+  await quick.getByText("End the ride first").waitFor();
+  await quick.getByText("Workout paused").waitFor();
+  await quick.getByRole("button", { name: "Close Aero" }).click();
+  await quick.getByText("End the ride first").waitFor();
+  await shot("quick-full");
+  await quick.getByRole("button", { name: "Leave full screen" }).click();
+  await exit.first().waitFor({ state: "detached" });
   await w.route("**/api/scan", (r) => {
     const { on } = r.request().postDataJSON();
     state.scanning = on;
