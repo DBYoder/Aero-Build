@@ -265,6 +265,15 @@ function place(win: BrowserWindow, media: boolean) {
       });
   }).catch(() => diagnostic.log("placement", { status: "failed" }));
 }
+/** Also when the window manager made it so, which Electron doesn't hear of on Linux. */
+function isFull() {
+  if (main.isFullScreen()) return true;
+  if (mac) return false;
+  const inside = main.getContentBounds();
+  const { bounds } = screen.getDisplayMatching(inside);
+  return inside.width >= bounds.width && inside.height >= bounds.height;
+}
+let full = false; // As the page knows it.
 function snapshot() {
   const { workout, media, chosen, video } = assigned();
   return {
@@ -278,7 +287,7 @@ function snapshot() {
     mediaFocus,
     mediaStatus,
     // Full screen has no window buttons, so Aero shows its own.
-    full: main.isFullScreen(),
+    full: (full = isFull()),
     vault: canSave(),
     open: hasPlayer(),
     playerKind: native ? "htpc" : player ? "web" : "",
@@ -755,8 +764,12 @@ function handlers() {
   ipc("screen", (role) => {
     if (role === "media" && native) return placeNative(!native.fullscreen);
     const w = role === "media" ? player : main;
-    if (w === main) placementId++;
-    if (w) w.setFullScreen(!w.isFullScreen());
+    if (w !== main) return w?.setFullScreen(!w.isFullScreen());
+    placementId++;
+    const leave = isFull();
+    // Only what Electron knows of can end.
+    if (leave && !main.isFullScreen()) main.setFullScreen(true);
+    main.setFullScreen(!leave);
   });
   ipc("secrets", () => {
     if (!fs.existsSync(vault)) return {};
@@ -925,15 +938,23 @@ app
     main.on("close", (event) => {
       if (riding && !quitting) {
         event.preventDefault();
-        route("settings");
+        if (!settings) route("settings"); // It would close them.
         send({
           type: "notice",
-          text: "Finish the ride or exit from Quick settings first.",
+          text: "End the ride first",
         });
       }
     });
     main.on("enter-full-screen", changed);
     main.on("leave-full-screen", changed);
+    let settling: NodeJS.Timeout;
+    main.on("resize", () => {
+      // The window hears of its new size before it has it.
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        if (!main.isDestroyed() && isFull() !== full) changed();
+      }, 150);
+    });
     main.on("closed", () => {
       if (!quitting) app.quit();
     });
