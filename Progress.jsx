@@ -31,19 +31,20 @@ const POWER_ZONES = ["Recovery", "Endurance", "Tempo", "Threshold", "VO₂ max",
 const total = (list) => list.reduce((a, b) => a + b, 0);
 const hours = (seconds) => (seconds < 3570 ? Math.round(seconds / 60) + " min" : (seconds / 3600).toFixed(1) + " h");
 
-/** `at` is the place on a phone, where all are in one column. */
-function Part({ title, value, unit, note, at, extra, children }) {
+function Part({ title, value, unit, note, extra, children }) {
   return (
-    <section className="progress-part" style={{ order: at }}>
+    <section className="progress-part">
       <header>
         <h2>{title}</h2>
         {extra}
       </header>
-      {value != null && (
+      {(value != null || note) && (
         <p className="progress-now">
-          <span>
-            <b>{value}</b> {unit}
-          </span>
+          {value != null && (
+            <span>
+              <b>{value}</b> {unit}
+            </span>
+          )}
           {note && <span>{note}</span>}
         </p>
       )}
@@ -52,17 +53,30 @@ function Part({ title, value, unit, note, at, extra, children }) {
   );
 }
 
+/** Two parts in a row, or one in all of it. */
+const Pair = ({ children }) => <div className="progress-pair">{children}</div>;
+
+/** What the colors are. */
+const Legend = ({ parts }) => (
+  <p className="progress-now progress-split">
+    {parts.map(([color, name, value]) => (
+      <span key={name}>
+        <i className={"part-" + color} /> {name} {value && <b>{value}</b>}
+      </span>
+    ))}
+  </p>
+);
+
 /** A share of the time for each zone. */
 function Zones({ rows }) {
   const all = total(rows.map(({ seconds }) => seconds));
-  const most = Math.max(...rows.map(({ seconds }) => seconds));
   return (
-    <ul className="progress-zones">
+    <ul>
       {rows.map(({ name, seconds, color }) => (
         <li key={name}>
           <span className="progress-name">{name}</span>
           <span className="progress-bar" aria-hidden="true">
-            <i style={{ width: (100 * seconds) / most + "%", background: color }} />
+            <i style={{ width: (100 * seconds) / all + "%", background: color }} />
           </span>
           <b>{Math.round((100 * seconds) / all)}%</b>
           <small>{hours(seconds)}</small>
@@ -132,9 +146,9 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
   };
   const named = (bars) => bars.map((bar) => ({ ...bar, name: called(bar, true) }));
 
-  /** Fitness, form and load of the days. */
-  function loadParts() {
-    const { days, week, usual, bars } = load;
+  /** Fitness and form of the days. */
+  function formParts() {
+    const { days } = load;
     const now = days.at(-1);
     const gain = Math.round(now.fitness) - Math.round(days[0].fitness);
     const formed = days.filter(({ form }) => form !== null);
@@ -143,199 +157,224 @@ export default function Progress({ desk, logs, library, profile, levels, lost, t
     const thin = (list) => list.filter((_, i) => (list.length - 1 - i) % step === 0);
     const line = (list, of) => thin(list).map((day) => ({ day: day.day, value: day[of] }));
     return (
-      <>
-        <Part at={1} title="Fitness" value={Math.round(now.fitness)} note={days.length > 7 && `${signed(gain)} ${since}`}>
+      <Pair>
+        <Part title="Fitness" value={Math.round(now.fitness)} note={days.length > 7 && `${signed(gain)} ${since}`}>
           {days.length > 7 && (
             <Chart key={span} label="Fitness" from={from} today={today} points={line(days, "fitness")} text={({ day, value }) => [Math.round(value), date(day)]} />
           )}
         </Part>
-        <Part at={2} title="Form" value={now.form === null ? null : signed(now.form)} note={now.form !== null && formName(now)}>
-          {now.form === null ? (
-            <p className="progress-soft">6 weeks of rides needed</p>
-          ) : (
-            formed.length > 7 && (
-              <Chart
-                key={span}
-                label="Form"
-                from={from}
-                today={today}
-                zero
-                points={line(formed, "form")}
-                text={({ day, value }) => [signed(value), `${formName(days.find((d) => d.day === day))}, ${date(day)}`]}
-              />
-            )
+        <Part title="Form" value={now.form === null ? null : signed(now.form)} note={now.form === null ? "6 weeks of rides needed" : formName(now)}>
+          {formed.length > 7 && (
+            <Chart
+              key={span}
+              label="Form"
+              from={from}
+              today={today}
+              zero
+              points={line(formed, "form")}
+              text={({ day, value }) => [signed(value), `${formName(days.find((d) => d.day === day))}, ${date(day)}`]}
+            />
           )}
         </Part>
-        <Part at={3} title="Load" value={week} unit="TSS" note={"7 days" + (usual ? `, ${usual} on average` : "")}>
-          {bars.length > 1 && (
-            <Columns key={span} label="Load" bars={named(bars)} text={(bar) => [bar.parts[0] + " TSS", called(bar)]} />
-          )}
-        </Part>
-      </>
+      </Pair>
     );
   }
 
-  /** The time by intensity, and in each zone. */
-  function zoneParts() {
-    const { zones, beats, bars } = found;
-    const parts = split(zones);
-    const share = (list) => list.map((part) => Math.round((100 * part) / (total(list) || 1)));
+  function loadPart() {
+    const { week, usual, bars } = load;
+    return (
+      <Part title="Load" value={week} unit="TSS" note={"7 days" + (usual ? `, ${usual} on average` : "")}>
+        {bars.length > 1 && (
+          <Columns key={span} label="Load" bars={named(bars)} text={(bar) => [bar.parts[0] + " TSS", called(bar)]} />
+        )}
+      </Part>
+    );
+  }
+
+  const share = (list) => list.map((part) => Math.round((100 * part) / (total(list) || 1)));
+
+  /** The hours by intensity. */
+  function intensityPart() {
+    const { zones, bars } = found;
+    const parts = share(split(zones));
+    return (
+      <Part title="Intensity">
+        <Legend parts={HARDNESS.map((name, i) => [i, name, parts[i] + "%"])} />
+        <Columns
+          key={span}
+          label="Hours by intensity"
+          unit=" h"
+          bars={named(bars)}
+          text={(bar) => [hours(total(bar.parts) * 3600), `${share(bar.parts).join(" / ")}%, ${called(bar)}`]}
+        />
+      </Part>
+    );
+  }
+
+  function zonePart() {
+    const { zones, beats } = found;
     const heart = signal === "pulse" ? total(beats) > 0 : !total(zones);
-    if (!total(zones) && !total(beats)) return null;
     const tops = PULSE_TOPS.map((pct) => Math.ceil((profile.maxHr * pct) / 100));
     const rows = heart
       ? beats.map((seconds, i) => ({ seconds, name: `Z${i + 1} ${i ? tops[i - 1] + (i < 4 ? "–" + (tops[i] - 1) : "+") : "<" + tops[0]}`, color: ZONES[i + 1].color }))
       : zones.map((seconds, i) => ({ seconds, name: POWER_ZONES[i], color: ZONES[i + 1].color }));
     return (
-      <>
-        {total(zones) > 0 && (
-          <Part at={4} title="Intensity">
-            <p className="progress-split">
-              {HARDNESS.map((name, i) => (
-                <span key={name}>
-                  <i className={"part-" + i} /> {name} <b>{share(parts)[i]}%</b>
-                </span>
+      <Part
+        title="Time in zone"
+        extra={
+          total(zones) > 0 && total(beats) > 0 && (
+            <Tabs label="Zones of" value={signal} options={[["power", "Power"], ["pulse", "Heart rate"]]} onChange={setSignal} />
+          )
+        }
+      >
+        <Zones rows={rows} />
+      </Part>
+    );
+  }
+
+  function levelPart(gain) {
+    const weaker = found.levels.some(({ change }) => change < 0);
+    return (
+      <Part title="Levels">
+        <ul>
+          {found.levels.map(({ kind, name, level, change, ridden }) => (
+            <li key={kind} className={ridden ? "" : "progress-guess"}>
+              <span className="progress-name">{name}</span>
+              <span className="progress-bar" aria-hidden="true">
+                <i style={{ width: level * 10 + "%" }} />
+                {change !== 0 && <u style={{ left: Math.max(0, Math.min(10, level - change)) * 10 + "%" }} />}
+              </span>
+              <b>{level.toFixed(1)}</b>
+              <small>{!ridden ? "Estimate" : change ? signed(change, 1) : "–"}</small>
+            </li>
+          ))}
+        </ul>
+        {weaker && (lost || gain > 0) && <p className="progress-soft">{lost ? "Time off" : "A higher FTP"} lowers levels.</p>}
+      </Part>
+    );
+  }
+
+  /** The curve, and beside it the best power for five times. */
+  function curvePart() {
+    const { bests } = found;
+    const listed = bests.filter((best) => best.listed);
+    return (
+      <Part title="Power curve">
+        <div className="progress-both">
+          {bests.length > 1 && (
+            <div>
+              {span !== "all" && <Legend parts={[["now", SPANS.find(([id]) => id === span)[1]], ["ever", "Best"]]} />}
+              <Curve
+                key={span}
+                label="Power curve"
+                rows={bests}
+                text={({ name, now, ever }) => [
+                  (now ?? ever).watts + " W",
+                  name + (now?.watts === ever.watts ? ", best" : now ? `, best ${ever.watts} W` : ", " + date(ever.day)),
+                ]}
+              />
+            </div>
+          )}
+          {listed.length > 0 && (
+            <ul>
+              {listed.map(({ name, now, ever }) => (
+                <li key={name}>
+                  <span>{name}</span>
+                  <small className="progress-best">
+                    {now?.watts === ever.watts
+                      ? (from > first ? "Best, " : "") + date(now.day)
+                      : `Best ${ever.watts} W, ${date(ever.day)}`}
+                  </small>
+                  <b>{now ? now.watts + " W" : "–"}</b>
+                </li>
               ))}
-            </p>
-            <Columns
-              key={span}
-              label="Hours by intensity"
-              unit=" h"
-              bars={named(bars)}
-              text={(bar) => [hours(total(bar.parts) * 3600), `${share(bar.parts).join(" / ")}%, ${called(bar)}`]}
-            />
-          </Part>
+            </ul>
+          )}
+        </div>
+      </Part>
+    );
+  }
+
+  function ftpPart(gain) {
+    const { ftp } = found;
+    return (
+      <Part title="FTP" value={profile.ftp} unit="W" note={gain ? `${signed(gain)} W ${since}` : first < today && "The same " + since}>
+        {ftp.length > 1 && from < today && (
+          <Chart
+            key={span}
+            label="FTP"
+            from={from}
+            today={today}
+            steps
+            points={ftp.at(-1).day === today ? ftp : [...ftp, { day: today, value: profile.ftp }]}
+            text={({ day, value }) => [value + " W", day === today ? "today" : "since " + date(day)]}
+          />
         )}
-        <Part
-          at={5}
-          title="Time in zone"
-          extra={
-            total(zones) > 0 && total(beats) > 0 && (
-              <Tabs label="Zones of" value={signal} options={[["power", "Power"], ["pulse", "Heart rate"]]} onChange={setSignal} />
-            )
-          }
-        >
-          <Zones rows={rows} />
-        </Part>
-      </>
+      </Part>
+    );
+  }
+
+  function pulsePart() {
+    const { pulse } = found;
+    const beats = pulse.now && Math.round(pulse.now);
+    const change = pulse.before && beats - Math.round(pulse.before.value);
+    const name = `Heart rate at ${pulse.watts} W`;
+    return (
+      <Part
+        title={name}
+        value={beats}
+        unit="bpm"
+        note={
+          pulse.now === null
+            ? "3 easy rides in 4 weeks needed"
+            : change != null && (Math.abs(change) < 2 ? "About the same " + since : `${Math.abs(change)} ${change < 0 ? "lower" : "higher"} ${since}`)
+        }
+      >
+        {pulse.now !== null && (
+          <Chart
+            key={span}
+            label={name}
+            from={from}
+            today={today}
+            dots={pulse.dots}
+            points={pulse.line}
+            text={({ day, value }) => [Math.round(value) + " bpm", date(day)]}
+          />
+        )}
+      </Part>
     );
   }
 
   function parts() {
-    const { ftp, bests, pulse } = found;
+    const { ftp, bests, pulse, zones, beats } = found;
     const gain = profile.ftp - ftp[0].value;
-    const weaker = found.levels?.some(({ change }) => change < 0);
-    const beats = pulse?.now && Math.round(pulse.now);
-    const change = pulse?.before && beats - Math.round(pulse.before.value);
     return (
-      <div className="progress-parts">
-        <div>
-          {load && loadParts()}
-          <Part at={7} title="FTP" value={profile.ftp} unit="W" note={gain ? `${signed(gain)} W ${since}` : first < today && "The same " + since}>
-            {ftp.length > 1 && from < today && (
-              <Chart
-                key={span}
-                label="FTP"
-                from={from}
-                today={today}
-                steps
-                points={ftp.at(-1).day === today ? ftp : [...ftp, { day: today, value: profile.ftp }]}
-                text={({ day, value }) => [value + " W", day === today ? "today" : "since " + date(day)]}
-              />
-            )}
-          </Part>
-          {pulse && (
-            <Part
-              at={9}
-              title={`Heart rate at ${pulse.watts} W`}
-              value={beats}
-              unit="bpm"
-              note={change != null && (Math.abs(change) < 2 ? "About the same " + since : `${Math.abs(change)} ${change < 0 ? "lower" : "higher"} ${since}`)}
-            >
-              {pulse.now === null ? (
-                <p className="progress-soft">3 easy rides in 4 weeks needed</p>
-              ) : (
-                <Chart
-                  key={span}
-                  label={`Heart rate at ${pulse.watts} W`}
-                  from={from}
-                  today={today}
-                  dots={pulse.dots}
-                  points={pulse.line}
-                  text={({ day, value }) => [Math.round(value) + " bpm", date(day)]}
-                />
-              )}
-            </Part>
+      <>
+        {load && formParts()}
+        <Pair>
+          {load && loadPart()}
+          {left > 0 ? (
+            <p className="progress-soft" role="status">
+              Reading rides… {logs.length - left} of {logs.length}
+            </p>
+          ) : (
+            total(zones) > 0 && intensityPart()
           )}
-        </div>
-        {left > 0 ? (
-          <p className="progress-soft" role="status" style={{ order: 4 }}>
-            Reading rides… {logs.length - left} of {logs.length}
-          </p>
-        ) : (
-          <div>
-            {zoneParts()}
-            {bests.length > 0 && (
-              <Part at={6} title="Power curve">
-                {span !== "all" && (
-                  <p className="progress-split">
-                    <span>
-                      <i className="part-now" /> {SPANS.find(([id]) => id === span)[1]}
-                    </span>
-                    <span>
-                      <i className="part-ever" /> Best
-                    </span>
-                  </p>
-                )}
-                {bests.length > 1 && (
-                  <Curve
-                    key={span}
-                    label="Power curve"
-                    rows={bests}
-                    text={({ name, now, ever }) => [
-                      (now ?? ever).watts + " W",
-                      name + (now?.watts === ever.watts ? ", best" : now ? `, best ${ever.watts} W` : ", " + date(ever.day)),
-                    ]}
-                  />
-                )}
-                <ul>
-                  {bests
-                    .filter(({ listed }) => listed)
-                    .map(({ name, now, ever }) => (
-                      <li key={name}>
-                        <span>{name}</span>
-                        <small className="progress-best">
-                          {now?.watts === ever.watts
-                            ? (from > first ? "Best, " : "") + date(now.day)
-                            : `Best ${ever.watts} W, ${date(ever.day)}`}
-                        </small>
-                        <b>{now ? now.watts + " W" : "–"}</b>
-                      </li>
-                    ))}
-                </ul>
-              </Part>
-            )}
-            <Part at={8} title="Levels">
-              <ul>
-                {found.levels.map(({ kind, name, level, change, ridden }) => (
-                  <li key={kind} className={ridden ? "" : "progress-guess"}>
-                    <span className="progress-name">{name}</span>
-                    <span className="progress-bar" aria-hidden="true">
-                      <i style={{ width: level * 10 + "%" }} />
-                      {change !== 0 && <u style={{ left: Math.max(0, Math.min(10, level - change)) * 10 + "%" }} />}
-                    </span>
-                    <b>{level.toFixed(1)}</b>
-                    <small>{!ridden ? "Estimate" : change ? signed(change, 1) : "–"}</small>
-                  </li>
-                ))}
-              </ul>
-              {weaker && (lost || gain > 0) && (
-                <p className="progress-soft">{lost ? "Time off" : "A higher FTP"} lowers levels.</p>
-              )}
-            </Part>
-          </div>
+        </Pair>
+        {!left && (
+          <>
+            {bests.length > 0 && curvePart()}
+            <Pair>
+              {total(zones) + total(beats) > 0 && zonePart()}
+              {levelPart(gain)}
+            </Pair>
+          </>
         )}
-      </div>
+        <Pair>
+          {ftpPart(gain)}
+          {pulse && pulsePart()}
+        </Pair>
+      </>
     );
   }
   const page = found ? parts() : <p className="progress-soft">No rides yet</p>;

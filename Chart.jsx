@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 const DAY = 86400000;
 const at = (day) => Date.parse(day);
 const HEIGHT = 168;
-const PAD = { top: 26, right: 10, bottom: 24, left: 38 };
+// The same edges in every chart: the numbers start at the left one, the lines end at the right one.
+const PAD = { top: 26, right: 0, bottom: 24, left: 44 };
 
 export const shortDate = (day, today) =>
   new Date(day + "T12:00:00").toLocaleDateString(undefined, {
@@ -28,7 +29,7 @@ function scale(values, least) {
 function dates(from, to, most, today) {
   const days = (at(to) - at(from)) / DAY;
   if (days < 62) {
-    const step = Math.max(1, Math.ceil(days / Math.min(most, 4)));
+    const step = Math.max(1, Math.ceil(days / Math.max(1, Math.min(most, 5) - 1)));
     return Array.from({ length: Math.floor(days / step) + 1 }, (_, i) => {
       const day = new Date(at(from) + i * step * DAY).toISOString().slice(0, 10);
       return [day, shortDate(day, today)];
@@ -66,16 +67,15 @@ function Plot({ label, spots, scale: { from: low, to: high, ticks }, unit = "", 
     watch.observe(box.current);
     return () => watch.disconnect();
   }, []);
-  const start = PAD.left + (high < 1000 ? 0 : 10);
-  const room = width - start - PAD.right;
-  const x = (spot) => start + spot * room;
+  const room = width - PAD.left - PAD.right;
+  const x = (spot) => PAD.left + spot * room;
   const y = (value) => PAD.top + ((high - value) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom);
   const last = spots.length - 1;
   const active = shown === null ? null : Math.min(shown, last);
   const [value, when] = text(active ?? last);
 
   function point(e) {
-    const at = (e.clientX - box.current.getBoundingClientRect().left - start) / room;
+    const at = (e.clientX - box.current.getBoundingClientRect().left - PAD.left) / room;
     const gap = (spot) => Math.abs(spot - at);
     show(past ? Math.max(0, spots.findLastIndex((spot) => spot <= at + 1e-6)) : spots.reduce((best, spot, i) => (gap(spot) < gap(spots[best]) ? i : best), 0));
   }
@@ -108,14 +108,14 @@ function Plot({ label, spots, scale: { from: low, to: high, ticks }, unit = "", 
         <svg width={width} height={HEIGHT} aria-hidden="true">
           {ticks.map((tick) => (
             <g key={tick}>
-              <line className={zero && !tick ? "chart-zero" : "chart-grid"} x1={start} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} />
-              <text x={start - 8} y={y(tick)} dy="0.35em" textAnchor="end">
+              <line className={zero && !tick ? "chart-zero" : "chart-grid"} x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} />
+              <text x={0} y={y(tick)} dy="0.35em">
                 {String(tick).replace("-", "−") + unit}
               </text>
             </g>
           ))}
-          {names(Math.max(1, Math.floor((width - start) / 62))).map(([spot, name]) => (
-            <text key={spot} x={Math.max(24, Math.min(width - 24, x(spot)))} y={HEIGHT - 5} textAnchor="middle">
+          {names(Math.max(1, Math.floor(room / 62))).map(([spot, name]) => (
+            <text key={spot} x={Math.min(width - 22, x(spot))} y={HEIGHT - 5} textAnchor="middle">
               {name}
             </text>
           ))}

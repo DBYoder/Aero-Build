@@ -1293,7 +1293,7 @@ try {
   // The ride is too short for a best power. Its seconds are read once.
   await open("progress");
   await w.getByRole("heading", { name: "Levels", exact: true }).waitFor();
-  assert.deepEqual(await w.locator(".progress h2").allInnerTexts(), ["FTP", "Intensity", "Time in zone", "Power curve", "Levels"]);
+  assert.deepEqual(await w.locator(".progress h2").allInnerTexts(), ["Intensity", "Power curve", "Time in zone", "Levels", "FTP"]);
   const ridden = await w.locator(".progress-part", { hasText: "Time in zone" }).innerText();
   assert.match(ridden, /Recovery\s+\d+%\s+0 min/);
   assert.match(await w.locator(".progress-part", { has: w.getByRole("heading", { name: "FTP" }) }).innerText(), /^FTP\s+\d+ W/);
