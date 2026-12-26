@@ -1575,6 +1575,8 @@ function AeroTrainerApp({ notice, onRestore }) {
       levels={levels}
       lost={lost}
       today={today}
+      elsewhere={elsewhere}
+      intervalsKey={intervalsApiKey}
     />
   );
   const bankedScreen = banked && (

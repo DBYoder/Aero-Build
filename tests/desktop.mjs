@@ -930,6 +930,86 @@ try {
   await shot("ride-full");
   await fullScreen();
   await exit.waitFor({ state: "detached" });
+  // A small window over all others, so that a film has the screen. The ride goes on behind it.
+  {
+    const shown = () =>
+      app.evaluate(({ BrowserWindow, screen }) =>
+        Object.fromEntries(
+          BrowserWindow.getAllWindows().map((x) => {
+            const { x: left, y: top, width, height } = x.getBounds();
+            return [
+              x.getTitle(),
+              { seen: x.isVisible(), over: x.isAlwaysOnTop(), left, top, width, height, area: screen.getDisplayMatching(x.getBounds()).workArea },
+            ];
+          }),
+        ),
+      );
+    const small = async (open) => {
+      const opened = app.waitForEvent("window");
+      await open();
+      const page = await opened;
+      await page.getByText("Heart rate").waitFor();
+      for (let tries = 0; (await shown())["Aero Trainer"].seen; tries++) {
+        assert.ok(tries < 40, "Aero's own window is still there");
+        await page.waitForTimeout(50);
+      }
+      return page;
+    };
+    const large = async () => {
+      for (let tries = 0; ; tries++) {
+        const now = await shown();
+        if (!now.Aero && now["Aero Trainer"].seen) return;
+        assert.ok(tries < 40, "Aero's own window is not back");
+        await w.waitForTimeout(50);
+      }
+    };
+    await w.mouse.move(300, 300);
+    let mini = await small(() => click("Mini"));
+    const place = await shown();
+    assert.ok(place.Aero.over);
+    assert.ok(place.Aero.top + place.Aero.height <= place.Aero.area.y + place.Aero.area.height + 1);
+    if (desk.displays.length === 1) assert.ok(place["Aero Media"].top + place["Aero Media"].height <= place.Aero.top + 1, "Plex lies under the small window");
+    const left = () => mini.locator(".mini-foot > span:not(.mini-plot)").innerText();
+    const before = await left();
+    await mini.waitForFunction((was) => document.querySelector(".mini-foot > span:not(.mini-plot)").innerText !== was, before);
+    if (process.env.AERO_SHOTS) await mini.screenshot({ path: join(process.env.AERO_SHOTS, "mini.png") });
+    const easy = calls.at(-1);
+    await mini.getByRole("button", { name: "5% harder" }).click();
+    await mini.getByRole("button", { name: "Intensity 105%, back to 100%" }).waitFor();
+    for (let tries = 0; calls.at(-1) <= easy; tries++) {
+      assert.ok(tries < 60, `The trainer still gets ${calls.at(-1)} W`);
+      await mini.waitForTimeout(50);
+    }
+    await mini.getByRole("button", { name: "Intensity 105%, back to 100%" }).click();
+    await mini.getByRole("button", { name: "Pause" }).click();
+    await mini.getByRole("button", { name: "Resume" }).waitFor();
+    assert.equal(calls.at(-1), null);
+    await mini.getByRole("button", { name: "Resume" }).click();
+    await mini.getByRole("button", { name: "Pause" }).waitFor();
+    // Without input only the numbers and the picture stay.
+    await mini.locator('[data-bars="rest"]').waitFor();
+    await mini.mouse.move(200, 40);
+    await mini.mouse.move(220, 40);
+    await mini.getByRole("button", { name: "Expand" }).click();
+    await large();
+    // It opens where it was left.
+    mini = await small(() => key("M"));
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop());
+      const { x, y, width, height } = win.getBounds();
+      win.setBounds({ x: x + 20, y: y - 90, width: width - 40, height });
+    });
+    await mini.waitForTimeout(300);
+    const moved = (await shown()).Aero;
+    await mini.close();
+    await large();
+    await clickWait(w, "Pause"); // The ride went on.
+    mini = await small(() => key("M"));
+    const { left: x, top: y, width: wide } = (await shown()).Aero;
+    assert.deepEqual([x, y, wide], [moved.left, moved.top, moved.width]);
+    await mini.getByRole("button", { name: "Expand" }).click();
+    await large();
+  }
   const onRide = await w.locator(".ride-frame").innerText();
   assert.match(onRide, /\d+ kcal/);
   assert.doesNotMatch(onRide, /km\/h|mph/);
@@ -1068,7 +1148,7 @@ try {
   await clickWait(w, "Resume");
   await waitText("No power yet");
   assert.equal(calls.at(-1), null);
-  assert.equal(starts.length, 2);
+  assert.equal(starts.length, 3);
   const paused = calls.length;
   state.watts = 183;
   await w.waitForTimeout(1800);
@@ -1213,7 +1293,10 @@ try {
   // The ride is too short for a best power. Its seconds are read once.
   await open("progress");
   await w.getByRole("heading", { name: "Levels", exact: true }).waitFor();
-  assert.match(await w.locator(".progress").innerText(), /^FTP\s+\d+ W/);
+  assert.deepEqual(await w.locator(".progress h2").allInnerTexts(), ["FTP", "Intensity", "Time in zone", "Power curve", "Levels"]);
+  const ridden = await w.locator(".progress-part", { hasText: "Time in zone" }).innerText();
+  assert.match(ridden, /Recovery\s+\d+%\s+0 min/);
+  assert.match(await w.locator(".progress-part", { has: w.getByRole("heading", { name: "FTP" }) }).innerText(), /^FTP\s+\d+ W/);
   const digests = await w.evaluate(() => Object.values(JSON.parse(localStorage.getItem("aero:digests"))));
   assert.equal(digests.length, 1);
   await shot("progress");
