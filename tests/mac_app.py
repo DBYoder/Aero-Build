@@ -32,8 +32,12 @@ def problems(path, chips, chip):
     versions = re.findall(r"^\s*(?:minos|version) (\d+)", text, re.MULTILINE)
     if not versions or int(versions[0]) > OLDEST:
         yield f"needs macOS {versions}"
+    # A library lists its own name first.
+    _, own = run("otool", "-arch", chip, "-D", str(path))
     _, text = run("otool", "-arch", chip, "-L", str(path))
     for library in re.findall(r"^\t(\S+)", text, re.MULTILINE):
+        if library in own.splitlines()[1:]:
+            continue
         if not library.startswith(("@", "/usr/lib/", "/System/Library/")):
             yield "needs a library of the computer that made it: " + library
 
