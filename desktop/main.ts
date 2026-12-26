@@ -49,6 +49,7 @@ import { resolveDisplays, uniqueSize } from "../shared/displays";
 import { keyPages } from "../shared/keys";
 import { HTPC, playerPath, serviceCommand } from "./htpc";
 import { serviceTrustStore } from "./certificates";
+import { besides, LEAST, MINI, miniBounds } from "./mini";
 import { createPlayer, badge, control } from "./plex";
 
 const testing = !!process.env.AERO_TEST;
@@ -83,6 +84,7 @@ let config = {
   autoOpen: false,
   diagnostics: true,
   autoUpdate: true,
+  mini: undefined as Electron.Rectangle | undefined, // Where the small window was last
   version: "", // That ran last
   rider: "", // Who rode last, if there are several (riders.ts)
 };
@@ -92,6 +94,7 @@ try {
 Object.assign(config, loadControls(config));
 const diagnostic = new Diagnostics(store, () => config.diagnostics !== false);
 let main: BrowserWindow;
+let mini: BrowserWindow | null = null;
 let player: BrowserWindow | null = null;
 let native: HTPC | null = null;
 const hasPlayer = () => !!(player || native);
@@ -133,7 +136,7 @@ function setFocus(next: boolean) {
   const text = controlLabel(mediaFocus);
   if (player) badge(player, text);
   if ((riding || native) && !quitting && main && !main.isDestroyed())
-    main.focus();
+    (mini ?? main).focus();
   send({ type: "focus", mediaFocus, text });
 }
 async function media(action: string) {
@@ -238,7 +241,7 @@ function place(win: BrowserWindow, media: boolean) {
   });
   const widthFit = media && single ? Math.floor(width * 0.7) : width;
   const heightFit = media && single ? Math.floor(height * 0.7) : height;
-  const bounds = {
+  const bounds = (media && besideMini()) || {
     x: x + Math.floor((width - widthFit) / 2),
     y: y + Math.floor((height - heightFit) / 2),
     width: widthFit,
@@ -253,6 +256,7 @@ function place(win: BrowserWindow, media: boolean) {
       player === win &&
       screen.getAllDisplays().length > 1 &&
       !main.isDestroyed() &&
+      !mini &&
       !main.isFullScreen()
     ) {
       main.setFullScreen(true);
@@ -301,6 +305,7 @@ function changed() {
 }
 let moveId = 0;
 function rearrange(topologyChange = false) {
+  mini?.close(); // Its screen may be gone.
   const id = ++moveId;
   const instance = native;
   const current = () =>
@@ -337,7 +342,7 @@ async function placeNative(
     native === instance &&
     !quitting &&
     !main.isDestroyed();
-  const ok = await instance.place(target(true), fullscreen).catch(() => false);
+  const ok = await instance.place(target(true), fullscreen, besideMini()).catch(() => false);
   if (!current()) return;
   diagnostic.log("placement", {
     role: "htpc",
@@ -345,7 +350,7 @@ async function placeNative(
   });
   if (!ok)
     send({ type: "notice", text: "Check the Plex display in Devices & Plex." });
-  if (screen.getAllDisplays().length < 2) return;
+  if (mini || screen.getAllDisplays().length < 2) return;
   main.focus();
   if (!config.fullscreen) return;
   if (!main.isFullScreen()) main.setFullScreen(true);
@@ -355,6 +360,44 @@ async function placeNative(
     void restoreFullscreen(main, target(false), current).catch(() =>
       diagnostic.log("placement", { role: "workout", result: "unconfirmed" }),
     );
+}
+/** On the only screen, Plex would lie over the ride. */
+function makeRoom() {
+  if (riding && !mini && screen.getAllDisplays().length === 1) send({ type: "ride", action: "mini" });
+}
+/** On the only screen: what the small window leaves of it, for Plex. */
+function besideMini() {
+  if (mini && screen.getAllDisplays().length === 1) return besides(mini.getBounds(), target(true).workArea);
+}
+/** The page has opened its small window. */
+function showMini(win: BrowserWindow) {
+  mini = win;
+  win.setAlwaysOnTop(true, "screen-saver"); // Also over a film in full screen
+  if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  keyboard(win);
+  diagnostic.log("window", { action: "mini" });
+  // A Mac can't hide a window that has a screen of its own.
+  const hide = () => {
+    if (mini === win) main.hide();
+  };
+  if (mac && main.isFullScreen()) {
+    main.once("leave-full-screen", hide);
+    main.setFullScreen(false);
+  } else hide();
+  if (player && besideMini()) void place(player, true);
+  if (besideMini()) void placeNative();
+  const moved = () => void (config.mini = win.getBounds());
+  win.on("move", moved);
+  win.on("resize", moved);
+  win.on("closed", () => {
+    mini = null;
+    fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
+    if (quitting || main.isDestroyed()) return;
+    main.show();
+    main.focus();
+  });
 }
 function closeMedia() {
   player?.destroy();
@@ -375,6 +418,7 @@ function openPlayer() {
     return;
   }
   if (native) {
+    makeRoom();
     void placeNative();
     return;
   }
@@ -401,6 +445,7 @@ function openPlayer() {
       mediaStatus = "Plex HTPC open";
       diagnostic.log("media-window", { status: "open", kind: "htpc" });
       if (!riding) setFocus(true);
+      makeRoom();
       void placeNative();
       changed();
     },
@@ -426,6 +471,7 @@ function openPlayer() {
   changed();
 }
 function openWeb() {
+  makeRoom();
   if (player) {
     player.show();
     return;
@@ -711,7 +757,7 @@ function handlers() {
     }
     const turnedOffPlex = config.plexEnabled !== false && next.plexEnabled === false;
     const turnedOnUpdates = config.autoUpdate === false && next.autoUpdate !== false;
-    config = { ...next, ...loadControls(next), version: config.version, rider: config.rider };
+    config = { ...next, ...loadControls(next), version: config.version, rider: config.rider, mini: config.mini };
     if (config.padCombo !== pads.combo.join("+")) pads.clear();
     pads.combo = config.padCombo.split("+");
     fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
@@ -857,6 +903,7 @@ async function backend() {
 }
 app.on("second-instance", () => {
   if (main && !main.isDestroyed()) {
+    if (mini) return mini.close();
     main.show();
     main.focus();
   }
@@ -930,7 +977,25 @@ app
     main.webContents.on("will-navigate", (e, u) => {
       if (new URL(u).origin !== base) e.preventDefault();
     });
-    main.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    main.webContents.setWindowOpenHandler(({ url, frameName }) => {
+      if (frameName !== MINI || url !== "about:blank" || !riding || mini) return { action: "deny" };
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          ...miniBounds(config.mini, screen.getDisplayMatching(main.getBounds()).workArea),
+          minWidth: LEAST.width,
+          minHeight: LEAST.height,
+          frame: false,
+          alwaysOnTop: true,
+          maximizable: false,
+          fullscreenable: false,
+          title: "Aero",
+          backgroundColor: "#0b0d10",
+          icon: path.join(root, "icon.png"),
+        },
+      };
+    });
+    main.webContents.on("did-create-window", showMini);
     keyboard(main);
     await main.loadURL(base + "/");
     place(main, false);

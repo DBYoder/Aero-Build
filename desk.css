@@ -1439,6 +1439,9 @@
 .ride-box:is(.power, .time) {
   --size: clamp(52px, min(7.6cqw, 15vh), 144px);
 }
+.ride-box.time {
+  --size: clamp(46px, min(6.6cqw, 15vh), 124px);
+}
 .ride-box.target {
   --size: clamp(76px, min(11cqw, 21vh), 210px);
 }
