@@ -918,8 +918,9 @@ try {
   const exitIs = (opacity) =>
     w.waitForFunction((at) => getComputedStyle(document.querySelector(".window-buttons")).opacity === at, opacity);
   assert.equal(await exit.count(), 0);
-  // GitHub's Macs can stay on their way into full screen.
-  if (process.platform !== "darwin") {
+  // GitHub's Macs can stay on their way into full screen, where macOS closes no window.
+  const mac = process.platform === "darwin";
+  if (!mac) {
     await fullScreen();
     await exit.waitFor();
     await w.locator('.ride-frame[data-bars="rest"]').waitFor();
@@ -1055,16 +1056,21 @@ try {
   await clickWait(w, "Resume");
   assert.equal(calls.at(-1), null);
   // It never closes Aero during a ride. Quick settings can end the ride, and stay open.
-  await fullScreen();
-  await exit.click();
   const quick = w.getByRole("dialog");
+  if (mac) await w.evaluate(() => window.aero.close());
+  else {
+    await fullScreen();
+    await exit.click();
+  }
   await quick.getByText("End the ride first").waitFor();
   await quick.getByText("Workout paused").waitFor();
-  await quick.getByRole("button", { name: "Close Aero" }).click();
-  await quick.getByText("End the ride first").waitFor();
-  await shot("quick-full");
-  await quick.getByRole("button", { name: "Leave full screen" }).click();
-  await exit.first().waitFor({ state: "detached" });
+  if (!mac) {
+    await quick.getByRole("button", { name: "Close Aero" }).click();
+    await quick.getByText("End the ride first").waitFor();
+    await shot("quick-full");
+    await quick.getByRole("button", { name: "Leave full screen" }).click();
+    await exit.first().waitFor({ state: "detached" });
+  }
   await w.route("**/api/scan", (r) => {
     const { on } = r.request().postDataJSON();
     state.scanning = on;
