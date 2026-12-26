@@ -1209,6 +1209,7 @@ try {
   await shot("space-ride-complete");
   // Closed without an answer, the ride waits on Today.
   const answers = w.getByRole("group", { name: "Effort" }).getByRole("button");
+  await answers.first().waitFor();
   assert.deepEqual(await answers.allInnerTexts(), ["Very easy", "Easy", "Moderate", "Hard", "Very hard", "All out"]);
   assert.equal(await answers.and(w.locator("[aria-pressed=true]")).innerText(), "Moderate");
   await w.getByRole("dialog", { name: "Ride complete" }).getByRole("button", { name: "Close" }).click();
@@ -1236,6 +1237,7 @@ try {
   await guide.waitFor({ state: "detached" });
   await w.locator(".sp-tabs").getByRole("button", { name: "Ship", exact: true }).click();
   const stores = () => w.locator(".sp-has .sp-num").allInnerTexts();
+  await w.locator(".sp-has .sp-num").first().waitFor();
   const [, alloy, crystal] = (await stores()).map(Number);
   assert.ok(alloy >= 100 && crystal >= 200);
   // The service only lets the page load files, so no picture may be in the styles.
@@ -1301,7 +1303,7 @@ try {
   assert.ok(await w.evaluate(() => "part-plane-engine" in JSON.parse(localStorage.getItem("aero:space"))));
   // The ride is too short for a best power. Its seconds are read once.
   await open("progress");
-  await w.getByRole("heading", { name: "Levels", exact: true }).waitFor();
+  await w.getByRole("heading", { name: "Time in zone", exact: true }).waitFor();
   assert.deepEqual(await w.locator(".progress h2").allInnerTexts(), ["Intensity", "Power curve", "Time in zone", "Levels", "FTP"]);
   const ridden = await w.locator(".progress-part", { hasText: "Time in zone" }).innerText();
   assert.match(ridden, /Recovery\s+\d+%\s+0 min/);
